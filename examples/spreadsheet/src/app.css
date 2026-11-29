@@ -1,0 +1,15 @@
+@import '@klementine/svelte-sheet/sheet.css';
+@import './lib/ui/ui.css';
+
+html,
+body,
+#app {
+	height: 100%;
+	margin: 0;
+}
+
+/* The controls and the grid take the page's typeface. */
+body {
+	font-family: 'Instrument Sans', system-ui, sans-serif;
+	-webkit-font-smoothing: antialiased;
+}

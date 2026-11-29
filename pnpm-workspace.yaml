@@ -1,0 +1,9 @@
+# svelte-sheet, the example app built on it, and its documentation website.
+packages:
+  - 'packages/*'
+  - 'examples/*'
+  - 'site'
+
+# pnpm 11 refuses dependency build scripts unless they are listed here.
+allowBuilds:
+  esbuild: true

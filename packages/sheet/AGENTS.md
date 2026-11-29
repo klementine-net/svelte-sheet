@@ -1,0 +1,66 @@
+# Agents: svelte-sheet
+
+Read README.md first (the two layers, a sheet as records, what the grid does).
+
+- **The core never imports Svelte** (`src/lib/core.ts`, `core/`): it must run under
+  `node --test`, in a Worker and on a server. The editor is core too (`core/editor.ts`): the
+  selection, the entry being typed, what a key means, copy and paste.
+- **The Svelte layer is thin** (`src/lib/svelte`): `Grid` draws what the editor holds and tells
+  it what happened (`editor.key`, `editor.select`, `editor.type`). What an event means is
+  decided in the editor, never in the component, so it is tested in Node and a script can do
+  it. `Grid` keeps only what needs a screen: pixels, scrolling, the caret, composition, the
+  pointer's drag, how many rows a page is.
+- **State is signals, not runes.** What changes on the editor is an `Atom` (`anchor`, `focus`,
+  `editing`, `peers`; `.get()`, `.peek()`, `.set()`, `.listen()`), written whole, never
+  mutated. `svelte/reactive.ts` hooks the reads into Svelte. Inside the editor, a method that
+  acts uses `.peek()`; a getter that a template reads uses `.get()`. What is read from the
+  sheet follows one signal, the sheet's version, and takes the records without tracking each
+  one (`#read`): keep it that way, a signal per cell would be thousands of subscriptions.
+- **Erasable TypeScript only** in the core (no enums, no parameter properties): the tests run
+  the `.ts` files directly with Node. Import with the `.ts` extension.
+- **Every change to a sheet goes through `Sheet`** (`core/model.ts`), which writes to the
+  store. Nothing else calls `store.put` for a cell. A change a person makes on the screen goes
+  through `Editor`, which marks the history before and after: one action, one undo step.
+- **The store and the signals are svelte-draw's**, imported in `core/store.ts` and nowhere
+  else, from `@klementine/svelte-draw/core` only. A sheet must stay usable with an app's sync:
+  `store` and `history` stay public on `Sheet` and on `Editor`, a write from elsewhere is
+  `remote`, and `tests/sheet.test.ts` holds the interface a sync expects.
+- **Contracts, never renamed once released:** the error codes (`core/errors.ts`), the record
+  shapes and their ids (`cell:B3`, `col:B`), `SHEET_VERSION`, the sheet file's shape. A change
+  to the records' shape raises `SHEET_VERSION` and reads the older one.
+- **The formula language follows Google Sheets.** A new function or a change to how a value is
+  read is checked against what Sheets does, gets its cases in `tests/formula.test.ts`, and its
+  line in `FEATURES.md`. A difference from Sheets is listed at the top of `core/formula.ts`.
+- **Rows are one height** (`ROW_HEIGHT`): that is what lets the grid draw only the rows in
+  view. The grid draws no cell that shows nothing.
+- The grid's classes are `ks-*` in `src/lib/sheet.css`: plain CSS, on the package's own
+  properties on `.ks-root` (`--ks-ground`, `--ks-ink`, …) with defaults. The defaults are
+  declared under `:where(.ks-root)`, with no weight, so an app's rule wins wherever it stands;
+  layout and type stay on `.ks-root` itself, where an app's element selectors cannot undo them. The defaults are one
+  look: cells as paper on the ground (lighter than the letters and numbers, in dark too) and
+  the selection in the ink, never a colour of its own. No Tailwind class, no design system,
+  and no `<style>` in a component. The stylesheet sets `box-sizing` itself:
+  an app may have no reset.
+- **No controls here.** A toolbar, a formula bar or a menu goes to
+  `examples/spreadsheet/src/lib/ui`; what it needs is a method on `Editor` or a prop of
+  `Grid`, never an import of a component library.
+- **Words are labels.** What the grid says (`svelte/labels.ts`) has an English default and is
+  replaced through `Grid`'s `labels`. Error messages are English prose for whoever asked; an
+  app shows its own words by the error's code.
+- **Shipped built, like any Svelte library**: `pnpm build` (svelte-package, then publint)
+  writes `dist`, and the example and every app use that. Source imports keep `.ts`; the build
+  rewrites them to `.js`. Nothing reaches into `dist` by path.
+- **Two entries.** `src/lib/core.ts` is the engine alone (`@klementine/svelte-sheet/core`).
+  `src/lib/index.ts` is the main one (`@klementine/svelte-sheet`): the Svelte layer, plus the
+  whole engine by `export * from './core.ts'`. It imports `svelte/reactive.ts` for its effect
+  (the bridge), which is why that file is listed under `sideEffects` in package.json. Anything public is exported from one of them;
+  `tests/package.test.ts` holds the list. Inside the library, import the engine from
+  `core.ts`, never from `index.ts`.
+- **Tests run in Node.** `formula.test.ts`, `sheet.test.ts` and `editor.test.ts` read the
+  source's core entry, with no Svelte anywhere: a new thing a person can do on the grid gets
+  its case in `editor.test.ts`. `package.test.ts` and `svelte-layer.test.ts` read the built
+  package by its name, so build first; the second compiles `Grid` for the server as Node loads
+  it (`tests/svelte-on-node.ts`) and renders it to HTML. What needs a real screen (layout, the
+  pointer, the browser's keys and clipboard, scrolling, a change redrawn) is checked in the
+  example's browser tests, `examples/spreadsheet/tests` (`pnpm test:browser` at the root).
+- Checks: `pnpm --filter @klementine/svelte-sheet check`, `test`, `lint`.

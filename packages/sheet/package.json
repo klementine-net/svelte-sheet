@@ -1,0 +1,73 @@
+{
+	"name": "@klementine/svelte-sheet",
+	"version": "0.1.0",
+	"type": "module",
+	"license": "MIT",
+	"description": "A spreadsheet for Svelte: a plain TypeScript engine (formulas, cells as records, undo, files) and a grid that draws it.",
+	"keywords": [
+		"svelte",
+		"svelte5",
+		"spreadsheet",
+		"sheet",
+		"grid",
+		"formula",
+		"formulas",
+		"csv"
+	],
+	"author": "Simon Lund",
+	"homepage": "https://docs.klementine.net/svelte-sheet/",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/klementine-net/svelte-sheet.git",
+		"directory": "packages/sheet"
+	},
+	"bugs": "https://github.com/klementine-net/svelte-sheet/issues",
+	"publishConfig": {
+		"access": "public"
+	},
+	"scripts": {
+		"dev": "svelte-package --watch --preserve-output",
+		"build": "svelte-package && publint",
+		"check": "svelte-check --tsconfig ./tsconfig.json",
+		"test": "node --test 'tests/*.test.ts'",
+		"lint": "prettier --check . && eslint .",
+		"format": "prettier --write .",
+		"prepublishOnly": "pnpm run build"
+	},
+	"files": [
+		"dist"
+	],
+	"sideEffects": [
+		"**/*.css",
+		"./dist/svelte/reactive.js"
+	],
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"svelte": "./dist/index.js",
+			"default": "./dist/index.js"
+		},
+		"./core": {
+			"types": "./dist/core.d.ts",
+			"svelte": "./dist/core.js",
+			"default": "./dist/core.js"
+		},
+		"./sheet.css": "./dist/sheet.css",
+		"./package.json": "./package.json"
+	},
+	"peerDependencies": {
+		"@klementine/svelte-draw": "^0.1.1",
+		"svelte": "^5.57.1"
+	},
+	"devDependencies": {
+		"@klementine/svelte-draw": "^0.1.1",
+		"@sveltejs/package": "^3.0.3",
+		"@sveltejs/vite-plugin-svelte": "^7.3.1",
+		"@types/node": "^24",
+		"publint": "^0.3.25",
+		"svelte": "^5.57.1",
+		"svelte-check": "^4.6.0",
+		"typescript": "^6.0.3",
+		"vite": "^8.3.7"
+	}
+}

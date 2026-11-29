@@ -1,0 +1,469 @@
+<script lang="ts">
+	import { onMount, tick, untrack } from 'svelte';
+	import './reactive.ts';
+	import {
+		cellName,
+		colName,
+		HEAD_HEIGHT,
+		HEAD_WIDTH,
+		MAX_CELL_TEXT,
+		MAX_WIDTH,
+		MIN_WIDTH,
+		ROW_HEIGHT,
+		type Editor,
+		type Pos,
+		type Range
+	} from '../core.ts';
+	import { defaultLabels, type GridLabels } from './labels.ts';
+
+	/**
+	 * Grid: the surface an editor's sheet is shown and worked on. Column letters across the top,
+	 * row numbers down the side, the cells between them. One cell (or a range) is selected;
+	 * typing goes into the selected cell. Only the rows in view are drawn, and of those only the
+	 * cells with something in them: the lines of the grid are a background, so an empty sheet
+	 * costs nothing.
+	 *
+	 * The grid draws what the editor holds and tells it what happened: a press, a key, text
+	 * that arrived. What each of them means is the editor's (`editor.key`, `editor.select`,
+	 * `editor.type`), so a script does the same without a grid.
+	 *
+	 * One entry field sits on the selected cell and holds the focus the whole time. While the
+	 * cell is closed it is invisible and empty; whatever is typed into it (by keys, an input
+	 * method, dictation) opens the cell with those characters. So typing never depends on which
+	 * key was pressed, only on what text arrived.
+	 *
+	 * Keys while the cell is closed: arrows move (with Shift, stretch the selection), Tab and
+	 * Shift+Tab step sideways, Enter or F2 opens the cell with what is in it, Delete empties,
+	 * ⌘/Ctrl+C, X, V copy, cut and paste, ⌘/Ctrl+Z and Shift+Z (or Y) undo and redo, ⌘/Ctrl+B
+	 * and I set bold and italic. While it is open: Enter keeps the entry and goes down, Tab
+	 * keeps it and goes right, Escape drops it.
+	 *
+	 * The others in the sheet (`editor.peers`) show where they are in their colour: their range
+	 * washed, their cell ringed, their name on a flag that shows when they move and fades after
+	 * a moment (it stays while they type there).
+	 *
+	 * Fills its parent: give the parent a size. The controls are the app's: the grid brings none.
+	 * A control that changes the sheet keeps the keys with the grid by not taking the focus (or
+	 * by calling `focus()` on the grid when it is done).
+	 *
+	 * @example
+	 * <Grid {editor} label="Budget" />
+	 */
+	let {
+		editor,
+		label,
+		labels,
+		scheme = 'light',
+		autofocus = true
+	}: {
+		editor: Editor;
+		/** The sheet's name for a screen reader. The grid's own word for itself when left out. */
+		label?: string;
+		/** The grid's words in another language; what is left out stays English. */
+		labels?: Partial<GridLabels>;
+		/** Light or dark; `auto` follows the system. Light when left out. */
+		scheme?: 'light' | 'dark' | 'auto';
+		/** Whether the grid takes the keys when it appears. It does unless this is false. */
+		autofocus?: boolean;
+	} = $props();
+
+	/** How many rows are drawn while the grid's height is not known yet. */
+	const UNMEASURED_ROWS = 30;
+
+	const words = $derived({ ...defaultLabels, ...labels });
+
+	let scroller = $state<HTMLElement | null>(null);
+	let body = $state<HTMLElement | null>(null);
+	let entry = $state<HTMLInputElement | null>(null);
+	const anchor = $derived(editor.anchor.get());
+	const editing = $derived(editor.editing.get());
+	/** True while the selected cell is open for typing (an entry in the bar above is not this). */
+	const open = $derived(editing?.from === 'cell');
+	let scrollTop = $state(0);
+	let viewHeight = $state(0);
+
+	// A column being dragged wider or narrower shows its new width before it is kept.
+	let resizing = $state<{ col: number; width: number } | null>(null);
+
+	const rows = $derived(editor.rows);
+	const cols = $derived(editor.cols);
+	/** Where each column starts; one entry more than there are columns, the last is the full width. */
+	const colX = $derived.by(() => {
+		const xs = [0];
+		for (let col = 0; col < cols; col++) {
+			xs.push(xs[col] + (resizing?.col === col ? resizing.width : editor.width(col)));
+		}
+		return xs;
+	});
+	const totalWidth = $derived(colX[cols]);
+	const totalHeight = $derived(rows * ROW_HEIGHT);
+	const columns = $derived(Array.from({ length: cols }, (_, col) => col));
+
+	// Only the rows in view, and a few around them, are drawn. Until the grid knows its height
+	// (on a server, and in the moment before it is measured) that is a screenful, so a page that
+	// was rendered ahead shows its sheet whole from the first paint.
+	const firstRow = $derived(Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - 4));
+	const lastRow = $derived(
+		Math.min(
+			rows,
+			viewHeight > 0 ? Math.ceil((scrollTop + viewHeight) / ROW_HEIGHT) + 4 : UNMEASURED_ROWS
+		)
+	);
+	const rowNumbers = $derived(
+		Array.from({ length: Math.max(0, lastRow - firstRow) }, (_, i) => firstRow + i)
+	);
+	const drawn = $derived(editor.drawn(firstRow, lastRow));
+
+	const selection = $derived(editor.range);
+	const single = $derived(selection.top === selection.bottom && selection.left === selection.right);
+	/** A range's place on the sheet, in px. */
+	const box = (range: Range) => ({
+		left: colX[range.left],
+		top: range.top * ROW_HEIGHT,
+		width: colX[Math.min(cols, range.right + 1)] - colX[range.left],
+		height: (range.bottom - range.top + 1) * ROW_HEIGHT
+	});
+	const rangeBox = $derived(box(selection));
+	const anchorBox = $derived(
+		box({ top: anchor.row, bottom: anchor.row, left: anchor.col, right: anchor.col })
+	);
+	// The others, on the part of the sheet this screen draws (a sheet grows as people go further).
+	const shownPeers = $derived(
+		editor.peers
+			.get()
+			.filter((p) => p.row < rows && p.col < cols)
+			.map((p) => ({
+				...p,
+				range: box({
+					top: p.top,
+					left: p.left,
+					bottom: Math.min(rows - 1, p.bottom),
+					right: Math.min(cols - 1, p.right)
+				}),
+				cell: box({ top: p.row, bottom: p.row, left: p.col, right: p.col }),
+				single: p.top === p.bottom && p.left === p.right
+			}))
+	);
+	const anchorName = $derived(cellName(anchor));
+	const anchorText = $derived(editor.shown(anchor.row, anchor.col).text);
+
+	/** Gives the grid the keys (after an entry in a bar above, or when a menu has closed). */
+	export function focus() {
+		entry?.focus({ preventScroll: true });
+	}
+
+	// Where the sheet is what the screen is for, it has the keys from the start.
+	onMount(() => {
+		if (autofocus) focus();
+	});
+
+	// The far corner of the selection is kept in view. A cell that does not fit the view (a
+	// column wider than a phone, a grid that has no size yet) is shown from its start, never
+	// from its end.
+	$effect(() => {
+		const { row, col } = editor.focus.get();
+		untrack(() => {
+			const el = scroller;
+			if (!el) return;
+			const top = row * ROW_HEIGHT;
+			const height = el.clientHeight - HEAD_HEIGHT;
+			if (top < el.scrollTop || ROW_HEIGHT > height) el.scrollTop = top;
+			else if (top + ROW_HEIGHT > el.scrollTop + height) el.scrollTop = top + ROW_HEIGHT - height;
+			const left = colX[col];
+			const right = colX[col + 1] ?? left;
+			const width = el.clientWidth - HEAD_WIDTH;
+			if (left < el.scrollLeft || right - left > width) el.scrollLeft = left;
+			else if (right > el.scrollLeft + width) el.scrollLeft = right - width;
+		});
+	});
+
+	/** The cell under the pointer. */
+	function posAt(event: MouseEvent): Pos {
+		const rect = body!.getBoundingClientRect();
+		const x = event.clientX - rect.left;
+		const y = event.clientY - rect.top;
+		let col = 0;
+		while (col < cols - 1 && colX[col + 1] <= x) col++;
+		return { row: Math.min(rows - 1, Math.max(0, Math.floor(y / ROW_HEIGHT))), col };
+	}
+
+	// A press selects a cell (with Shift, up to it); dragging stretches the selection.
+	let dragging = false;
+	function onpointerdown(event: PointerEvent) {
+		if (event.button !== 0) return;
+		// A press in the open cell is for its caret.
+		if (event.target === entry) return;
+		editor.commit();
+		editor.select(posAt(event), event.shiftKey);
+		dragging = true;
+		body?.setPointerCapture(event.pointerId);
+		focus();
+	}
+	function onpointermove(event: PointerEvent) {
+		if (dragging) editor.select(posAt(event), true);
+	}
+	function onpointerup(event: PointerEvent) {
+		dragging = false;
+		if (body?.hasPointerCapture(event.pointerId)) body.releasePointerCapture(event.pointerId);
+	}
+
+	/** A cell that was opened with what is in it gets the caret after it. */
+	async function caretToEnd() {
+		await tick();
+		entry?.setSelectionRange(entry.value.length, entry.value.length);
+	}
+
+	/** Opens the selected cell with what is in it. */
+	function openCell() {
+		editor.startEditing('cell');
+		void caretToEnd();
+	}
+
+	// What a key means is the editor's. The grid adds what only a screen knows: how many rows a
+	// page is, and where the caret goes in a cell that a key opened.
+	function onkeydown(event: KeyboardEvent) {
+		if (event.isComposing) return;
+		const before = editor.editing.peek();
+		// An entry in the bar above has its own keys.
+		if (before && before.from !== 'cell') return;
+		const handled = editor.key({
+			key: event.key,
+			shift: event.shiftKey,
+			mod: event.ctrlKey || event.metaKey,
+			page: Math.max(1, Math.floor((viewHeight - HEAD_HEIGHT) / ROW_HEIGHT) - 1)
+		});
+		// Anything else is text on its way into the field: `oninput` takes it from there.
+		if (!handled) return;
+		event.preventDefault();
+		if (!before && editor.editing.peek()) void caretToEnd();
+	}
+
+	/** Text arrived in the field: it opens the cell, or goes on in the open one. */
+	function oninput(event: Event) {
+		editor.type((event.currentTarget as HTMLInputElement).value);
+	}
+
+	// Copy, cut and paste work on the selection; in an open cell they are the field's own.
+	function oncopy(event: ClipboardEvent) {
+		if (open) return;
+		event.clipboardData?.setData('text/plain', editor.copy());
+		event.preventDefault();
+	}
+	function oncut(event: ClipboardEvent) {
+		if (open) return;
+		event.clipboardData?.setData('text/plain', editor.cut());
+		event.preventDefault();
+	}
+	function onpaste(event: ClipboardEvent) {
+		if (open) return;
+		const text = event.clipboardData?.getData('text/plain') ?? '';
+		if (text) editor.paste(text);
+		event.preventDefault();
+	}
+
+	/** Dragging the edge of a column's letter makes the column wider or narrower. */
+	function startResize(event: PointerEvent, col: number) {
+		event.stopPropagation();
+		event.preventDefault();
+		const handle = event.currentTarget as HTMLElement;
+		const startX = event.clientX;
+		const startWidth = editor.width(col);
+		resizing = { col, width: startWidth };
+		handle.setPointerCapture(event.pointerId);
+		const move = (e: PointerEvent) => {
+			resizing = {
+				col,
+				width: Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, startWidth + e.clientX - startX))
+			};
+		};
+		const end = () => {
+			handle.removeEventListener('pointermove', move);
+			handle.removeEventListener('pointerup', end);
+			handle.removeEventListener('pointercancel', end);
+			const width = resizing?.width;
+			resizing = null;
+			if (width !== undefined && width !== startWidth) editor.setWidth(col, width);
+		};
+		handle.addEventListener('pointermove', move);
+		handle.addEventListener('pointerup', end);
+		handle.addEventListener('pointercancel', end);
+	}
+</script>
+
+<div
+	class="ks-root"
+	data-scheme={scheme}
+	bind:this={scroller}
+	bind:clientHeight={viewHeight}
+	onscroll={() => (scrollTop = scroller?.scrollTop ?? 0)}
+	role="grid"
+	aria-label={label ?? words.grid}
+	aria-rowcount={rows}
+	aria-colcount={cols}
+>
+	<div
+		class="ks-sizer"
+		style:grid-template-columns="{HEAD_WIDTH}px {totalWidth}px"
+		style:grid-template-rows="{HEAD_HEIGHT}px {totalHeight}px"
+		style:--ks-row="{ROW_HEIGHT}px"
+	>
+		<div class="ks-corner"></div>
+		<div class="ks-col-heads" role="row">
+			{#each columns as col (col)}
+				<div
+					class="ks-col-head"
+					role="columnheader"
+					aria-colindex={col + 1}
+					data-selected={(col >= selection.left && col <= selection.right) || undefined}
+					style:left="{colX[col]}px"
+					style:width="{colX[col + 1] - colX[col]}px"
+				>
+					{colName(col)}
+					<!-- A pointer affordance; a width is also set from code (`editor.setWidth`). -->
+					<!-- svelte-ignore a11y_no_static_element_interactions -->
+					<span
+						class="ks-resize"
+						title={words.resizeColumn(colName(col))}
+						onpointerdown={(event) => startResize(event, col)}
+					></span>
+				</div>
+			{/each}
+		</div>
+		<div class="ks-row-heads" aria-hidden="true">
+			{#each rowNumbers as row (row)}
+				<div
+					class="ks-row-head"
+					data-selected={(row >= selection.top && row <= selection.bottom) || undefined}
+					style:top="{row * ROW_HEIGHT}px"
+				>
+					{row + 1}
+				</div>
+			{/each}
+		</div>
+		<!-- The pointer's way to what the arrows do on the grid. -->
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div
+			class="ks-body"
+			bind:this={body}
+			{onpointerdown}
+			{onpointermove}
+			{onpointerup}
+			onpointercancel={onpointerup}
+			onmousedown={(event) => {
+				// The focus stays on the entry field; a press in the open cell is the field's own.
+				if (event.target !== entry) event.preventDefault();
+			}}
+			ondblclick={openCell}
+		>
+			{#each columns as col (col)}
+				<div class="ks-vline" style:left="{colX[col + 1] - 1}px"></div>
+			{/each}
+			{#each drawn as line (line.row)}
+				<div
+					class="ks-row"
+					role="row"
+					aria-rowindex={line.row + 1}
+					style:top="{line.row * ROW_HEIGHT}px"
+				>
+					{#each line.cells as cell (cell.col)}
+						<div
+							class="ks-cell"
+							role="gridcell"
+							aria-colindex={cell.col + 1}
+							data-kind={cell.shown.kind}
+							data-align={cell.shown.align}
+							data-bold={cell.style?.bold}
+							data-italic={cell.style?.italic}
+							style:left="{colX[cell.col]}px"
+							style:--ks-w="{colX[cell.col + 1] - colX[cell.col] - 1}px"
+						>
+							{cell.shown.text}
+						</div>
+					{/each}
+				</div>
+			{/each}
+			{#each shownPeers as peer (peer.id)}
+				<div
+					class="ks-peer"
+					style:--ks-peer={peer.color}
+					style:--ks-peer-wash={peer.wash}
+					aria-hidden="true"
+				>
+					{#if !peer.single}
+						<div
+							class="ks-peer-range"
+							style:left="{peer.range.left}px"
+							style:top="{peer.range.top}px"
+							style:width="{peer.range.width}px"
+							style:height="{peer.range.height}px"
+						></div>
+					{/if}
+					<div
+						class="ks-peer-cell"
+						style:left="{peer.cell.left}px"
+						style:top="{peer.cell.top}px"
+						style:width="{peer.cell.width}px"
+					>
+						{#key `${peer.row}:${peer.col}:${peer.label}`}
+							<span
+								class="ks-peer-name"
+								data-writing={peer.writing || undefined}
+								data-below={peer.row === 0 || undefined}
+							>
+								{peer.label}
+							</span>
+						{/key}
+					</div>
+				</div>
+			{/each}
+			{#if !single}
+				<div
+					class="ks-range"
+					style:left="{rangeBox.left}px"
+					style:top="{rangeBox.top}px"
+					style:width="{rangeBox.width}px"
+					style:height="{rangeBox.height}px"
+				></div>
+			{/if}
+			<div class="ks-row" role="row" aria-rowindex={anchor.row + 1} style:top="{anchorBox.top}px">
+				<div
+					class="ks-active"
+					role="gridcell"
+					aria-colindex={anchor.col + 1}
+					aria-selected="true"
+					style:left="{anchorBox.left}px"
+					style:width="{anchorBox.width}px"
+				></div>
+			</div>
+			<!-- The entry field: laid over the selected cell, in the cell's own measure, and
+			     invisible until the cell is open. Closed, it asks for no on-screen keyboard. -->
+			<input
+				class="ks-entry"
+				class:ks-open={open}
+				bind:this={entry}
+				value={open && editing ? editing.text : ''}
+				aria-label={anchorText ? words.cell(anchorName, anchorText) : words.emptyCell(anchorName)}
+				inputmode={open ? undefined : 'none'}
+				maxlength={MAX_CELL_TEXT}
+				spellcheck="false"
+				autocomplete="off"
+				style:left="{anchorBox.left}px"
+				style:top="{anchorBox.top}px"
+				style:min-width="{anchorBox.width + 1}px"
+				style:width="{open && editing ? editing.text.length + 3 : 1}ch"
+				style:max-width="{totalWidth - anchorBox.left}px"
+				{onkeydown}
+				{oninput}
+				oncompositionstart={() => {
+					if (!editor.editing.peek()) editor.startEditing('cell', '');
+				}}
+				{oncopy}
+				{oncut}
+				{onpaste}
+				onblur={() => {
+					if (open) editor.commit();
+				}}
+			/>
+		</div>
+	</div>
+</div>

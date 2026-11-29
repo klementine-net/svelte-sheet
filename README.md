@@ -1,0 +1,147 @@
+# svelte-sheet
+
+A spreadsheet for Svelte: a grid to type into, with formulas, number formats, undo, copy and
+paste, and files in and out. Under the grid is an engine in plain TypeScript that runs without
+Svelte and without a browser, so a server, a script or an AI agent's tool reads and changes the
+same sheet the screen shows. Every cell is a record in a store, so a sheet is saved and synced
+cell by cell.
+
+![The svelte-sheet demo: a sheet of items with units, prices, totals and shares worked out by formulas, under a toolbar with undo and redo, bold and italic, alignment, a number format and a File menu, and a formula bar that shows the selected cell](site/static/sheet.png)
+
+> [!WARNING]
+> **Early development.** svelte-sheet works, and it is young. Its API will change between
+> releases without notice, and parts of it are little tested: it has tests in Node and in
+> Chrome, and it has not been through daily use, another browser or a real phone. Pin the
+> version you install, and check [what is built](FEATURES.md) before you rely on a part of it.
+
+**Documentation:** <https://docs.klementine.net/svelte-sheet/>, with a sheet to type into and
+examples that run. **Demo:** <https://docs.klementine.net/svelte-sheet/demo/>. The demo keeps
+your sheet in your own browser; the sheets on the documentation's pages keep nothing. Nothing
+you type is sent anywhere. The two sites count visits with Cloudflare Web Analytics, without
+cookies.
+
+## Install
+
+```sh
+npm install @klementine/svelte-sheet @klementine/svelte-draw
+```
+
+```svelte
+<script lang="ts">
+	import { Editor, Grid } from '@klementine/svelte-sheet';
+	import '@klementine/svelte-sheet/sheet.css';
+
+	const editor = new Editor();
+</script>
+
+<div style="height: 100dvh">
+	<Grid {editor} label="Budget" />
+</div>
+```
+
+That is a spreadsheet: click a cell and type, `=SUM(A1:A9)` works out, arrows move, Ctrl Z takes
+it back. `@klementine` is the author's organization on npm.
+
+svelte-sheet needs Svelte 5.57 or newer. The styles are plain CSS on the grid's own properties:
+no CSS framework, no design system. The second package is where the cells live: a sheet keeps
+its records in the store of [svelte-draw](https://www.npmjs.com/package/@klementine/svelte-draw),
+the same store and undo history that library's canvas uses. Only that store is taken from it;
+an app's bundle does not get the canvas.
+
+## The engine alone
+
+`@klementine/svelte-sheet/core` is the engine without the grid: plain TypeScript that Node runs
+as it is. It is most of the library. The sheet, the formulas and the files are there, and so is
+the editor, which holds the selection and the entry being typed and has a method for everything
+a person does on a grid. The Svelte layer on top is thin: the grid draws what the editor holds
+and tells it what happened.
+
+```ts
+import { Editor, readSheet } from '@klementine/svelte-sheet/core';
+
+const editor = new Editor({ locale: 'en' });
+editor.sheet.setInputs(0, 0, [
+	['Flour', '1.5'],
+	['Sugar', '0.9'],
+	['Total', '=SUM(B1:B2)']
+]);
+readSheet(editor.sheet).values; // [['Flour', 1.5], ['Sugar', 0.9], ['Total', 2.4]]
+
+// What a person does on the grid, without one: select B1, type, press Enter.
+editor.select({ row: 0, col: 1 });
+editor.type('2');
+editor.key({ key: 'Enter' });
+editor.value(2, 1); // 2.9
+editor.undo();
+```
+
+The formula language follows Google Sheets: its operators and their order, its coercions, its
+errors. 33 functions are built. [FEATURES.md](FEATURES.md) lists them, and every place where
+the engine differs from Sheets.
+
+## What the library brings, and what you build
+
+The library is the engine and the grid. The controls around a grid, a toolbar and a formula
+bar, you build in your own design, on the editor: what a control shows is read from it
+(`editor.rangeLabel`, `editor.history.canUndo.get()`, reactive in a template), and what a
+control does is a call on it (`toggle('bold')`, `setStyle`, `changeDecimals`, `undo`). Or adapt
+the set in
+[the spreadsheet example](examples/spreadsheet/src/lib/ui): Svelte components on
+[bits-ui](https://bits-ui.com) and one plain stylesheet.
+
+Saving and syncing are yours too, and they are one seam: listen to `editor.store`. Every
+change arrives there as a diff of records with its source, `user` for this screen and `remote`
+for what you put in from elsewhere. Undo takes back only what this user did. The
+[package's README](packages/sheet/README.md) shows the few lines it takes.
+
+## Built with AI
+
+svelte-sheet's code, tests and documentation are written by AI coding agents (Claude Code),
+directed by the project's maintainers. How each part was checked is listed at the end of
+[FEATURES.md](FEATURES.md).
+
+## This repository
+
+| Folder                 | What                                                                                               |
+| ---------------------- | -------------------------------------------------------------------------------------------------- |
+| `packages/sheet`       | the library, `@klementine/svelte-sheet`: the engine and its Svelte layer. Start there              |
+| `examples/spreadsheet` | the demo: a spreadsheet kept in the browser, with a toolbar, a formula bar and a File menu to copy |
+| `site`                 | the documentation website, with live sheets and examples that run                                  |
+
+How it is built, the whole API and the collaboration seam: `packages/sheet/README.md`.
+
+## Develop
+
+Node 24 and pnpm 11. Everything in this repository installs from npm.
+
+```sh
+pnpm install
+pnpm dev      # the demo, on http://localhost:5198
+pnpm dev:site # the documentation site, on http://localhost:5200
+pnpm check && pnpm test && pnpm lint
+pnpm test:browser  # the grid, the controls and the site, in the Chrome installed on the machine
+```
+
+The demo and the site use the library as it ships: built, in `packages/sheet/dist`. `pnpm dev`,
+`check`, `test`, `test:browser` and `lint` build it first, and `pnpm dev` rebuilds it on every
+change. The browser tests open no port: they hand the built demo and the built site to Chrome
+from disk, and save pictures of what they saw to `pictures/`.
+
+`scripts/build-site.sh` builds the documentation site (`site/`, its design in
+`site/DESIGN.md`) and the demo into one folder of static files, `site/build`, made to be
+served under `/svelte-sheet/`; `pnpm preview:site` serves that folder on
+http://localhost:5201/svelte-sheet/. `scripts/publish-site.sh` builds the same, adds the visit
+counter and publishes it to GitHub Pages.
+
+## Credits
+
+The cells are kept in the record store of
+[svelte-draw](https://www.npmjs.com/package/@klementine/svelte-draw), and the formula language
+is the one people know from Google Sheets, which is the reference for how a formula behaves.
+The example's controls use [bits-ui](https://bits-ui.com) and
+[Phosphor](https://phosphoricons.com) icons. svelte-sheet is an independent project and is not
+affiliated with Google.
+
+## Licence
+
+[MIT](LICENSE). Use it, change it, ship it; keep the copyright notice.

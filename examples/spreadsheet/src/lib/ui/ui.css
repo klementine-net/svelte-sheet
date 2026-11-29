@@ -1,0 +1,335 @@
+/*
+ * The look of the example's controls: plain CSS, no framework. Import it once:
+ *   @import './lib/ui/ui.css';
+ * Every class starts with `sp-`. `.sp` carries the colours: it is on the spreadsheet, on a bar
+ * that stands alone and on what is drawn outside them (menus, hints), and `data-scheme` on it
+ * says light, dark or auto. Change the properties below to make the controls yours.
+ */
+
+.sp {
+	/* Light or dark: a colour is written once with both values, and these two pick one (the
+	   empty one lets its value through). */
+	--sp-light: initial;
+	--sp-dark: ;
+
+	--sp-ground: var(--sp-light, #f5f3ee) var(--sp-dark, #1b1916); /* the page under the tools */
+	--sp-layer: var(--sp-light, #ffffff) var(--sp-dark, #2e2b26); /* a menu */
+	--sp-ink: var(--sp-light, #24231d) var(--sp-dark, #f2efe7);
+	--sp-ink2: var(--sp-light, #5c594e) var(--sp-dark, #bdb6a8); /* an icon at rest */
+	--sp-on: var(--sp-light, #e2ddd0) var(--sp-dark, #38352f); /* a tool that is switched on */
+	--sp-wash: var(--sp-light, #ebe7de) var(--sp-dark, #2e2b26); /* under the pointer, a key */
+	--sp-rule: var(--sp-light, #e2ddd0) var(--sp-dark, #34312b);
+	--sp-line: var(--sp-light, rgb(36 35 29 / 0.18)) var(--sp-dark, rgb(255 248 235 / 0.16));
+	--sp-float:
+		0 0 0 1px var(--sp-line),
+		0 2px 6px -2px var(--sp-light, rgb(36 35 29 / 0.1)) var(--sp-dark, rgb(0 0 0 / 0.4)),
+		0 16px 40px -12px var(--sp-light, rgb(36 35 29 / 0.2)) var(--sp-dark, rgb(0 0 0 / 0.65));
+	--sp-tip: var(--sp-light, #2a2b2d) var(--sp-dark, #2e2b26);
+	--sp-tip-ink: var(--sp-light, #f5f3ec) var(--sp-dark, #f2efe7);
+	--sp-field: var(--sp-light, #ffffff) var(--sp-dark, #151412);
+	--sp-alert: var(--sp-light, #a8322d) var(--sp-dark, #f0796f);
+
+	--sp-size: 32px; /* a tool: its width and height */
+	--sp-row: 32px; /* a row of a menu */
+
+	color: var(--sp-ink);
+}
+/* A finger needs more room than a pointer. */
+@media (pointer: coarse) {
+	.sp {
+		--sp-size: 44px;
+		--sp-row: 44px;
+	}
+}
+.sp[data-scheme='dark'] {
+	--sp-light: ;
+	--sp-dark: initial;
+}
+@media (prefers-color-scheme: dark) {
+	.sp[data-scheme='auto'] {
+		--sp-light: ;
+		--sp-dark: initial;
+	}
+}
+
+/* The spreadsheet: the tools, the formula bar and the cells, one under the other. */
+.sp-sheet {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	height: 100%;
+	background: var(--sp-ground);
+}
+.sp-tools {
+	flex: none;
+	padding: 4px 12px;
+	overflow-x: auto;
+}
+.sp-cells {
+	position: relative;
+	display: flex;
+	flex: 1;
+	min-height: 0;
+}
+/* What an empty sheet says, over the cells and out of the pointer's way. */
+.sp-hint {
+	position: absolute;
+	top: 30%;
+	left: 50%;
+	translate: -50% 0;
+	width: min(28rem, calc(100% - 48px));
+	margin: 0;
+	text-align: center;
+	color: var(--sp-ink2);
+	font-size: 14px;
+	line-height: 20px;
+	pointer-events: none;
+}
+.sp-alert {
+	flex: none;
+	margin: 0;
+	padding: 2px 16px 8px;
+	color: var(--sp-alert);
+	font-size: 13px;
+	line-height: 20px;
+}
+/* The file picker is worked through the File menu; the field itself is never seen. */
+.sp-picker {
+	display: none;
+}
+
+/* A bar: tools in a row, flat on the page. */
+.sp-bar {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	width: max-content;
+}
+.sp-group {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+.sp-rule {
+	flex: none;
+	width: 1px;
+	height: 20px;
+	margin: 0 6px;
+	background: var(--sp-rule);
+}
+
+/* A tool: a square with an icon in it (`--sp-size`); `sp-text` for one with words. */
+.sp-item {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	box-sizing: border-box;
+	width: var(--sp-size);
+	height: var(--sp-size);
+	padding: 0;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--sp-ink2);
+	font: inherit;
+	font-size: 13.5px;
+	font-weight: 500;
+	line-height: 20px;
+	white-space: nowrap;
+	cursor: pointer;
+	user-select: none;
+	-webkit-user-select: none;
+	transition:
+		background-color 140ms,
+		color 140ms;
+}
+.sp-item svg {
+	width: 18px;
+	height: 18px;
+}
+.sp-item:hover:not(:disabled, [data-state='on']) {
+	background: var(--sp-wash);
+	color: var(--sp-ink);
+}
+.sp-item[data-state='on'],
+.sp-item[data-state='open'] {
+	background: var(--sp-on);
+	color: var(--sp-ink);
+}
+.sp-item:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+.sp-item:focus-visible,
+.sp-field:focus-visible {
+	outline: 2px solid var(--sp-ink);
+	outline-offset: 1px;
+}
+.sp-item.sp-text {
+	width: auto;
+	padding: 0 10px;
+	color: var(--sp-ink);
+}
+.sp-item.sp-text svg {
+	width: 12px;
+	height: 12px;
+}
+/* The two keys for decimal places: the digits they add or take. */
+.sp-digits {
+	font-size: 12px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	letter-spacing: -0.02em;
+}
+
+/* The formula bar: the selection's name, then the field for what is typed in the cell. */
+.sp-formula {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 10px;
+	padding: 6px 16px;
+	border-top: 1px solid var(--sp-rule);
+}
+.sp-name {
+	flex: none;
+	min-width: 64px;
+	color: var(--sp-ink2);
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+}
+.sp-field {
+	box-sizing: border-box;
+	flex: 1;
+	min-width: 0;
+	height: 32px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: 8px;
+	background: var(--sp-field);
+	box-shadow: inset 0 0 0 1px var(--sp-line);
+	color: var(--sp-ink);
+	font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+	font-size: 13px;
+}
+
+/* A menu and its rows. */
+.sp-menu {
+	z-index: 50;
+	box-sizing: border-box;
+	min-width: 180px;
+	max-width: calc(100vw - 32px);
+	max-height: var(--bits-dropdown-menu-content-available-height, calc(100dvh - 32px));
+	padding: 6px;
+	overflow-y: auto;
+	border-radius: 12px;
+	background: var(--sp-layer);
+	box-shadow: var(--sp-float);
+	font-size: 14px;
+	line-height: 20px;
+	outline: none;
+	transition:
+		opacity 140ms,
+		scale 140ms;
+	@starting-style {
+		opacity: 0;
+		scale: 0.97;
+	}
+}
+.sp-menu-item {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	box-sizing: border-box;
+	min-height: var(--sp-row);
+	padding: 4px 10px;
+	border-radius: 8px;
+	cursor: pointer;
+	outline: none;
+	user-select: none;
+	-webkit-user-select: none;
+}
+.sp-menu-item[data-highlighted] {
+	background: var(--sp-wash);
+}
+.sp-menu-item[data-disabled] {
+	opacity: 0.45;
+	cursor: default;
+}
+/* A row that can be marked (one of a few): the mark sits before its words. */
+.sp-menu-item.sp-marked {
+	padding-left: 34px;
+}
+.sp-mark {
+	position: absolute;
+	left: 10px;
+	display: grid;
+	place-items: center;
+	width: 16px;
+	height: 16px;
+}
+.sp-dot {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: currentColor;
+}
+.sp-menu-rule {
+	height: 1px;
+	margin: 6px 10px;
+	background: var(--sp-rule);
+}
+
+/* A key, as it is printed on the keyboard. */
+.sp-key {
+	display: inline-grid;
+	place-items: center;
+	box-sizing: border-box;
+	min-width: 22px;
+	height: 22px;
+	padding: 0 6px;
+	border-radius: 6px;
+	background: var(--sp-wash);
+	color: var(--sp-ink2);
+	font: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 16px;
+	white-space: nowrap;
+}
+
+/* A hint: the name of an icon and its key, under it. */
+.sp-tip {
+	z-index: 50;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 10px;
+	border-radius: 8px;
+	background: var(--sp-tip);
+	color: var(--sp-tip-ink);
+	box-shadow: var(--sp-float);
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 16px;
+	white-space: nowrap;
+	transition: opacity 140ms;
+	@starting-style {
+		opacity: 0;
+	}
+}
+.sp-tip .sp-key {
+	background: rgb(245 243 236 / 0.12);
+	color: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sp-item,
+	.sp-menu,
+	.sp-tip {
+		transition: none;
+	}
+}

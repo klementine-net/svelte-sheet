@@ -1,0 +1,20 @@
+/*
+ * The example's controls for svelte-sheet: a toolbar and a formula bar, and `Spreadsheet`,
+ * which puts them above the library's grid with a File menu. The library brings no controls of
+ * its own: copy these and make them yours.
+ */
+
+export { default as Spreadsheet } from './spreadsheet.svelte';
+export { default as SheetToolbar } from './sheet-toolbar.svelte';
+export { default as FormulaBar } from './formula-bar.svelte';
+export { default as Hint } from './hint.svelte';
+export { defaultLabels, type SheetLabels } from './labels';
+export {
+	download,
+	downloadCsv,
+	downloadSheet,
+	fileName,
+	recordsFromFile,
+	replaceSheet
+} from './files';
+export { isMac, setScheme, useScheme, type Scheme } from './scheme';

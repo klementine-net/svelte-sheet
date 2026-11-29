@@ -1,0 +1,59 @@
+# Controls for svelte-sheet
+
+A toolbar and a formula bar for a svelte-sheet grid, and `Spreadsheet`, which puts them above
+the grid with a File menu. The library brings no controls of its own: copy this folder into
+your app and change it.
+
+It needs `bits-ui` (menus, hints and bars that work with a keyboard) and `phosphor-svelte`
+(icons). The look is one plain stylesheet, `ui.css`: no CSS framework.
+
+```svelte
+<script lang="ts">
+	import '@klementine/svelte-sheet/sheet.css';
+	import './ui/ui.css';
+	import { Editor } from '@klementine/svelte-sheet';
+	import { Spreadsheet } from './ui';
+
+	const editor = new Editor();
+</script>
+
+<div style="height: 100dvh">
+	<Spreadsheet {editor} title="Budget" />
+</div>
+```
+
+| File                   | What                                                                            |
+| ---------------------- | ------------------------------------------------------------------------------- |
+| `spreadsheet.svelte`   | the tools, the formula bar and the grid, one under the other, and the File menu |
+| `sheet-toolbar.svelte` | undo and redo, bold and italic, alignment, number format, decimal places        |
+| `formula-bar.svelte`   | the selection's name, and the field for what is typed in the selected cell      |
+| `hint.svelte`          | an icon's name and key, under it                                                |
+| `files.ts`             | a picked CSV, TSV or sheet file as the sheet; the sheet as a download           |
+| `scheme.ts`            | light or dark for menus and hints, and which key the hints name                 |
+| `labels.ts`            | every word the controls say, to translate                                       |
+| `ui.css`               | the look: classes `sp-*`, colours as properties on `.sp`                        |
+
+## Make it yours
+
+- **Typeface:** the controls and the grid take the page's, so set one on `body`.
+- **Colours:** set the `--sp-*` properties on `.sp` (the ground under the tools, ink, a tool
+  that is switched on, a menu). Each has a light and a dark value. The grid's own are the
+  library's `--ks-*` properties on `.ks-root`.
+- **Sizes:** `--sp-size` is a tool's width and height, `--sp-row` a menu row's. Both grow on a
+  touch screen (`pointer: coarse`), where a finger needs more room than a pointer.
+- **Light and dark:** `<Spreadsheet scheme="dark">`, or `auto` (the default) to follow the
+  system. Menus and hints are drawn outside the spreadsheet, on the page; they get the scheme
+  through `scheme.ts`.
+- **Words:** pass `labels` (start from `defaultLabels`), and `gridLabels` for what the grid
+  itself says.
+- **Who has the keys:** the grid keeps the keyboard. A press on a tool does not take the focus
+  (the toolbar prevents it); a menu and the formula bar do take it and hand it back through
+  `onleave`. Keep that when you rebuild a control, or typing stops after a click.
+- **More tools:** what is inside `<SheetToolbar>` stands at the bar's end, after a rule. The
+  File menu is put there by `Spreadsheet`.
+- **One control alone:** each takes the `editor` and stands on its own:
+  `<SheetToolbar {editor} onleave={() => grid?.focus()} />` above a
+  `<Grid bind:this={grid} {editor} />`.
+- **Keeping the sheet:** `Spreadsheet` keeps nothing. The example's `app.svelte` listens to
+  `editor.store` and writes the sheet file to the browser's storage; a sync listens to the
+  same store.
