@@ -425,13 +425,14 @@ test('the last of a hundred thousand rows is laid out and reached', async () => 
 		});
 		await page.locator('.ks-root[aria-rowcount="100000"]').waitFor();
 		await page.locator('.ks-cell', { hasText: 'the last row' }).waitFor();
-		// The grid is as tall as all its rows: three million px and the letters.
+		// The grid is as tall as all its rows: three million px and the letters. To the px: at
+		// this size a browser may give the measure a fraction short (Firefox says 3,000,029.75).
 		const laidOut = await page.evaluate(() => {
 			const root = document.querySelector('.ks-root')!;
 			const sizer = document.querySelector('.ks-sizer')!.getBoundingClientRect();
 			return { height: sizer.height, scrollTop: root.scrollTop };
 		});
-		assert.equal(laidOut.height, 30 + 100_000 * 30);
+		assert.equal(Math.round(laidOut.height), 30 + 100_000 * 30);
 		// Scrolled to its end: the last row stands at the bottom of the 715px the grid has.
 		assert.equal(laidOut.scrollTop, 30 + 100_000 * 30 - 715);
 		// The row is on the screen, at the bottom of the grid, with its number.
@@ -778,10 +779,12 @@ test('a column is made wider by dragging the edge of its letter', async () => {
 		const b2 = await point(page, 'B2');
 		assert.equal(b2.x, 46 + 260 + 56);
 		await picture(page, 'column-wider');
-		// Narrower than a column gets, it stops at the least.
+		// Narrower than a column gets, it stops at the least. The pointer ends at the window's
+		// left edge, further than the column can follow: past the edge, the test tool's pointer
+		// does not go in every browser.
 		await page.mouse.move(x + 60, y);
 		await page.mouse.down();
-		await page.mouse.move(x - 400, y, { steps: 5 });
+		await page.mouse.move(5, y, { steps: 5 });
 		await page.mouse.up();
 		assert.equal(await page.evaluate(() => editor.width(0)), 48);
 		await page.keyboard.press('Control+z');

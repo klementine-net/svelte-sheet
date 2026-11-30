@@ -15,8 +15,9 @@
 		<p id="early-notice" class="title">Early development</p>
 		<p>
 			svelte-sheet works, and it is young. Its API will change between releases without notice, and
-			parts of it are little tested: it has tests in Node and in Chrome, and it has not been through
-			daily use, another browser or a real phone. Pin the version you install, and check
+			parts of it are little tested: it has tests in Node and in Chrome, the grid's pass in Firefox
+			too, and it has not been through daily use, Safari or a real phone. Pin the version you
+			install, and check
 			<a href={href('/docs/features/')}>what is built</a> before you rely on a part of it.
 		</p>
 	</div>

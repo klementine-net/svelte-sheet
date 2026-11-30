@@ -11,8 +11,9 @@ cell by cell.
 > [!WARNING]
 > **Early development.** svelte-sheet works, and it is young. Its API will change between
 > releases without notice, and parts of it are little tested: it has tests in Node and in
-> Chrome, and it has not been through daily use, another browser or a real phone. Pin the
-> version you install, and check [what is built](FEATURES.md) before you rely on a part of it.
+> Chrome, the grid's pass in Firefox too, and it has not been through daily use, Safari or a
+> real phone. Pin the version you install, and check [what is built](FEATURES.md) before you
+> rely on a part of it.
 
 **Documentation:** <https://docs.klementine.net/svelte-sheet/>, with a sheet to type into and
 examples that run. **Demo:** <https://docs.klementine.net/svelte-sheet/demo/>. The demo keeps
@@ -120,12 +121,25 @@ pnpm dev      # the demo, on http://localhost:5198
 pnpm dev:site # the documentation site, on http://localhost:5200
 pnpm check && pnpm test && pnpm lint
 pnpm test:browser  # the grid, the controls and the site, in the Chrome installed on the machine
+pnpm test:browsers # the demo's browser tests in Firefox and WebKit, when you ask for them
 ```
 
 The demo and the site use the library as it ships: built, in `packages/sheet/dist`. `pnpm dev`,
 `check`, `test`, `test:browser` and `lint` build it first, and `pnpm dev` rebuilds it on every
 change. The browser tests open no port: they hand the built demo and the built site to Chrome
 from disk, and save pictures of what they saw to `pictures/`.
+
+`pnpm test:browsers` is not part of any other check. It needs Firefox and WebKit (Safari's
+engine) as the test tool brings them, downloaded once (a little over 100 MB each):
+
+```sh
+pnpm --filter svelte-sheet-example-spreadsheet exec playwright install firefox webkit
+pnpm test:browsers          # both, one after the other
+pnpm test:browsers firefox  # one of them
+```
+
+On Linux, WebKit may also ask for a system library and names it when it starts. Pictures of
+these runs go to `pictures/firefox` and `pictures/webkit`.
 
 `scripts/build-site.sh` builds the documentation site (`site/`, its design in
 `site/DESIGN.md`) and the demo into one folder of static files, `site/build`, made to be

@@ -16,6 +16,7 @@
 		"check": "pnpm --filter @klementine/svelte-sheet build && pnpm -r run check",
 		"test": "pnpm --filter @klementine/svelte-sheet build && pnpm -r run test",
 		"test:browser": "scripts/build-site.sh && pnpm -r --workspace-concurrency=1 run test:browser",
+		"test:browsers": "scripts/test-browsers.sh",
 		"lint": "pnpm --filter @klementine/svelte-sheet build && prettier --check . '!packages' '!examples' '!site' && pnpm -r run lint",
 		"format": "pnpm --filter @klementine/svelte-sheet build && prettier --write . '!packages' '!examples' '!site' && pnpm -r run format",
 		"build": "pnpm -r run build"

@@ -26,7 +26,10 @@ site in `site`. Read README.md, then `packages/sheet/AGENTS.md`.
   Chrome installed on the machine (Playwright with `channel: 'chrome'`, no browser download, no
   server, no port), and writes pictures to `pictures/`, which git ignores: run it after a
   change to the grid, its stylesheet, the example's controls or the site, and look at the
-  pictures. Where Node and pnpm are
+  pictures. `pnpm test:browsers` works the demo's tests in Firefox and in WebKit as the test
+  tool brings them (a download, once: `scripts/test-browsers.sh` says how). Nothing runs it by
+  itself: run it after a change to how the grid is laid out, scrolls or uses the clipboard,
+  one browser at a time. Where Node and pnpm are
   installed through asdf, call them by the absolute path of the install: the shims fail
   outside an interactive shell.
 - **This repository is public, in the Klementine organization** (`klementine-net/svelte-sheet`),

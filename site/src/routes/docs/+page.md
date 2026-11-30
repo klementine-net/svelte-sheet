@@ -28,9 +28,10 @@ and the core also comes on its own:
 
 ## Where it stands
 
-- **Tested in Node and in Chrome, nowhere else.** The engine has its own tests, which need no
-  browser, and the grid is worked in Chrome with a pointer and keys. Nobody has tried it in
-  another browser, on a real phone or with a screen reader. [What is built](./features/) says
+- **Tested in Node, in Chrome and in Firefox, nowhere else.** The engine has its own tests,
+  which need no browser, and the grid is worked in Chrome with a pointer and keys; the same
+  tests pass in Firefox, where they run only when asked for. Nobody has tried it in Safari, on
+  a real phone or with a screen reader. [What is built](./features/) says
   which is which, line by line.
 - **Built with AI.** The code, the tests and these pages are written by AI coding agents
   (Claude Code), directed by the project's maintainers. The pages are not finished: not all of

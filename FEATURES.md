@@ -96,7 +96,7 @@ Where a formula behaves differently from Sheets, beyond what is missing above:
 | Copy, cut, paste         | Partly | As text through the system clipboard (what the cells show, tab separated). Inside one sheet, formulas and styles come along. Missing: formats to and from other programs, paste special. |
 | Fill handle              | No     | No dragging a cell's corner to fill.                                                                                                                                                     |
 | Right-click menu         | No     |                                                                                                                                                                                          |
-| Touch                    | Partly | The grid scrolls, a tap selects and two taps open a cell, in Chrome's emulation of a touch screen. Not tried on a phone.                                                                 |
+| Touch                    | Partly | The grid scrolls, a tap selects and two taps open a cell (the grid counts them itself), in Chrome's and Firefox's emulation of a touch screen. Not tried on a phone.                     |
 | Screen readers           | Partly | A grid with row and column counts; the entry field says the selected cell and what it shows. Not audited.                                                                                |
 | Words in other languages | Yes    | What the grid says is passed as `labels`; English by default.                                                                                                                            |
 
@@ -152,8 +152,9 @@ In Node (`pnpm test`), 145 tests:
 - **The grid's markup**: 3 tests render `Grid` to HTML on the server and read it.
 
 In a browser (`pnpm test:browser`), 23 tests work the built example in Chrome, with a pointer
-and keys, and save pictures of what they saw to `pictures/`. A change redrawn is checked here
-too: the editor's values are signals, and only a browser shows that the grid follows them:
+and keys, and save pictures of what they saw to `pictures/`. The same 23 pass in Firefox, where
+they run only when asked for (`pnpm test:browsers`). A change redrawn is checked here too: the
+editor's values are signals, and only a browser shows that the grid follows them:
 
 - **The page**: the grid fills the page under the tools and never makes the page scroll; a
   cell, the ring and the open cell's field have the measures the grid counts with; light and
@@ -180,8 +181,9 @@ too: the editor's values are signals, and only a browser shows that the grid fol
   the code stands at the far end of the tools, names itself, and a press on it leaves the
   keys with the grid.
 - **Other people**: their cell, range and flag in their colour, out of the pointer's way.
-- **A phone's width** (Chrome's emulation of a touch screen): the page fits, the tools scroll
-  sideways and are larger, a tap selects, two taps open a cell.
+- **A phone's width** (the browser's emulation of a touch screen): the page fits, the tools
+  scroll sideways and are larger, a tap selects, two taps open a cell. A tap on the cell beside
+  it first, or a second tap a moment later, do not.
 - **A grid with almost no room**: a cell wider or taller than the grid is shown from its
   start, and the sheet is not scrolled when it appears.
 - **A sheet of 12,000 cells** (1,000 rows by 12 columns, a twelfth of them formulas, and one
@@ -215,9 +217,11 @@ Vite.
 
 Not checked:
 
-- Any browser but Chrome on Linux. No Firefox, no Safari. The number of rows a sheet holds
-  comes from how tall an element a browser lays out; that 100,000 rows fit was seen in Chrome
-  only.
+- Safari, and any browser on another system or on a phone. Besides Chrome, the example's tests
+  were run in Firefox 159 as the test tool builds it, on Linux and without a window; touch
+  there, as in Chrome, is the browser's emulation. WebKit, Safari's engine, was not run. The
+  number of rows a sheet holds comes from how tall an element a browser lays out; that 100,000
+  rows fit was seen in Chrome and in Firefox.
 - Memory in a browser. In Node a sheet takes a little under 400 bytes for each filled cell
   (256 MB for 660,000 cells, 743 MB for two million), most of it the store's record and
   signal per cell.

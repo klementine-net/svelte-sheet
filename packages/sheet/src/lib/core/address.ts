@@ -7,8 +7,8 @@
 
 /**
  * How many rows a sheet has at most. A grid is as tall as its rows (30 px each), and a browser
- * lays out only so tall an element: 100,000 rows are 3 million px. Chrome was seen to lay
- * that out; for the other browsers it is below the heights reported for them, and not tried.
+ * lays out only so tall an element: 100,000 rows are 3 million px. Chrome and Firefox were
+ * seen to lay that out; for Safari it is below the height reported for it, and not tried.
  */
 export const MAX_ROWS = 100_000;
 /** How many columns a sheet has at most: A … ZZ. */
