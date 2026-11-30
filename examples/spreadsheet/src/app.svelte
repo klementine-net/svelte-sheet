@@ -69,16 +69,26 @@
 	const editor = new Editor({ records: saved() });
 
 	// Keeping the sheet is listening to its store: every change, whoever made it, is written
-	// down a moment later as the sheet's own file.
+	// down a moment later as the sheet's own file. This example writes the whole sheet each
+	// time, which suits a small one; an app with large sheets saves the changes instead (the
+	// store hands them over as diffs).
 	let timer: ReturnType<typeof setTimeout> | undefined;
+	/** How many records the sheet had when it last did not fit the browser's storage. */
+	let tooMany = Infinity;
 	editor.store.listen(() => {
 		clearTimeout(timer);
 		timer = setTimeout(() => {
+			const records = editor.store.snapshot();
+			// A browser keeps a few megabytes. A sheet that did not fit is not written out again
+			// while it is as large: finding out that it still does not fit would hold the page up
+			// after every change.
+			if (records.length >= tooMany) return;
 			try {
-				const file = toSheetFile(TITLE, editor.store.snapshot());
-				localStorage.setItem(KEY, JSON.stringify(file));
+				localStorage.setItem(KEY, JSON.stringify(toSheetFile(TITLE, records)));
+				tooMany = Infinity;
 			} catch {
 				// Storage is full or not there: the sheet goes on, it is just not kept.
+				tooMany = records.length;
 			}
 		}, 300);
 	});
