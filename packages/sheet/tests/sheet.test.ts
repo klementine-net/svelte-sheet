@@ -21,9 +21,11 @@ import {
 	rangeName,
 	readSheet,
 	recordName,
+	recordsFromRows,
 	Sheet,
 	SHEET_FORMAT,
 	SheetError,
+	setTracker,
 	sheetErrors,
 	shiftFormula,
 	show,
@@ -31,6 +33,7 @@ import {
 	toEditText,
 	toInput,
 	toSheetFile,
+	type Atom,
 	type SheetRecord
 } from '../src/lib/core.ts';
 
@@ -73,13 +76,13 @@ const one = (formula: string, cells: Record<string, string> = {}) =>
 test('columns and cells have the names a spreadsheet gives them', () => {
 	assert.deepEqual([colName(0), colName(25), colName(26), colName(51)], ['A', 'Z', 'AA', 'AZ']);
 	assert.deepEqual(
-		[colIndex('a'), colIndex('AZ'), colIndex('BA'), colIndex('1')],
-		[0, 51, undefined, undefined]
+		[colIndex('a'), colIndex('AZ'), colIndex('ZZ'), colIndex('AAA'), colIndex('1')],
+		[0, 51, 701, undefined, undefined]
 	);
 	assert.equal(cellName({ row: 2, col: 1 }), 'B3');
 	assert.deepEqual(parseCell('$B$3'), { row: 2, col: 1 });
 	assert.deepEqual(parseCell('az1000'), { row: 999, col: 51 });
-	for (const out of ['A0', 'A1001', 'BA1', 'A', '1', ''])
+	for (const out of ['A0', 'A100001', 'AAA1', 'A', '1', ''])
 		assert.equal(parseCell(out), undefined, out);
 	assert.deepEqual(parseRange('C3:A1'), { top: 0, left: 0, bottom: 2, right: 2 });
 	assert.equal(rangeName({ top: 0, left: 0, bottom: 2, right: 2 }), 'A1:C3');
@@ -258,7 +261,7 @@ test('a copied formula moves its references, except the ones held with a dollar 
 	assert.equal(shiftFormula('="A1"&A1', 1, 0), '="A1"&A2');
 	assert.equal(shiftFormula('=A1', -1, 0), '=#REF!');
 	assert.equal(shiftFormula('=SUM(A1:B2)', -1, 0), '=SUM(#REF!)');
-	assert.equal(shiftFormula('=AZ1', 0, 1), '=#REF!');
+	assert.equal(shiftFormula('=ZZ1', 0, 1), '=#REF!');
 	assert.equal(shiftFormula('hello A1', 1, 1), 'hello A1');
 	assert.equal(shiftFormula('12', 1, 1), '12');
 });
@@ -322,11 +325,11 @@ test('the used part is the box around what is typed, and the sheet has an edge',
 	sheet.setStyle({ top: 9, left: 9, bottom: 9, right: 9 }, { bold: true });
 	assert.deepEqual(sheet.used(), { top: 1, left: 1, bottom: 4, right: 3 });
 	assert.equal(
-		code(() => sheet.setInput(1000, 0, 'x')),
+		code(() => sheet.setInput(100_000, 0, 'x')),
 		'cell_invalid'
 	);
 	assert.equal(
-		code(() => sheet.setInput(0, 52, 'x')),
+		code(() => sheet.setInput(0, 702, 'x')),
 		'cell_invalid'
 	);
 	assert.equal(MAX_CELL_TEXT, 5000);
@@ -441,13 +444,13 @@ test('what an agent gets wrong is refused with a code', () => {
 	assert.equal(run({ write: [{ at: 'A0', rows: [[1]] }] }), 'cell_invalid');
 	assert.equal(run({ write: [{ at: 'A1', rows: [1, 2] }] }), 'cell_invalid');
 	assert.equal(run({ write: [{ at: 'A1', rows: [[{ nested: true }]] }] }), 'cell_invalid');
-	assert.equal(run({ write: [{ at: 'AZ1', rows: [[1, 2]] }] }), 'cell_invalid');
-	assert.equal(run({ write: [{ at: 'A1000', rows: [[1], [2]] }] }), 'cell_invalid');
+	assert.equal(run({ write: [{ at: 'ZZ1', rows: [[1, 2]] }] }), 'cell_invalid');
+	assert.equal(run({ write: [{ at: 'A100000', rows: [[1], [2]] }] }), 'cell_invalid');
 	assert.equal(run({ clear: ['A1:'] }), 'range_invalid');
 	assert.equal(run({ format: [{ range: 'A1', format: 'pounds' }] }), 'cell_invalid');
 	assert.equal(run({ format: [{ range: 'A1', colour: 'red' }] }), 'cell_invalid');
 	assert.equal(run({ format: [{ range: 'nowhere', bold: true }] }), 'range_invalid');
-	assert.equal(run({ widths: { ZZ: 100 } }), 'cell_invalid');
+	assert.equal(run({ widths: { AAA: 100 } }), 'cell_invalid');
 });
 
 test('the cells that show an error are listed for the agent', () => {
@@ -652,8 +655,15 @@ test('CSV is read with its quotes, commas and line breaks', () => {
 	assert.deepEqual(parseCsv(String.fromCharCode(0xfeff) + 'a,b'), [['a', 'b']]);
 	assert.deepEqual(parseCsv(''), []);
 	assert.deepEqual(parseCsv('one'), [['one']]);
+	// A file of more rows or more columns than a sheet has is refused, one of exactly that many is read.
+	assert.equal(parseCsv('x\n'.repeat(100_000)).length, 100_000);
 	assert.equal(
-		code(() => parseCsv('x\n'.repeat(1001))),
+		code(() => parseCsv('x\n'.repeat(100_001))),
+		'file_invalid'
+	);
+	assert.equal(parseCsv('x,'.repeat(701) + 'x')[0].length, 702);
+	assert.equal(
+		code(() => parseCsv('x,'.repeat(702) + 'x')),
 		'file_invalid'
 	);
 });
@@ -829,4 +839,110 @@ test('a record that is no sheet record is left out when it arrives', () => {
 	assert.equal(read('{broken', 'x'), undefined);
 	assert.equal(read('{"id":"cell:A1","type":"cell","input":"5"}', 'cell:B1'), undefined);
 	assert.equal(read('{"id":"shape:1","type":"shape"}', 'shape:1'), undefined);
+});
+
+// ── Rows as the records of a new sheet ────────────────────────────────────────────────────
+
+/** What something gives, or the refusal it throws: its code and its words. */
+function outcome(fn: () => unknown): unknown {
+	try {
+		return fn();
+	} catch (e) {
+		return e instanceof SheetError
+			? { code: e.code, message: e.message }
+			: `not a SheetError: ${String(e)}`;
+	}
+}
+
+test('rows become the records that writing them to an empty sheet makes, refusals and all', () => {
+	const written = (rows: unknown) =>
+		applySheetOps(new Sheet(), { write: [{ at: 'A1', rows }] }).put;
+	const wide = (n: number, value: unknown) => [Array.from({ length: n }, () => value)];
+	const cases: [string, unknown][] = [
+		[
+			'a table',
+			[
+				['Item', 'Price'],
+				['Flour', 1.5],
+				['Eggs', '=B2*2']
+			]
+		],
+		[
+			'values of every kind',
+			[[1, -2.5, 1e21 - 1, true, false, null, undefined, '', "'007", ' padded ', '12%']]
+		],
+		['rows of different lengths, some empty', [[], ['a'], [null, null, 'c'], [], ['', '', '']]],
+		['nothing', []],
+		['one empty row', [[]]],
+		['as wide as a sheet', wide(702, 'x')],
+		['a text as long as a cell holds', [['x'.repeat(MAX_CELL_TEXT)]]],
+		// What is refused.
+		['no list', 'everything'],
+		['no list at all', undefined],
+		['a row that is no list', [[1], 2]],
+		['a value that is a list', [[1, [2]]]],
+		['a value that is an object', [[{ nested: true }]]],
+		['a number no cell holds', [[1, Infinity]]],
+		['a number too large', [[1e21]]],
+		['a text too long', [['ok'], ['fine', 'x'.repeat(MAX_CELL_TEXT + 1)]]],
+		['wider than a sheet', wide(703, 'x')],
+		['wider than a sheet by an empty value', wide(703, null)],
+		['a bad value before the edge and one past it', [[...wide(703, 'x')[0], {}]]]
+	];
+	for (const [what, rows] of cases) {
+		assert.deepEqual(
+			outcome(() => recordsFromRows(rows)),
+			outcome(() => written(rows)),
+			what
+		);
+	}
+	assert.deepEqual(recordsFromRows([['a', '', 3]]), [
+		{ id: 'cell:A1', type: 'cell', input: 'a' },
+		{ id: 'cell:C1', type: 'cell', input: '3' }
+	]);
+	assert.equal(
+		code(() => recordsFromRows(wide(703, 'x'))),
+		'cell_invalid'
+	);
+});
+
+test('more rows than a sheet has are refused, as many as it has are taken', () => {
+	const rows = Array.from({ length: 100_001 }, (_, n) => [n]);
+	assert.deepEqual(
+		outcome(() => recordsFromRows(rows)),
+		{
+			code: 'cell_invalid',
+			message:
+				'A sheet has 100000 rows and 702 columns (A to ZZ); row 100001, column 1 is outside it.'
+		}
+	);
+	const records = recordsFromRows(rows.slice(0, 100_000));
+	assert.equal(records.length, 100_000);
+	assert.deepEqual(records[99_999], { id: 'cell:A100000', type: 'cell', input: '99999' });
+});
+
+test("whoever follows a sheet's values hears of a cell typed outside the part that was used", () => {
+	const sheet = new Sheet();
+	sheet.setInput(0, 0, '1');
+	sheet.setInput(0, 2, '=SUM(A1:A50)+COUNTIF(A1:A50,"")');
+	// A renderer hooks into every tracked read; here the hook notes what was read.
+	const read = new Set<Atom<unknown>>();
+	let heard = 0;
+	setTracker((signal) => read.add(signal));
+	try {
+		assert.equal(sheet.evaluator().value(0, 2), 1 + 49);
+	} finally {
+		setTracker(null);
+	}
+	for (const signal of read) signal.listen(() => heard++);
+	// A5 lies below everything typed so far: the range was read only down to row 1.
+	sheet.setInput(4, 0, '10');
+	assert.ok(heard > 0, 'the reader is told');
+	assert.equal(sheet.evaluator().value(0, 2), 11 + 48);
+	// A cell that had only a style, outside the used part, and is typed into.
+	sheet.setStyle({ top: 9, left: 0, bottom: 9, right: 0 }, { bold: true });
+	heard = 0;
+	sheet.setInput(9, 0, '100');
+	assert.ok(heard > 0, 'the reader is told of that too');
+	assert.equal(sheet.evaluator().value(0, 2), 111 + 47);
 });

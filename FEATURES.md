@@ -17,7 +17,7 @@ was checked.
 | Feature                 | Sheet  | What is there, what is missing                                                                  |
 | ----------------------- | ------ | ----------------------------------------------------------------------------------------------- |
 | Cells by address        | Yes    | `B3`, `$B$3`, `A1:C3`. A cell keeps what was typed; only cells that hold something are stored.  |
-| Size of a sheet         | Partly | 1,000 rows by 52 columns (A to AZ), fixed. Sheets holds 10 million cells.                       |
+| Size of a sheet         | Partly | 100,000 rows by 702 columns (A to ZZ), fixed. Sheets holds 20 million cells.                    |
 | Length of a cell        | Partly | 5,000 characters. Sheets holds 50,000.                                                          |
 | Numbers, text, booleans | Yes    | `12`, `-1.5`, `.5`, `1e3`, `12%`, `TRUE`; a leading apostrophe keeps text as text (`'0123`).    |
 | Dates and times         | No     | A date is text. No date arithmetic, no date formats.                                            |
@@ -33,23 +33,23 @@ was checked.
 
 ## Formulas
 
-| Feature                 | Sheet  | What is there, what is missing                                                                                   |
-| ----------------------- | ------ | ---------------------------------------------------------------------------------------------------------------- |
-| Operators               | Yes    | `+ - * / ^ &`, the six comparisons, a sign in front, `%` behind. Sheets' order: `2^3^2` is 64, `-2^2` is 4.      |
-| Coercions               | Yes    | A blank is 0, `""` or FALSE by its neighbour; text that reads as a number counts in arithmetic.                  |
-| References and ranges   | Partly | Cells and ranges, with `$` anchors. Missing: whole columns and rows (`A:A`, `1:1`), other sheets.                |
-| Functions               | Partly | 33, listed below. Sheets has more than 400.                                                                      |
-| Lookup functions        | No     | No VLOOKUP, XLOOKUP, INDEX, MATCH.                                                                               |
-| Date and time functions | No     |                                                                                                                  |
-| Array formulas          | No     | A formula gives one value. A range where one value is expected is `#VALUE!`; nothing spills. No `{1,2}`.         |
-| Errors                  | Yes    | `#DIV/0!`, `#VALUE!`, `#REF!`, `#NAME?`, `#NUM!`, `#N/A`, `#ERROR!` for a formula that does not parse.           |
-| Circular references     | Yes    | Every cell of the circle shows `#CYCLE!` (Sheets: `#REF!`), whichever cell is asked first.                       |
-| Precision               | Yes    | Full double precision inside; 15 significant digits where a number is shown or compared. `=0.1+0.2=0.3` is TRUE. |
-| Long chains             | Yes    | A running total down all 1,000 rows works out; a chain of cells is not a deep call stack.                        |
-| Recalculation           | Partly | The whole sheet is worked out again after a change, each cell on first asking. No dependency graph.              |
-| Copying a formula       | Yes    | Relative references move, anchored ones stay; one that leaves the sheet becomes `#REF!`.                         |
-| Language of formulas    | Partly | English function names and a decimal point for everyone; arguments split by `,` or `;`. No localized names.      |
-| Formula help            | No     | No suggestions while typing, no argument hints, no coloured references, no picking cells with the pointer.       |
+| Feature                 | Sheet  | What is there, what is missing                                                                                                                                                      |
+| ----------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Operators               | Yes    | `+ - * / ^ &`, the six comparisons, a sign in front, `%` behind. Sheets' order: `2^3^2` is 64, `-2^2` is 4.                                                                         |
+| Coercions               | Yes    | A blank is 0, `""` or FALSE by its neighbour; text that reads as a number counts in arithmetic.                                                                                     |
+| References and ranges   | Partly | Cells and ranges, with `$` anchors. Missing: whole columns and rows (`A:A`, `1:1`), other sheets.                                                                                   |
+| Functions               | Partly | 33, listed below. Sheets has more than 400.                                                                                                                                         |
+| Lookup functions        | No     | No VLOOKUP, XLOOKUP, INDEX, MATCH.                                                                                                                                                  |
+| Date and time functions | No     |                                                                                                                                                                                     |
+| Array formulas          | No     | A formula gives one value. A range where one value is expected is `#VALUE!`; nothing spills. No `{1,2}`.                                                                            |
+| Errors                  | Yes    | `#DIV/0!`, `#VALUE!`, `#REF!`, `#NAME?`, `#NUM!`, `#N/A`, `#ERROR!` for a formula that does not parse.                                                                              |
+| Circular references     | Yes    | Every cell of the circle shows `#CYCLE!` (Sheets: `#REF!`), whichever cell is asked first.                                                                                          |
+| Precision               | Yes    | Full double precision inside; 15 significant digits where a number is shown or compared. `=0.1+0.2=0.3` is TRUE.                                                                    |
+| Long chains             | Yes    | A running total down all 100,000 rows works out; a chain of cells is not a deep call stack.                                                                                         |
+| Recalculation           | Partly | After a change every value is worked out again, each cell on first asking: the cells in view and what they read. A range is read only where the sheet is used. No dependency graph. |
+| Copying a formula       | Yes    | Relative references move, anchored ones stay; one that leaves the sheet becomes `#REF!`.                                                                                            |
+| Language of formulas    | Partly | English function names and a decimal point for everyone; arguments split by `,` or `;`. No localized names.                                                                         |
+| Formula help            | No     | No suggestions while typing, no argument hints, no coloured references, no picking cells with the pointer.                                                                          |
 
 The functions: `ABS` `AND` `AVERAGE` `AVERAGEIF` `CONCAT` `CONCATENATE` `COUNT` `COUNTA`
 `COUNTIF` `IF` `IFERROR` `INT` `LEFT` `LEN` `LOWER` `MAX` `MEDIAN` `MID` `MIN` `MOD` `NOT` `OR`
@@ -86,7 +86,7 @@ Where a formula behaves differently from Sheets, beyond what is missing above:
 
 | Feature                  | Sheet  | What is there, what is missing                                                                                                                                                           |
 | ------------------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Drawing only what shows  | Partly | Only the rows in view, and of those only cells with something in them. All columns are drawn (there are 52 at most).                                                                     |
+| Drawing only what shows  | Yes    | Only the rows and the columns in view, and of those only cells with something in them.                                                                                                   |
 | Selecting                | Partly | A cell or one range: pointer, drag, Shift click, arrows, Shift arrows. Missing: whole rows and columns, several ranges.                                                                  |
 | Moving by key            | Partly | Arrows, Tab, Page Up and Down, Home, Ctrl Home, Ctrl A (the used part). Missing: End, Ctrl with an arrow.                                                                                |
 | Typing into a cell       | Yes    | Typing opens the cell; Enter or F2 opens it with what is in it; Enter, Tab, Escape close it. Double click too.                                                                           |
@@ -125,22 +125,33 @@ Where a formula behaves differently from Sheets, beyond what is missing above:
 
 ## How it was checked
 
-In Node (`pnpm test`), 132 tests:
+In Node (`pnpm test`), 145 tests:
 
-- **The formula engine**: 59 tests, written against what Google Sheets does: operators and
-  their order, coercions, every function, errors, circles, a thousand-row chain, copying.
-- **The sheet, files, CSV, number formats, edits from code**: 39 tests, among them two sheets
-  kept in step through the store's diffs, and undo that takes back only one's own changes.
-- **The editor**: 26 tests drive it as the grid and a toolbar do, on the source with no Svelte
+- **The formula engine**: 63 tests, written against what Google Sheets does: operators and
+  their order, coercions, every function, errors, circles, a chain down all 100,000 rows,
+  copying. Every function over a range is worked out twice on sheets made by chance, reading
+  every cell it names and reading only the used part, and gives the same.
+- **The sheet, files, CSV, number formats, edits from code**: 42 tests, among them two sheets
+  kept in step through the store's diffs, undo that takes back only one's own changes, and
+  that a file's rows become the same records, with the same refusals, as writing them to an
+  empty sheet, and that whoever follows a sheet's values hears of a cell typed outside the
+  part that was used.
+- **The editor**: 28 tests drive it as the grid and a toolbar do, on the source with no Svelte
   and no browser: typing and keeping an entry, the selection, every key, the reader's
-  language, formats, copy, cut and paste, undo steps, a document loaded whole, and that a
-  reader of the sheet follows one signal however many cells it looked at.
+  language, formats, copy, cut and paste, undo steps, a document loaded whole, the cells of
+  the columns in view, and that a reader of the sheet follows one signal however many cells
+  it looked at.
+- **What the editor reads**: 4 tests. The editor keeps what it reads up to date change by
+  change. After each of 2,400 steps taken by chance (typing, emptying, cutting, pasting,
+  styles, widths, undo and redo, a script's block, someone else's change, a document loaded)
+  it reads the same as an editor handed the same records fresh, and the same as the store
+  read record by record. Typing into a sheet of 36,000 cells takes no snapshot of the store.
 - **The package as it ships**: 5 tests read the built package the way an app does: the list of
   what the engine exports, a sheet and an editor worked from `dist` without Svelte, and that
   the engine imports nothing from outside but the store.
 - **The grid's markup**: 3 tests render `Grid` to HTML on the server and read it.
 
-In a browser (`pnpm test:browser`), 19 tests work the built example in Chrome, with a pointer
+In a browser (`pnpm test:browser`), 23 tests work the built example in Chrome, with a pointer
 and keys, and save pictures of what they saw to `pictures/`. A change redrawn is checked here
 too: the editor's values are signals, and only a browser shows that the grid follows them:
 
@@ -173,9 +184,19 @@ too: the editor's values are signals, and only a browser shows that the grid fol
   sideways and are larger, a tap selects, two taps open a cell.
 - **A grid with almost no room**: a cell wider or taller than the grid is shown from its
   start, and the sheet is not scrolled when it appears.
-- **A full sheet**: with 12,000 cells (1,000 rows by 12 columns, a twelfth of them formulas,
-  and one cell that adds up all of them) a change and a jump to the last row are each drawn
-  within a frame or two, and about a screenful of rows is in the page.
+- **A sheet of 12,000 cells** (1,000 rows by 12 columns, a twelfth of them formulas, and one
+  cell that adds up all of them): a change and a jump to the last row are each drawn within a
+  frame or two, and about a screenful of rows is in the page.
+- **A wide sheet** (200 rows by 600 columns): fourteen columns' letters and about 400 cells
+  are in the page, at the start and at the far end; a jump across is drawn within a frame or
+  two, and a press there selects the cell under it. Words in a cell left of the columns in
+  view run on into view, and end at the next cell that holds something.
+- **The last of 100,000 rows**: the grid is three million px tall, the last row is reached,
+  shown at the bottom with its number, and typed into.
+- **A sheet the size of a 5 MB file** (33,000 rows by 20 columns, 660,000 cells): loading it
+  into the editor takes about a second; a total over a whole column, a change to one of its
+  numbers and a jump to the last row are each drawn in the next frame, with fewer than 400
+  cells in the page.
 
 The documentation site has 9 tests of its own in the same run, on the built pages: every page
 opens with its title, and at a phone's width none is wider than the screen; the sheet on the
@@ -194,7 +215,17 @@ Vite.
 
 Not checked:
 
-- Any browser but Chrome on Linux. No Firefox, no Safari.
+- Any browser but Chrome on Linux. No Firefox, no Safari. The number of rows a sheet holds
+  comes from how tall an element a browser lays out; that 100,000 rows fit was seen in Chrome
+  only.
+- Memory in a browser. In Node a sheet takes a little under 400 bytes for each filled cell
+  (256 MB for 660,000 cells, 743 MB for two million), most of it the store's record and
+  signal per cell.
+- What works on a range cell by cell and is not held back by the size of a sheet any more:
+  a style set on a range writes a record for every cell of it, an agent's read gives every
+  cell of the range it names, a copy takes every cell of the selection. On all 660,000 cells
+  of a sheet, in Node: a copy takes 1.5 seconds, a style 5, emptying it 4, and the undo of
+  either 3. The last three are a write to the store per cell.
 - A real phone or tablet: the on-screen keyboard, a finger's drag, pinch zoom.
 - Input methods and dictation (the entry field is built for them; nobody composed text in it).
 - A screen reader, and an accessibility audit.

@@ -1,5 +1,5 @@
 import { SheetError } from './errors.ts';
-import { History, Store } from './store.ts';
+import { atom, History, Store } from './store.ts';
 import {
 	cellName,
 	colIndex,
@@ -163,7 +163,11 @@ const sameStyle = (a: CellStyle | undefined, b: CellStyle | undefined) =>
 	JSON.stringify(a ?? {}, Object.keys(a ?? {}).sort()) ===
 	JSON.stringify(b ?? {}, Object.keys(b ?? {}).sort());
 
-function inBounds(row: number, col: number) {
+/** How many cells a range may have to be looked up cell by cell. */
+const SMALL_RANGE = 10_000;
+
+/** Throws `cell_invalid` for a place that is no cell of a sheet. */
+export function inBounds(row: number, col: number) {
 	if (
 		!Number.isInteger(row) ||
 		!Number.isInteger(col) ||
@@ -203,9 +207,13 @@ export class Sheet {
 	/** Undo and redo of what this user did. Call `history.mark()` between two actions. */
 	readonly history: History<SheetRecord>;
 
+	/** Goes up with every change to the sheet: what a reader of all of it follows. */
+	#version = atom(0);
+
 	constructor(records: SheetRecord[] = []) {
 		this.store = new Store<SheetRecord>(records);
 		this.history = new History(this.store);
+		this.store.listen(() => this.#version.update((version) => version + 1));
 	}
 
 	// ── Reading ─────────────────────────────────────────────────────────────────────────────
@@ -255,8 +263,14 @@ export class Sheet {
 
 	/** The sheet's values, worked out from what is typed now (each cell once, on first asking). */
 	evaluator(): { value(row: number, col: number): Value } {
-		return createEvaluator((row, col) =>
-			row >= 0 && col >= 0 && row < MAX_ROWS && col < MAX_COLS ? this.input(row, col) : ''
+		// A range is read within the used part, and any change can move that. So whoever follows
+		// what these values read follows the sheet's changes as a whole, and is never left with
+		// a part that has since grown.
+		this.#version.get();
+		return createEvaluator(
+			(row, col) =>
+				row >= 0 && col >= 0 && row < MAX_ROWS && col < MAX_COLS ? this.input(row, col) : '',
+			{ used: this.used() }
 		);
 	}
 
@@ -367,6 +381,20 @@ export class Sheet {
 
 	/** The cell records inside a range. */
 	#within(range: Range): CellRecord[] {
+		// A range of a few cells is asked cell by cell; only a large one is worth going through
+		// every record for.
+		const height = range.bottom - range.top + 1;
+		const width = range.right - range.left + 1;
+		if (height * width <= SMALL_RANGE) {
+			const found: CellRecord[] = [];
+			for (let row = range.top; row <= range.bottom; row++) {
+				for (let col = range.left; col <= range.right; col++) {
+					const cell = this.cell(row, col);
+					if (cell) found.push(cell);
+				}
+			}
+			return found;
+		}
 		return this.cells().filter((cell) => {
 			const pos = parseCell(cell.id.slice(5));
 			return (

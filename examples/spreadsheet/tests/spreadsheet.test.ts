@@ -285,6 +285,244 @@ test('a sheet with 12,000 cells stays quick: a change and a jump are drawn at on
 	});
 });
 
+test('only the columns in view are drawn, also far across a wide sheet', async (t) => {
+	await on(DESK, async (page) => {
+		const seen = await page.evaluate(async () => {
+			const frame = () => new Promise(requestAnimationFrame);
+			const letters = (col: number) => {
+				let name = '';
+				for (let n = col + 1; n > 0; n = Math.floor((n - 1) / 26)) {
+					name = String.fromCharCode(65 + ((n - 1) % 26)) + name;
+				}
+				return name;
+			};
+			const count = () => ({
+				heads: document.querySelectorAll('.ks-col-head').length,
+				lines: document.querySelectorAll('.ks-vline').length,
+				cells: document.querySelectorAll('.ks-cell').length,
+				first: document.querySelector('.ks-col-head')?.textContent?.trim()
+			});
+			// 200 rows by 600 columns, every cell filled: 120,000 cells, A to WB.
+			const records = [];
+			for (let row = 0; row < 200; row++) {
+				for (let col = 0; col < 600; col++) {
+					records.push({
+						id: `cell:${letters(col)}${row + 1}`,
+						type: 'cell' as const,
+						input: String(row * 600 + col)
+					});
+				}
+			}
+			editor.loadDocument(records);
+			await frame();
+			await frame();
+			const root = document.querySelector('.ks-root')!;
+			const start = { ...count(), cols: editor.cols, wide: root.scrollWidth };
+			// A jump to the far end: the last column is drawn, with its letters and its cell.
+			editor.select({ row: 3, col: 599 });
+			let frames = 0;
+			const there = () =>
+				document
+					.querySelector('.ks-row[aria-rowindex="4"] .ks-cell[aria-colindex="600"]')
+					?.textContent?.trim() === '2399';
+			while (!there() && frames < 120) {
+				await frame();
+				frames++;
+			}
+			const heads = [...document.querySelectorAll('.ks-col-head')].map((head) =>
+				head.textContent?.trim()
+			);
+			return { start, end: { ...count(), frames, last: heads.at(-1), left: root.scrollLeft } };
+		});
+		t.diagnostic(JSON.stringify(seen));
+		assert.equal(seen.start.cols, 602);
+		// 1280px of grid is eleven columns of the usual width; a few more are drawn around them.
+		assert.equal(seen.start.first, 'A');
+		assert.ok(
+			seen.start.heads >= 11 && seen.start.heads <= 18,
+			`${seen.start.heads} letters drawn`
+		);
+		assert.equal(seen.start.lines, seen.start.heads);
+		assert.ok(seen.start.cells <= 32 * 18, `${seen.start.cells} cells drawn`);
+		// The sheet is as wide as all its columns, though only these are in the page.
+		assert.equal(seen.start.wide, 46 + 602 * 112);
+		assert.ok(seen.end.frames <= 4, `a jump across took ${seen.end.frames} frames`);
+		assert.ok(seen.end.left > 60_000, 'the grid scrolled to the far end');
+		assert.ok(seen.end.heads <= 18, `${seen.end.heads} letters drawn at the far end`);
+		assert.ok(seen.end.cells <= 32 * 18, `${seen.end.cells} cells drawn at the far end`);
+		// WB is the six hundredth column; two empty ones are shown past it.
+		assert.equal(seen.end.last, 'WD');
+		// A press there selects the cell under it.
+		const box = (await page
+			.locator('.ks-row[aria-rowindex="6"] .ks-cell[aria-colindex="598"]')
+			.boundingBox())!;
+		await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+		assert.equal(await selected(page), 'VZ6');
+		await picture(page, 'wide-sheet-far-end');
+	});
+});
+
+test('words run on into view from a cell left of the columns that are drawn', async () => {
+	await on(DESK, async (page) => {
+		await page.evaluate(() => {
+			editor.loadDocument([
+				{
+					id: 'cell:A2',
+					type: 'cell',
+					input: 'These words begin in the first column and run on across many empty ones'
+				},
+				{
+					id: 'cell:A3',
+					type: 'cell',
+					input:
+						'These words end at the next cell that holds something, however long they would go on'
+				},
+				{ id: 'cell:E3', type: 'cell', input: 'here' },
+				{ id: 'cell:AZ1', type: 'cell', input: 'far right' }
+			]);
+		});
+		// Past the first columns: column A is no longer one of those drawn for themselves.
+		await page.mouse.move(640, 400);
+		await page.mouse.wheel(420, 0);
+		await page.waitForFunction(() => document.querySelector('.ks-root')!.scrollLeft === 420);
+		await page.waitForFunction(
+			() => document.querySelector('.ks-col-head')?.textContent?.trim() !== 'A'
+		);
+		const root = (await page.locator('.ks-root').boundingBox())!;
+		const running = (await page.locator('.ks-cell', { hasText: 'run on across' }).boundingBox())!;
+		// The words start left of the view and reach into it.
+		assert.ok(running.x < root.x, 'the cell starts left of the grid');
+		assert.ok(running.x + running.width > root.x + 46 + 40, 'its words reach into view');
+		// The words that end at E3 come along as well: E3 covers them where it stands, as it does
+		// when the whole row is in view.
+		assert.deepEqual((await drawnText(page)).sort(), [
+			'These words begin in the first column and run on across many empty ones',
+			'These words end at the next cell that holds something, however long they would go on',
+			'here'
+		]);
+		const ending = (await page
+			.locator('.ks-cell', { hasText: 'end at the next cell' })
+			.boundingBox())!;
+		const next = (await page.locator('.ks-cell', { hasText: 'here' }).boundingBox())!;
+		assert.ok(ending.x + ending.width > next.x, 'the words would run on under the next cell');
+		// It is on top because it is drawn after them in the same row, on a ground of its own.
+		const covering = await page.evaluate(() => {
+			const row = document.querySelector('.ks-row[aria-rowindex="3"]')!;
+			const texts = [...row.querySelectorAll('.ks-cell')].map((cell) => cell.textContent?.trim());
+			const ground = getComputedStyle(row.querySelector('.ks-cell:last-child')!).backgroundColor;
+			return { last: texts.at(-1), cells: texts.length, ground };
+		});
+		assert.deepEqual(covering, { last: 'here', cells: 2, ground: 'rgb(255, 255, 255)' });
+		await picture(page, 'words-running-into-view');
+	});
+});
+
+test('the last of a hundred thousand rows is laid out and reached', async () => {
+	await on(DESK, async (page) => {
+		await page.evaluate(() => {
+			editor.loadDocument([{ id: 'cell:B100000', type: 'cell', input: 'the last row' }]);
+			editor.select({ row: 99_999, col: 1 });
+		});
+		await page.locator('.ks-root[aria-rowcount="100000"]').waitFor();
+		await page.locator('.ks-cell', { hasText: 'the last row' }).waitFor();
+		// The grid is as tall as all its rows: three million px and the letters.
+		const laidOut = await page.evaluate(() => {
+			const root = document.querySelector('.ks-root')!;
+			const sizer = document.querySelector('.ks-sizer')!.getBoundingClientRect();
+			return { height: sizer.height, scrollTop: root.scrollTop };
+		});
+		assert.equal(laidOut.height, 30 + 100_000 * 30);
+		// Scrolled to its end: the last row stands at the bottom of the 715px the grid has.
+		assert.equal(laidOut.scrollTop, 30 + 100_000 * 30 - 715);
+		// The row is on the screen, at the bottom of the grid, with its number.
+		const root = (await page.locator('.ks-root').boundingBox())!;
+		const cell = (await page.locator('.ks-cell', { hasText: 'the last row' }).boundingBox())!;
+		assert.equal(Math.round(cell.y + cell.height), Math.round(root.y + root.height) - 1);
+		const numbers = await page
+			.locator('.ks-row-head')
+			.evaluateAll((heads) => heads.map((head) => head.textContent?.trim()));
+		assert.equal(numbers.at(-1), '100000');
+		// The keys stay on the sheet: down from the last row goes nowhere, typing lands in it.
+		await page.keyboard.press('ArrowDown');
+		assert.equal(await selected(page), 'B100000');
+		await page.keyboard.type('still here');
+		await page.keyboard.press('Enter');
+		assert.equal(await typed(page, 'B100000'), 'still here');
+		assert.equal(await selected(page), 'B100000');
+		await picture(page, 'last-row-of-100000');
+	});
+});
+
+test('a sheet the size of a 5 MB file stays quick: 660,000 cells, a change and a jump', async (t) => {
+	await on(DESK, async (page) => {
+		const took = await page.evaluate(async () => {
+			const frame = () => new Promise(requestAnimationFrame);
+			const until = async (done: () => boolean) => {
+				const from = performance.now();
+				let frames = 0;
+				while (!done() && frames < 240) {
+					await frame();
+					frames++;
+				}
+				return { frames, ms: Math.round(performance.now() - from) };
+			};
+			const text = (row: number, col: number) =>
+				document
+					.querySelector(`.ks-row[aria-rowindex="${row}"] .ks-cell[aria-colindex="${col}"]`)
+					?.textContent?.trim();
+			// 33,000 rows of twenty values, the first of each a word, the rest numbers.
+			const records = [];
+			for (let row = 0; row < 33_000; row++) {
+				for (let col = 0; col < 20; col++) {
+					records.push({
+						id: `cell:${String.fromCharCode(65 + col)}${row + 1}`,
+						type: 'cell' as const,
+						input: col === 0 ? `item ${row}` : String(row + col)
+					});
+				}
+			}
+			const from = performance.now();
+			editor.loadDocument(records);
+			const load = Math.round(performance.now() - from);
+			const fill = await until(() => text(1, 2) === '1');
+			// The example writes the whole sheet down a moment after a change: let that pass, it is
+			// the example's own and not what is measured here.
+			await new Promise((done) => setTimeout(done, 2500));
+			// A total over a whole column, in a cell on the screen (in place of the number in F2).
+			editor.select({ row: 1, col: 5 });
+			editor.type('=SUM(B1:B33000)');
+			editor.key({ key: 'Enter' });
+			const total = await until(() => text(2, 6) === '544516500');
+			// One number changed: the total follows.
+			editor.select({ row: 0, col: 1 });
+			editor.type('1000001');
+			editor.key({ key: 'Enter' });
+			const change = await until(() => text(1, 2) === '1000001' && text(2, 6) === '545516500');
+			// A jump to the last row.
+			editor.select({ row: 32_999, col: 0 });
+			const jump = await until(() => text(33_000, 1) === 'item 32999');
+			return {
+				load,
+				fill,
+				total,
+				change,
+				jump,
+				rows: editor.rows,
+				rowsDrawn: document.querySelectorAll('.ks-row-head').length,
+				cellsDrawn: document.querySelectorAll('.ks-cell').length
+			};
+		});
+		t.diagnostic(JSON.stringify(took));
+		assert.equal(took.rows, 33_020);
+		assert.ok(took.rowsDrawn <= 32, `${took.rowsDrawn} rows drawn`);
+		assert.ok(took.cellsDrawn <= 32 * 18, `${took.cellsDrawn} cells drawn`);
+		// As with a small sheet: a change within two frames, a jump within four.
+		assert.ok(took.total.frames <= 2, `a total took ${took.total.frames} frames`);
+		assert.ok(took.change.frames <= 2, `a change took ${took.change.frames} frames`);
+		assert.ok(took.jump.frames <= 4, `a jump took ${took.jump.frames} frames`);
+	});
+});
+
 test('a cell wider or taller than the grid is shown from its start', async () => {
 	// A grid that is given almost no room (a narrow column of a page, or the moment before it
 	// has a size): the first column is 200 wide, the grid shows 104 of it.

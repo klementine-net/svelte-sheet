@@ -38,7 +38,7 @@ and the core also comes on its own:
 - **The UI is yours.** The library provides the engine and the grid, in plain CSS. The toolbar,
   the formula bar and the menus you build in your own design: on the editor, or by adapting the
   ones in the spreadsheet example. [Getting started](./start/) shows both.
-- **A small spreadsheet.** 33 functions, 1,000 rows by 52 columns, one sheet per file. No
+- **A small spreadsheet.** 33 functions, 100,000 rows by 702 columns, one sheet per file. No
   dates, no charts, no sorting, no inserting rows.
 - **No sync in the box.** Every change is announced as a diff of records with where it came
   from, and the library sends nothing anywhere. A sync is a listener you write;

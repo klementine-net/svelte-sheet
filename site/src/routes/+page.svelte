@@ -108,8 +108,8 @@
 					design, or adapt the demo's.
 				</li>
 				<li>
-					33 functions are built, and a sheet holds 1,000 rows by 52 columns. No dates, no charts,
-					no several sheets in one file.
+					33 functions are built, and a sheet holds 100,000 rows by 702 columns. No dates, no
+					charts, no several sheets in one file.
 				</li>
 				<li>
 					Every change is announced cell by cell, ready to save or send. The library itself sends

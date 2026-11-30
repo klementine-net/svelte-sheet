@@ -46,7 +46,7 @@ The grid calls those methods; a test or a script calls the same ones.
 
 ### 5. The grid draws, and reports
 
-`Grid` draws only the rows in view, and of those only the cells with something in them: the
+`Grid` draws only the rows and columns in view, and of those only the cells with something in them: the
 lines are a background, so an empty sheet costs nothing. It turns the pointer and the keys
 into calls on the editor, and keeps only what needs a screen: pixels, scrolling, the caret.
 

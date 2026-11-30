@@ -16,6 +16,12 @@ Read README.md first (the two layers, a sheet as records, what the grid does).
   acts uses `.peek()`; a getter that a template reads uses `.get()`. What is read from the
   sheet follows one signal, the sheet's version, and takes the records without tracking each
   one (`#read`): keep it that way, a signal per cell would be thousands of subscriptions.
+- **A change costs what it changed, never the size of the sheet.** The editor reads the cells
+  from an index beside the store (`core/reading.ts`) that takes in each diff the store
+  announces. Nothing on the way from a change to the screen reads every record again
+  (`store.snapshot()`, `sheet.cells()`, `sheet.used()`): `tests/reading.test.ts` holds the
+  index against the store after every kind of change, and counts the snapshots. A function
+  over a range reads only where the sheet is used (`createEvaluator`'s `used`).
 - **Erasable TypeScript only** in the core (no enums, no parameter properties): the tests run
   the `.ts` files directly with Node. Import with the `.ts` extension.
 - **Every change to a sheet goes through `Sheet`** (`core/model.ts`), which writes to the
@@ -32,7 +38,9 @@ Read README.md first (the two layers, a sheet as records, what the grid does).
   read is checked against what Sheets does, gets its cases in `tests/formula.test.ts`, and its
   line in `FEATURES.md`. A difference from Sheets is listed at the top of `core/formula.ts`.
 - **Rows are one height** (`ROW_HEIGHT`): that is what lets the grid draw only the rows in
-  view. The grid draws no cell that shows nothing.
+  view. It draws only the columns in view too, and no cell that shows nothing. The grid is as
+  tall as its rows, and a browser lays out only so tall an element: that is where the number
+  of rows a sheet holds comes from (`MAX_ROWS`).
 - The grid's classes are `ks-*` in `src/lib/sheet.css`: plain CSS, on the package's own
   properties on `.ks-root` (`--ks-ground`, `--ks-ink`, …) with defaults. The defaults are
   declared under `:where(.ks-root)`, with no weight, so an app's rule wins wherever it stands;

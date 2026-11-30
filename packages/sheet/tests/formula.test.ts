@@ -59,10 +59,10 @@ const error = (code: CellError) => ({ error: code });
 
 // ── Addresses ─────────────────────────────────────────────────────────────────────────────
 
-test('a sheet has 1000 rows and the columns A to AZ', () => {
-	assert.equal(MAX_ROWS, 1000);
-	assert.equal(MAX_COLS, 52);
-	assert.equal(colName(MAX_COLS - 1), 'AZ');
+test('a sheet has 100,000 rows and the columns A to ZZ', () => {
+	assert.equal(MAX_ROWS, 100_000);
+	assert.equal(MAX_COLS, 702);
+	assert.equal(colName(MAX_COLS - 1), 'ZZ');
 });
 
 test('columns are named A to Z, then AA and on, and read back in either case', () => {
@@ -77,8 +77,10 @@ test('columns are named A to Z, then AA and on, and read back in either case', (
 	for (let col = 0; col < MAX_COLS; col++) assert.equal(colIndex(colName(col)), col);
 	assert.equal(colIndex('az'), 51);
 	assert.equal(colIndex('aZ'), 51);
+	assert.equal(colIndex('BA'), 52);
+	assert.equal(colIndex('zz'), 701);
 	// Past the last column, or not letters at all.
-	for (const name of ['BA', 'ZZ', 'AAA', 'ABCDEFGHIJKLMNOP', '', 'A1', '$A', 'A ', 'Ä']) {
+	for (const name of ['AAA', 'AAB', 'ZZZ', 'ABCDEFGHIJKLMNOP', '', 'A1', '$A', 'A ', 'Ä']) {
 		assert.equal(colIndex(name), undefined, JSON.stringify(name));
 	}
 	// colName keeps counting past the sheet, and has no name for what is no column.
@@ -95,14 +97,17 @@ test('a cell name reads in either case, with or without anchors', () => {
 	}
 	assert.deepEqual(parseCell('A1'), { row: 0, col: 0 });
 	assert.deepEqual(parseCell('AZ1000'), { row: 999, col: 51 });
+	assert.deepEqual(parseCell('zz100000'), { row: 99_999, col: 701 });
 	assert.equal(cellName({ row: 2, col: 1 }), 'B3');
 	assert.equal(cellName({ row: 0, col: 0 }), 'A1');
 	assert.equal(cellName({ row: 999, col: 51 }), 'AZ1000');
+	assert.equal(cellName({ row: 99_999, col: 701 }), 'ZZ100000');
 	// There and back, at the corners and in between.
 	for (const pos of [
 		{ row: 0, col: 0 },
-		{ row: 0, col: 51 },
-		{ row: 999, col: 0 },
+		{ row: 0, col: MAX_COLS - 1 },
+		{ row: MAX_ROWS - 1, col: 0 },
+		{ row: MAX_ROWS - 1, col: MAX_COLS - 1 },
 		{ row: 999, col: 51 },
 		{ row: 41, col: 26 }
 	]) {
@@ -117,8 +122,8 @@ test('a name that is malformed or outside the sheet is no cell', () => {
 		'3',
 		'3B',
 		'B0',
-		'B1001',
-		'BA1',
+		'B100001',
+		'AAA1',
 		'ZZZ1',
 		'B3 ',
 		' B3',
@@ -150,8 +155,8 @@ test('a range reads from any two corners, and one cell is a range too', () => {
 		'A1:',
 		':A1',
 		'A1:B2:C3',
-		'A1:BA1',
-		'A1:A1001',
+		'A1:AAA1',
+		'A1:A100001',
 		'A0:A5',
 		'A1-B2',
 		'A1 : B2',
@@ -592,14 +597,14 @@ test('a wrong number of arguments is #N/A', () => {
 test('a reference outside the sheet is #REF!, and #REF! can be written as such', () => {
 	check(
 		[
-			['=BA1', error('#REF!')],
+			['=AAA1', error('#REF!')],
 			['=ZZZ1', error('#REF!')],
-			['=A1001', error('#REF!')],
+			['=A100001', error('#REF!')],
 			['=A0', error('#REF!')],
-			['=$BA$1', error('#REF!')],
-			['=A1+BA1', error('#REF!')],
-			['=SUM(A1:A1001)', error('#REF!')],
-			['=SUM(AZ1:BA1)', error('#REF!')],
+			['=$AAA$1', error('#REF!')],
+			['=A1+AAA1', error('#REF!')],
+			['=SUM(A1:A100001)', error('#REF!')],
+			['=SUM(ZZ1:AAA1)', error('#REF!')],
 			['=#REF!', error('#REF!')],
 			['=#ref!', error('#REF!')],
 			['=1+#REF!', error('#REF!')],
@@ -1177,26 +1182,40 @@ test('the sheet is asked for each cell once, and a cell keeps the value it was g
 
 test('a running total down 1000 rows works out from its last row', () => {
 	const cells: Record<string, string> = { B1: '=A1' };
-	for (let row = 1; row <= MAX_ROWS; row++) cells[`A${row}`] = String(row);
-	for (let row = 2; row <= MAX_ROWS; row++) cells[`B${row}`] = `=B${row - 1}+A${row}`;
+	for (let row = 1; row <= 1000; row++) cells[`A${row}`] = String(row);
+	for (let row = 2; row <= 1000; row++) cells[`B${row}`] = `=B${row - 1}+A${row}`;
 	const { value } = sheet(cells);
 	assert.equal(value('B1000'), 500_500);
 	assert.equal(value('B500'), 125_250);
 	assert.equal(value('B1'), 1);
 });
 
-test('a chain through every cell of the sheet does not grow the call stack', () => {
-	// Each cell is the one before it plus 1, row after row: 52,000 cells, asked for from the end.
+test('a running total down every row of the sheet works out from its last row', () => {
+	// 100,000 cells, each the one above it plus its neighbour: asked for from the bottom.
 	const evaluator = createEvaluator((row, col) => {
-		const n = row * MAX_COLS + col;
-		if (n === 0) return '1';
-		return `=${cellName({ row: Math.floor((n - 1) / MAX_COLS), col: (n - 1) % MAX_COLS })}+1`;
+		if (col === 0) return String(row + 1);
+		if (col === 1) return row === 0 ? '=A1' : `=B${row}+A${row + 1}`;
+		return '';
 	});
-	assert.equal(evaluator.value(MAX_ROWS - 1, MAX_COLS - 1), MAX_ROWS * MAX_COLS);
+	assert.equal(evaluator.value(MAX_ROWS - 1, 1), (MAX_ROWS * (MAX_ROWS + 1)) / 2);
+	assert.equal(evaluator.value(0, 1), 1);
+});
+
+test('a chain through 52,000 cells does not grow the call stack', () => {
+	// Each cell is the one before it plus 1, row after row, over A1:AZ1000, asked for from the end.
+	const ROWS = 1000;
+	const COLS = 52;
+	const evaluator = createEvaluator((row, col) => {
+		if (row >= ROWS || col >= COLS) return '';
+		const n = row * COLS + col;
+		if (n === 0) return '1';
+		return `=${cellName({ row: Math.floor((n - 1) / COLS), col: (n - 1) % COLS })}+1`;
+	});
+	assert.equal(evaluator.value(ROWS - 1, COLS - 1), ROWS * COLS);
 	assert.equal(evaluator.value(0, 0), 1);
 	// And one formula over all of them.
 	const sum = createEvaluator((row, col) => (row === 0 && col === 0 ? '=SUM(A2:AZ1000)' : '=1+1'));
-	assert.equal(sum.value(0, 0), (MAX_ROWS - 1) * MAX_COLS * 2);
+	assert.equal(sum.value(0, 0), (ROWS - 1) * COLS * 2);
 });
 
 test('a cell that refers to itself is a cycle', () => {
@@ -1323,6 +1342,7 @@ test('copying a formula moves its relative references', () => {
 	assert.equal(shiftFormula('=C5*2', -2, -1), '=B3*2');
 	assert.equal(shiftFormula('=SUM(A1,B2)/C3', 10, 26), '=SUM(AA11,AB12)/AC13');
 	assert.equal(shiftFormula('=A1', 999, 51), '=AZ1000');
+	assert.equal(shiftFormula('=A1', 99_999, 701), '=ZZ100000');
 });
 
 test('an anchored part of a reference stays where it is', () => {
@@ -1342,15 +1362,15 @@ test('both ends of a range move, each by its own anchors', () => {
 test('a reference that would leave the sheet becomes #REF!, a range as a whole', () => {
 	assert.equal(shiftFormula('=A1', -1, 0), '=#REF!');
 	assert.equal(shiftFormula('=A1', 0, -1), '=#REF!');
-	assert.equal(shiftFormula('=A1000+1', 1, 0), '=#REF!+1');
-	assert.equal(shiftFormula('=AZ1*2', 0, 1), '=#REF!*2');
+	assert.equal(shiftFormula('=A100000+1', 1, 0), '=#REF!+1');
+	assert.equal(shiftFormula('=ZZ1*2', 0, 1), '=#REF!*2');
 	assert.equal(shiftFormula('=$A1+A$1', -1, -1), '=#REF!+#REF!');
 	assert.equal(shiftFormula('=SUM(A1:B2)', 0, -1), '=SUM(#REF!)');
 	assert.equal(shiftFormula('=SUM(A1:B2,C3)', -1, 0), '=SUM(#REF!,C2)');
-	assert.equal(shiftFormula('=SUM($A$1:B1000)', 1, 0), '=SUM(#REF!)');
+	assert.equal(shiftFormula('=SUM($A$1:B100000)', 1, 0), '=SUM(#REF!)');
 	assert.equal(shiftFormula('=SUM(A1 : B2)*2', -1, 0), '=SUM(#REF!)*2');
 	// A reference that was outside the sheet all along is #REF! as well.
-	assert.equal(shiftFormula('=BA1+A1', 1, 0), '=#REF!+A2');
+	assert.equal(shiftFormula('=AAA1+A1', 1, 0), '=#REF!+A2');
 	// And #REF! is what the formula then gives.
 	assert.deepEqual(calc(shiftFormula('=A1+1', -1, 0)), error('#REF!'));
 	assert.deepEqual(calc(shiftFormula('=SUM(A1:B2)', -1, 0)), error('#REF!'));
@@ -1373,4 +1393,178 @@ test('what is no formula, or does not tokenize, comes back unchanged', () => {
 	for (const raw of ['', 'A1', 'hello A1', '12', "'=A1", ' =A1', '="A1', '=A1 @ B2', '=A1+{B2}']) {
 		assert.equal(shiftFormula(raw, 1, 1), raw, JSON.stringify(raw));
 	}
+});
+
+// ── Ranges read where the sheet is used ───────────────────────────────────────────────────
+
+/** The smallest range that holds every cell with something in it, as an evaluator is told it. */
+function usedOf(cells: Record<string, string>) {
+	let used: { top: number; left: number; bottom: number; right: number } | null = null;
+	for (const [name, raw] of Object.entries(cells)) {
+		const pos = parseCell(name);
+		if (!pos || raw === '') continue;
+		used = used
+			? {
+					top: Math.min(used.top, pos.row),
+					left: Math.min(used.left, pos.col),
+					bottom: Math.max(used.bottom, pos.row),
+					right: Math.max(used.right, pos.col)
+				}
+			: { top: pos.row, left: pos.col, bottom: pos.row, right: pos.col };
+	}
+	return used;
+}
+
+/** The cells' values worked out twice: reading every cell a range names, and only the used part. */
+function bothWays(cells: Record<string, string>, names: string[]) {
+	const get = (row: number, col: number) => cells[cellName({ row, col })] ?? '';
+	const every = createEvaluator(get);
+	let asked = 0;
+	const part = createEvaluator(
+		(row, col) => {
+			asked++;
+			return get(row, col);
+		},
+		{ used: usedOf(cells) }
+	);
+	const of = (evaluator: typeof every) =>
+		names.map((name) => {
+			const pos = parseCell(name)!;
+			return evaluator.value(pos.row, pos.col);
+		});
+	return { every: of(every), part: of(part), asked };
+}
+
+test('a function over a range gives the same whether every cell is read or only the used part', () => {
+	// Numbers from a seed, the same on every run.
+	let state = 7;
+	const below = (n: number) => {
+		state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+		return (state >>> 8) % n;
+	};
+	const pick = <T>(list: readonly T[]): T => list[below(list.length)];
+	const VALUES = [
+		'1',
+		'2',
+		'3.5',
+		'-4',
+		'0',
+		'x',
+		'y',
+		'TRUE',
+		'FALSE',
+		'',
+		'',
+		'',
+		'=1/0',
+		'=B2+1',
+		"'"
+	];
+	const RANGES = [
+		'A1:C4',
+		'B2:B9',
+		'A1:H30',
+		'C3:AZ1000',
+		'D1:D1000',
+		'A20:F40',
+		'G1:AZ5',
+		'A1:A1',
+		'F6:F6'
+	];
+	const CRITERIA = [
+		'""',
+		'"<>x"',
+		'">2"',
+		'"x"',
+		'"="',
+		'"<>"',
+		'0',
+		'TRUE',
+		'"<=3.5"',
+		'">=0"',
+		'B2'
+	];
+	const formulas = (): string[] => {
+		const range = () => pick(RANGES);
+		const found = [
+			...[
+				'SUM',
+				'PRODUCT',
+				'AVERAGE',
+				'MIN',
+				'MAX',
+				'MEDIAN',
+				'COUNT',
+				'COUNTA',
+				'AND',
+				'OR',
+				'CONCAT'
+			].map((name) => `=${name}(${range()})`),
+			`=SUM(${range()},${range()},2)`,
+			`=COUNTA(${range()},"")`,
+			`=CONCATENATE(${range()},"|",${range()})`
+		];
+		for (let n = 0; n < 12; n++) {
+			const criterion = pick(CRITERIA);
+			found.push(`=COUNTIF(${range()},${criterion})`);
+			found.push(`=SUMIF(${range()},${criterion})`);
+			found.push(`=AVERAGEIF(${range()},${criterion})`);
+			// A second range of its own place and size: it is taken in the shape of the first.
+			found.push(`=SUMIF(${range()},${criterion},${range()})`);
+			found.push(`=AVERAGEIF(${range()},${criterion},${range()})`);
+		}
+		return found;
+	};
+	for (let round = 0; round < 40; round++) {
+		const cells: Record<string, string> = {};
+		// A few filled cells in a corner, sometimes one far out, sometimes none at all.
+		const filled = round % 9 === 0 ? 0 : 4 + below(30);
+		for (let n = 0; n < filled; n++)
+			cells[cellName({ row: below(10), col: below(7) })] = pick(VALUES);
+		if (round % 4 === 0) cells[cellName({ row: 20 + below(15), col: 3 + below(4) })] = pick(VALUES);
+		const names: string[] = [];
+		formulas().forEach((formula, n) => {
+			// The formulas stand below and beside everything they read, in a row of their own.
+			const name = cellName({ row: 60 + Math.floor(n / 8), col: 8 + (n % 8) });
+			cells[name] = formula;
+			names.push(name);
+		});
+		const { every, part } = bothWays(cells, names);
+		names.forEach((name, n) => {
+			assert.deepEqual(part[n], every[n], `round ${round}: ${cells[name]} in ${name}`);
+		});
+	}
+});
+
+test('a range far larger than what is filled costs what is filled', () => {
+	const cells: Record<string, string> = {
+		A1: '1',
+		A2: '2',
+		B2: 'x',
+		C1: '=SUM(A1:B1000)',
+		C2: '=COUNTIF(A1:B1000,"")',
+		C3: '=SUMIF(A1:A1000,"<>x",B1:B1000)',
+		C4: '=COUNTA(A1:B1000)',
+		C5: '=SUMIF(B1:B1000,"",A1:A1000)'
+	};
+	const { every, part, asked } = bothWays(cells, ['C1', 'C2', 'C3', 'C4', 'C5']);
+	assert.deepEqual(part, every);
+	assert.deepEqual(part, [3, 2000 - 3, 0, 3, 1]);
+	// The used part is A1:C5, fifteen cells, each asked for once: a blank cell outside it
+	// counts for COUNTIF without being read.
+	assert.ok(asked <= 15, `${asked} cells were asked for`);
+});
+
+test('on an empty sheet a range is all blank and nothing is read', () => {
+	let asked = 0;
+	const evaluator = createEvaluator(
+		(row, col) => {
+			asked++;
+			return row === 0 && col === 0 ? '=COUNTIF(B1:AZ1000,"")+SUM(B1:AZ1000)+COUNTA(B2:C3)' : '';
+		},
+		{ used: { top: 0, left: 0, bottom: 0, right: 0 } }
+	);
+	assert.equal(evaluator.value(0, 0), 51 * 1000);
+	assert.equal(asked, 1);
+	assert.equal(createEvaluator(() => '', { used: null }).value(5, 5), null);
 });

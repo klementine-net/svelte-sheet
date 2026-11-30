@@ -49,7 +49,7 @@ can do without one.
 
 ## A sheet is records
 
-A sheet is a grid of at most 1,000 rows and 52 columns (A to AZ). A cell keeps what was typed
+A sheet is a grid of at most 100,000 rows and 702 columns (A to ZZ). A cell keeps what was typed
 into it, as text: a number, words, `TRUE`, or a formula starting with `=`. Only cells that hold
 something exist, each as one record; a column that is not the usual width has a record too.
 
@@ -200,7 +200,7 @@ happened (a press, a key, text that arrived); what each of them means is the edi
 The grid fills its parent: give the parent a size. `bind:this` gives you `focus()`, which hands
 the keys back to the grid after a control of yours had them.
 
-Only the rows in view are drawn, and of those only the cells with something in them; the lines
+Only the rows and columns in view are drawn, and of those only the cells with something in them; the lines
 are a background. One entry field sits on the selected cell and holds the focus the whole time,
 so text that arrives from an input method or dictation opens the cell like a key does.
 

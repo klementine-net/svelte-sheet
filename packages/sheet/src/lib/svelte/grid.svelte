@@ -19,9 +19,9 @@
 	/**
 	 * Grid: the surface an editor's sheet is shown and worked on. Column letters across the top,
 	 * row numbers down the side, the cells between them. One cell (or a range) is selected;
-	 * typing goes into the selected cell. Only the rows in view are drawn, and of those only the
-	 * cells with something in them: the lines of the grid are a background, so an empty sheet
-	 * costs nothing.
+	 * typing goes into the selected cell. Only the rows and the columns in view are drawn, and of
+	 * those only the cells with something in them: the lines of the grid are a background, so an
+	 * empty sheet costs nothing and a large one costs a screenful.
 	 *
 	 * The grid draws what the editor holds and tells it what happened: a press, a key, text
 	 * that arrived. What each of them means is the editor's (`editor.key`, `editor.select`,
@@ -67,8 +67,9 @@
 		autofocus?: boolean;
 	} = $props();
 
-	/** How many rows are drawn while the grid's height is not known yet. */
+	/** How many rows and columns are drawn while the grid's size is not known yet. */
 	const UNMEASURED_ROWS = 30;
+	const UNMEASURED_COLS = 30;
 
 	const words = $derived({ ...defaultLabels, ...labels });
 
@@ -80,7 +81,9 @@
 	/** True while the selected cell is open for typing (an entry in the bar above is not this). */
 	const open = $derived(editing?.from === 'cell');
 	let scrollTop = $state(0);
+	let scrollLeft = $state(0);
 	let viewHeight = $state(0);
+	let viewWidth = $state(0);
 
 	// A column being dragged wider or narrower shows its new width before it is kept.
 	let resizing = $state<{ col: number; width: number } | null>(null);
@@ -97,11 +100,32 @@
 	});
 	const totalWidth = $derived(colX[cols]);
 	const totalHeight = $derived(rows * ROW_HEIGHT);
-	const columns = $derived(Array.from({ length: cols }, (_, col) => col));
+
+	/** The column that holds the place `x` px into the sheet: the last one that starts at or before it. */
+	function colAt(x: number): number {
+		let low = 0;
+		let high = cols - 1;
+		while (low < high) {
+			const middle = (low + high + 1) >> 1;
+			if (colX[middle] <= x) low = middle;
+			else high = middle - 1;
+		}
+		return low;
+	}
+
+	// Only the columns in view, and a few around them, are drawn; until the grid knows its width,
+	// the first ones (so a sheet of a usual width is whole from the first paint).
+	const firstCol = $derived(Math.max(0, colAt(scrollLeft) - 2));
+	const lastCol = $derived(
+		Math.min(cols, viewWidth > 0 ? colAt(scrollLeft + viewWidth) + 3 : UNMEASURED_COLS)
+	);
+	const columns = $derived(
+		Array.from({ length: Math.max(0, lastCol - firstCol) }, (_, i) => firstCol + i)
+	);
 
 	// Only the rows in view, and a few around them, are drawn. Until the grid knows its height
 	// (on a server, and in the moment before it is measured) that is a screenful, so a page that
-	// was rendered ahead shows its sheet whole from the first paint.
+	// was rendered ahead shows its sheet from the first paint.
 	const firstRow = $derived(Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - 4));
 	const lastRow = $derived(
 		Math.min(
@@ -112,7 +136,7 @@
 	const rowNumbers = $derived(
 		Array.from({ length: Math.max(0, lastRow - firstRow) }, (_, i) => firstRow + i)
 	);
-	const drawn = $derived(editor.drawn(firstRow, lastRow));
+	const drawn = $derived(editor.drawn(firstRow, lastRow, firstCol, lastCol));
 
 	const selection = $derived(editor.range);
 	const single = $derived(selection.top === selection.bottom && selection.left === selection.right);
@@ -182,9 +206,7 @@
 		const rect = body!.getBoundingClientRect();
 		const x = event.clientX - rect.left;
 		const y = event.clientY - rect.top;
-		let col = 0;
-		while (col < cols - 1 && colX[col + 1] <= x) col++;
-		return { row: Math.min(rows - 1, Math.max(0, Math.floor(y / ROW_HEIGHT))), col };
+		return { row: Math.min(rows - 1, Math.max(0, Math.floor(y / ROW_HEIGHT))), col: colAt(x) };
 	}
 
 	// A press selects a cell (with Shift, up to it); dragging stretches the selection.
@@ -295,7 +317,11 @@
 	data-scheme={scheme}
 	bind:this={scroller}
 	bind:clientHeight={viewHeight}
-	onscroll={() => (scrollTop = scroller?.scrollTop ?? 0)}
+	bind:clientWidth={viewWidth}
+	onscroll={() => {
+		scrollTop = scroller?.scrollTop ?? 0;
+		scrollLeft = scroller?.scrollLeft ?? 0;
+	}}
 	role="grid"
 	aria-label={label ?? words.grid}
 	aria-rowcount={rows}

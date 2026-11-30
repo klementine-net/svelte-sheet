@@ -141,7 +141,9 @@ test('the selection steps, stretches and stays on the sheet', () => {
 	assert.deepEqual(editor.range, { top: 0, left: 0, bottom: 2, right: 1 });
 	editor.move(-5, -5);
 	assert.deepEqual(editor.anchor.peek(), { row: 0, col: 0 });
-	editor.select({ row: 5000, col: 5000 });
+	editor.select({ row: 5000, col: 500 });
+	assert.deepEqual(editor.anchor.peek(), { row: 5000, col: 500 });
+	editor.select({ row: 500_000, col: 5000 });
 	assert.deepEqual(editor.anchor.peek(), { row: MAX_ROWS - 1, col: MAX_COLS - 1 });
 });
 
@@ -538,4 +540,67 @@ test('whoever reads the sheet follows one signal, however many cells it looked a
 	} finally {
 		setTracker(null);
 	}
+});
+
+// ── A part of a wide sheet ────────────────────────────────────────────────────────────────
+
+/** What `drawn` gives for a stretch of columns, as "B2=words" for each cell, row by row. */
+function part(editor: Editor, left: number, right: number): string[][] {
+	return editor
+		.drawn(0, 10, left, right)
+		.map((line) =>
+			line.cells.map((cell) => `${cellId(cell.row, cell.col).slice(5)}=${cell.shown.text}`)
+		);
+}
+
+test('drawn gives the cells of the columns asked for, and all of them when none are', () => {
+	const editor = screen({ A1: '1', C1: '3', E1: '5', G1: '7', B2: '2', F3: '6' });
+	assert.deepEqual(part(editor, 2, 6), [['C1=3', 'E1=5'], ['F3=6']]);
+	assert.deepEqual(part(editor, 0, 1), [['A1=1']]);
+	assert.deepEqual(part(editor, 7, 20), []);
+	assert.deepEqual(
+		editor.drawn(0, 10).map((line) => line.cells.map((cell) => cell.shown.text)),
+		[['1', '3', '5', '7'], ['2'], ['6']]
+	);
+	assert.deepEqual(editor.drawn(0, 10, 0, Infinity), editor.drawn(0, 10));
+});
+
+test('words left of the columns in view come along, as they may run on into view', () => {
+	const editor = screen({
+		// Words two columns left of the view, nothing between: they reach into it.
+		A1: 'a long line of words',
+		E1: '5',
+		// A number never runs on.
+		A2: '12345',
+		E2: '5',
+		// Words behind a nearer cell end at that cell.
+		A3: 'hidden behind B3',
+		B3: 'nearer',
+		E3: '5',
+		// Words set to the right stay in their cell.
+		A4: 'to the right',
+		// A cell that shows nothing covers nothing: the words pass over it.
+		A5: 'over an empty cell',
+		B5: '=""',
+		// Nothing in view on this row but the words that reach it.
+		B6: 'alone'
+	});
+	editor.select({ row: 3, col: 0 });
+	editor.setStyle({ align: 'right' });
+	editor.select({ row: 0, col: 0 });
+	assert.deepEqual(part(editor, 3, 8), [
+		['A1=a long line of words', 'E1=5'],
+		['E2=5'],
+		['B3=nearer', 'E3=5'],
+		['A5=over an empty cell'],
+		['B6=alone']
+	]);
+	// From the first column on there is nothing to the left.
+	assert.deepEqual(part(editor, 0, 1), [
+		['A1=a long line of words'],
+		['A2=12345'],
+		['A3=hidden behind B3'],
+		['A4=to the right'],
+		['A5=over an empty cell']
+	]);
 });

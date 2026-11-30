@@ -3,7 +3,15 @@ import type { Diff } from './store.ts';
 import { cellName, colIndex, parseCell, parseRange, rangeName, type Range } from './address.ts';
 import { isError } from './formula.ts';
 import { fromInput, toInput, type CellValue } from './file.ts';
-import { ALIGNS, NUMBER_FORMATS, Sheet, type SheetRecord, type StylePatch } from './model.ts';
+import {
+	ALIGNS,
+	cellId,
+	inBounds,
+	NUMBER_FORMATS,
+	Sheet,
+	type SheetRecord,
+	type StylePatch
+} from './model.ts';
 
 /*
  * A sheet changed and read from outside the screen: by an AI agent's tool, a script, an import.
@@ -222,7 +230,23 @@ export function recordName(id: string): string {
 	return id;
 }
 
-/** The records a new sheet starts with: these rows written from A1 (an agent's rows, a CSV). */
+/**
+ * The records a new sheet starts with: these rows written from A1 (an agent's rows, a CSV).
+ * The same records, and the same refusals, as writing the rows to an empty sheet
+ * (`{ write: [{ at: 'A1', rows }] }`), made without a sheet in between: a file of several
+ * hundred thousand cells is a record per cell and nothing more.
+ */
 export function recordsFromRows(rows: unknown): SheetRecord[] {
-	return applySheetOps(new Sheet(), { write: [{ at: 'A1', rows }] }).put;
+	const block = inputs(rows, 'write[0]');
+	const records: SheetRecord[] = [];
+	for (let row = 0; row < block.length; row++) {
+		const fields = block[row];
+		for (let col = 0; col < fields.length; col++) {
+			// A value past the edge of the sheet is refused, an empty one too: the block must fit.
+			inBounds(row, col);
+			if (fields[col] !== '')
+				records.push({ id: cellId(row, col), type: 'cell', input: fields[col] });
+		}
+	}
+	return records;
 }

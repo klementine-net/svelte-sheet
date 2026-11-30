@@ -7,7 +7,9 @@
  * What changes is held in signals (`anchor`, `focus`, `editing`, `peers`): `.get()` reads and
  * is reactive where a renderer tracks reads, `.peek()` reads without tracking, `.set()` writes.
  * What is read from the sheet (`value`, `shown`, `drawn`, …) follows one signal, the sheet's
- * version, so a reader is told once per change, however many cells it looked at.
+ * version, so a reader is told once per change, however many cells it looked at. The cells
+ * themselves are read from an index kept beside the store (reading.ts), which takes in each
+ * change as the store announces it: a change costs what it changed, not the size of the sheet.
  */
 
 import { MAX_COLS, MAX_ROWS, rangeName, type Pos, type Range } from './address.ts';
@@ -15,9 +17,6 @@ import { fromEditText, show, toEditText, type Shown } from './display.ts';
 import { parseDelimited } from './file.ts';
 import { createEvaluator, isFormula, shiftFormula, type Value } from './formula.ts';
 import {
-	byRow,
-	cellId,
-	colId,
 	DEFAULT_WIDTH,
 	MAX_CELL_TEXT,
 	Sheet,
@@ -28,6 +27,7 @@ import {
 	type SheetRecord,
 	type StylePatch
 } from './model.ts';
+import { place, Reading } from './reading.ts';
 import { atom, type History, type Store } from './store.ts';
 
 /** A grid's measures in px. Rows are all one height, which is what lets a grid draw only the rows in view. */
@@ -111,14 +111,6 @@ export type EditorOptions = {
 	locale?: string | (() => string);
 };
 
-/** What is read from the sheet, worked out once per version of it. */
-type Reading = {
-	records: Map<string, SheetRecord>;
-	rows: ReturnType<typeof byRow>;
-	used: Range | null;
-	values: { value(row: number, col: number): Value };
-};
-
 /**
  * One sheet being worked on: the sheet itself, what is selected, and the entry being typed. A
  * grid reads and changes this, and so do the controls an app puts around it (a formula bar, a
@@ -149,7 +141,10 @@ export class Editor {
 
 	/** Goes up with every change to the sheet: the one signal a reader of the sheet follows. */
 	#version = atom(0);
-	#reading: { version: number; of: Reading } | null = null;
+	/** The sheet as it is read: brought up to date by every change of the store. */
+	#reading: Reading;
+	/** The values of the sheet as it is now: made anew after a change, each cell on first asking. */
+	#values: { version: number; of: { value(row: number, col: number): Value } } | null = null;
 	/** What was copied last, to paste formulas and styles within the sheet. */
 	#clip: { text: string; from: Pos; block: PasteCell[][] } | null = null;
 	#locale: () => string;
@@ -160,7 +155,11 @@ export class Editor {
 		this.history = this.sheet.history;
 		const locale = options.locale ?? hostLocale;
 		this.#locale = typeof locale === 'function' ? locale : () => locale;
-		this.store.listen(() => this.#version.update((version) => version + 1));
+		this.#reading = new Reading(this.store.snapshot());
+		this.store.listen((diff) => {
+			this.#reading.apply(diff);
+			this.#version.update((version) => version + 1);
+		});
 	}
 
 	// ── Reading ─────────────────────────────────────────────────────────────────────────────
@@ -171,39 +170,29 @@ export class Editor {
 	}
 
 	/**
-	 * The sheet as it is now, read once per change. The records are taken without tracking each
-	 * of them: whoever reads here follows the version alone.
+	 * The sheet as it is now. The records are taken without tracking each of them: whoever
+	 * reads here follows the version alone.
 	 */
 	#read(): Reading {
-		const version = this.#version.get();
-		if (this.#reading?.version !== version) {
-			const records = new Map<string, SheetRecord>();
-			const cells: CellRecord[] = [];
-			for (const record of this.store.snapshot()) {
-				records.set(record.id, record);
-				if (record.type === 'cell') cells.push(record);
-			}
-			const input = (row: number, col: number) => {
-				if (row < 0 || col < 0 || row >= MAX_ROWS || col >= MAX_COLS) return '';
-				const record = records.get(cellId(row, col));
-				return record?.type === 'cell' ? record.input : '';
-			};
-			this.#reading = {
-				version,
-				of: { records, rows: byRow(cells), used: this.sheet.used(), values: createEvaluator(input) }
-			};
-		}
-		return this.#reading.of;
+		this.#version.get();
+		return this.#reading;
 	}
 
 	#cell(row: number, col: number): CellRecord | undefined {
-		const record = this.#read().records.get(cellId(row, col));
-		return record?.type === 'cell' ? record : undefined;
+		return this.#read().cell(row, col);
 	}
 
 	/** What a cell works out to. */
 	value(row: number, col: number): Value {
-		return this.#read().values.value(row, col);
+		const version = this.#version.get();
+		if (this.#values?.version !== version) {
+			const reading = this.#reading;
+			this.#values = {
+				version,
+				of: createEvaluator((row, col) => reading.input(row, col), { used: reading.used })
+			};
+		}
+		return this.#values.of.value(row, col);
 	}
 
 	/** What is typed into a cell; '' for an empty one. */
@@ -218,13 +207,13 @@ export class Editor {
 
 	/** A column's width in px. */
 	width(col: number): number {
-		const record = this.#read().records.get(colId(col));
-		return record?.type === 'col' ? record.width : DEFAULT_WIDTH;
+		return this.#read().width(col) ?? DEFAULT_WIDTH;
 	}
 
 	/** A cell as it is drawn, in the reader's language. */
 	shown(row: number, col: number): Shown {
-		return show(this.value(row, col), this.input(row, col), this.styleOf(row, col), this.locale);
+		const cell = this.#cell(row, col);
+		return show(this.value(row, col), cell?.input ?? '', cell?.style, this.locale);
 	}
 
 	/** True when nothing is typed anywhere. */
@@ -270,16 +259,45 @@ export class Editor {
 		);
 	}
 
-	/** The cells with something to show in rows `from` (included) to `to` (not), row by row, left to right. */
-	drawn(from: number, to: number): { row: number; cells: DrawnCell[] }[] {
-		const byRows = this.#read().rows;
+	/**
+	 * The cells with something to show in rows `from` (included) to `to` (not), row by row, left
+	 * to right. With `left` and `right`, only the cells in those columns (`left` included,
+	 * `right` not): what a grid draws when it shows a part of a wide sheet. One cell left of
+	 * them may come along, first in its row: words that run on over the empty cells to their
+	 * right reach into view from there.
+	 */
+	drawn(
+		from: number,
+		to: number,
+		left = 0,
+		right = Infinity
+	): { row: number; cells: DrawnCell[] }[] {
+		const reading = this.#read();
+		const locale = this.locale;
 		const rows: { row: number; cells: DrawnCell[] }[] = [];
 		for (let row = from; row < to; row++) {
-			const list = byRows.get(row);
-			if (!list) continue;
-			const cells = list
-				.map(({ col, cell }) => ({ row, col, shown: this.shown(row, col), style: cell.style }))
-				.filter((cell) => cell.shown.text !== '');
+			const found = reading.row(row);
+			if (!found) continue;
+			const at = (i: number): DrawnCell => {
+				const cell = found.cells[i];
+				const col = found.cols[i];
+				const shown = show(this.value(row, col), cell.input, cell.style, locale);
+				return { row, col, shown, style: cell.style };
+			};
+			const cells: DrawnCell[] = [];
+			const first = left > 0 ? place(found.cols, left) : 0;
+			// The nearest cell to the left that shows something: its words may run on into view.
+			// Whatever is further left ends at that cell.
+			for (let i = first - 1; i >= 0; i--) {
+				const cell = at(i);
+				if (cell.shown.text === '') continue;
+				if (cell.shown.kind === 'text' && cell.shown.align === 'left') cells.push(cell);
+				break;
+			}
+			for (let i = first; i < found.cols.length && found.cols[i] < right; i++) {
+				const cell = at(i);
+				if (cell.shown.text !== '') cells.push(cell);
+			}
 			if (cells.length > 0) rows.push({ row, cells });
 		}
 		return rows;
@@ -328,7 +346,7 @@ export class Editor {
 
 	/** Selects everything that is used. */
 	selectAll() {
-		const used = this.sheet.used();
+		const used = this.#reading.used;
 		this.anchor.set({ row: 0, col: 0 });
 		this.focus.set(used ? { row: used.bottom, col: used.right } : { row: 0, col: 0 });
 	}

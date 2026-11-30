@@ -5,10 +5,14 @@
  * same cell and matter only when a formula is copied (formula.ts).
  */
 
-/** How many rows a sheet has at most. */
-export const MAX_ROWS = 1000;
-/** How many columns a sheet has at most: A … AZ. */
-export const MAX_COLS = 52;
+/**
+ * How many rows a sheet has at most. A grid is as tall as its rows (30 px each), and a browser
+ * lays out only so tall an element: 100,000 rows are 3 million px. Chrome was seen to lay
+ * that out; for the other browsers it is below the heights reported for them, and not tried.
+ */
+export const MAX_ROWS = 100_000;
+/** How many columns a sheet has at most: A … ZZ. */
+export const MAX_COLS = 702;
 
 /** Zero-based. */
 export type Pos = { row: number; col: number };
@@ -19,7 +23,7 @@ const LETTERS = /^[A-Za-z]+$/;
 const CELL = /^\$?([A-Za-z]+)\$?([0-9]+)$/;
 
 /**
- * A column's letters: 0 → 'A', 25 → 'Z', 26 → 'AA', 51 → 'AZ'. It keeps counting past the last
+ * A column's letters: 0 → 'A', 25 → 'Z', 26 → 'AA', 701 → 'ZZ'. It keeps counting past the last
  * column of a sheet; for anything that is not a column number it is ''.
  */
 export function colName(col: number): string {
@@ -33,7 +37,7 @@ export function colName(col: number): string {
 }
 
 /**
- * The column that letters stand for: 'A' → 0, 'az' → 51. Undefined when the name is not made of
+ * The column that letters stand for: 'A' → 0, 'zz' → 701. Undefined when the name is not made of
  * letters only, or lies past the last column.
  */
 export function colIndex(name: string): number | undefined {

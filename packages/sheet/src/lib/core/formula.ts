@@ -39,6 +39,11 @@ import { colIndex, colName, MAX_COLS, MAX_ROWS, type Range } from './address.ts'
  * branch they choose; every other function and operator reads all it names, whatever comes of
  * it. Cells that read each other in a circle are found as the strongly connected groups of
  * those reads (Tarjan's algorithm), so the answer does not depend on which cell is asked first.
+ *
+ * A range is read where the sheet is used and nowhere else: told which part of the sheet has
+ * something typed into it, a function over `A1:Z100000` looks at the cells of that part and
+ * knows the rest to be blank. The answer is the same as from reading every cell; the time goes
+ * with what is filled, not with what is named.
  */
 
 /** What can go wrong in a formula, as the cell shows it. */
@@ -467,17 +472,27 @@ function tree(tokens: Token[]): Node | undefined {
 // ── The functions ─────────────────────────────────────────────────────────────────────────
 
 /**
- * An argument as a function is handed it: one value, or the cells of a reference, row by row.
- * `alone` is a reference to one cell written as such (`A1`, not `A1:A1`).
+ * An argument as a function is handed it: one value, or the cells of a reference. `range` is
+ * the reference as written; `part` is the piece of it that was read (where the sheet is used;
+ * null when none of it is), and `values` are the cells of that piece, row by row. Every other
+ * cell of the range is blank. `alone` is a reference to one cell written as such (`A1`, not
+ * `A1:A1`).
  */
 type Arg =
 	| { kind: 'value'; value: Value }
-	| { kind: 'cells'; values: Value[]; range: Range; alone: boolean };
+	| { kind: 'cells'; values: Value[]; range: Range; part: Range | null; alone: boolean };
 
 type Reader = (row: number, col: number) => Value;
 
-/** A function that works on its arguments once all of them are read. */
-type Strict = { min: number; max: number; run: (args: Arg[], read: Reader) => Value };
+/**
+ * A function that works on its arguments once all of them are read. `used` is the part of the
+ * sheet with something typed into it (null when there is none, undefined when not known).
+ */
+type Strict = {
+	min: number;
+	max: number;
+	run: (args: Arg[], read: Reader, used: Range | null | undefined) => Value;
+};
 /** IF and IFERROR: handed their arguments unread, they read only the ones they choose. */
 type Lazy = {
 	min: number;
@@ -669,36 +684,109 @@ function criterion(value: Scalar): (cell: Value) => boolean {
  * second range, the cells at the same places in that one. The second range is taken in the
  * shape of the first, from its own top-left cell, whatever its own size.
  */
-function matching(args: Arg[], read: Reader): Value[] | Failure {
+function matching(args: Arg[], read: Reader, used: Range | null | undefined): Matched | Failure {
 	const [tested, rule, other] = args;
 	if (tested.kind !== 'cells') return isError(tested.value) ? tested.value : fail('#VALUE!');
 	const wanted = single(rule);
 	if (isError(wanted)) return wanted;
-	let from = tested.values;
-	if (args.length > 2) {
-		if (other.kind !== 'cells') return isError(other.value) ? other.value : fail('#VALUE!');
-		from = [];
-		const { top, left, bottom, right } = tested.range;
-		for (let row = top; row <= bottom; row++) {
-			for (let col = left; col <= right; col++) {
-				const r = other.range.top + row - top;
-				const c = other.range.left + col - left;
-				// Past the edge of the sheet there is nothing.
-				from.push(inSheet(r, c) ? read(r, c) : null);
-			}
+	const second = args.length > 2;
+	if (second && other.kind !== 'cells') return isError(other.value) ? other.value : fail('#VALUE!');
+	const test = criterion(wanted);
+	const { range, part } = tested;
+	const width = part ? part.right - part.left + 1 : 0;
+	/** The tested cell so many rows and columns into the range; blank where the range was not read. */
+	const testedAt = (dRow: number, dCol: number): Value => {
+		const row = range.top + dRow;
+		const col = range.left + dCol;
+		if (!part || row < part.top || row > part.bottom || col < part.left || col > part.right) {
+			return null;
+		}
+		return tested.values[(row - part.top) * width + col - part.left];
+	};
+
+	const cells: Value[] = [];
+	if (!second) {
+		for (const value of tested.values) if (test(value)) cells.push(value);
+		// The cells that were not read are blank: all of them meet the criterion, or none does.
+		const unread = area(range) - (part ? area(part) : 0);
+		return { cells, blanks: unread > 0 && test(null) ? unread : 0 };
+	}
+
+	// With a second range, a place counts for something where either cell can hold a value:
+	// the tested one (it may meet the criterion) or its partner (a blank tested cell may meet
+	// it too, and then its partner is taken). Everywhere else a blank would be taken for a
+	// blank, which adds nothing.
+	const from = (other as Extract<Arg, { kind: 'cells' }>).range;
+	const height = range.bottom - range.top;
+	const across = range.right - range.left;
+	// The second range is taken in the shape of the first; past the edge of the sheet there is nothing.
+	const partner: Range | null = clip(
+		{ top: from.top, left: from.left, bottom: from.top + height, right: from.left + across },
+		used === undefined ? SHEET : used
+	);
+	const rows = steps(
+		part && [part.top - range.top, part.bottom - range.top],
+		partner && [partner.top - from.top, partner.bottom - from.top]
+	);
+	const cols = steps(
+		part && [part.left - range.left, part.right - range.left],
+		partner && [partner.left - from.left, partner.right - from.left]
+	);
+	for (const dRow of rows) {
+		for (const dCol of cols) {
+			const row = from.top + dRow;
+			const col = from.left + dCol;
+			// A function reads all it names: the partner is read whether or not it is taken, so a
+			// circle through it is one. Where it cannot hold a value it is blank, and not asked for.
+			const inside =
+				partner !== null &&
+				row >= partner.top &&
+				row <= partner.bottom &&
+				col >= partner.left &&
+				col <= partner.right;
+			const value = inside ? read(row, col) : null;
+			if (test(testedAt(dRow, dCol))) cells.push(value);
 		}
 	}
-	const test = criterion(wanted);
-	return from.filter((_, i) => test(tested.values[i]));
+	return { cells, blanks: 0 };
 }
 
-/** SUMIF and its kind: `of` gets the cells that `matching` found. */
-const conditional = (max: number, of: (cells: Value[]) => Value): Strict => ({
+/** What `matching` found: the cells that count, and how many more that are blank and were not read. */
+type Matched = { cells: Value[]; blanks: number };
+
+/** How many cells a range has. */
+const area = (range: Range) => (range.bottom - range.top + 1) * (range.right - range.left + 1);
+
+/** The whole sheet as a range. */
+const SHEET: Range = { top: 0, left: 0, bottom: MAX_ROWS - 1, right: MAX_COLS - 1 };
+
+/** The part of `range` that lies inside `within`; null when none of it does. */
+function clip(range: Range, within: Range | null): Range | null {
+	if (!within) return null;
+	const top = Math.max(range.top, within.top);
+	const left = Math.max(range.left, within.left);
+	const bottom = Math.min(range.bottom, within.bottom);
+	const right = Math.min(range.right, within.right);
+	return top > bottom || left > right ? null : { top, left, bottom, right };
+}
+
+/** Every whole number in one or the other of two stretches (each from, to; either may be missing), in order, once. */
+function steps(a: [number, number] | null, b: [number, number] | null): number[] {
+	const found: number[] = [];
+	const [first, second] = !a || (b && b[0] < a[0]) ? [b, a] : [a, b];
+	if (!first) return found;
+	for (let n = first[0]; n <= first[1]; n++) found.push(n);
+	if (second) for (let n = Math.max(second[0], first[1] + 1); n <= second[1]; n++) found.push(n);
+	return found;
+}
+
+/** SUMIF and its kind: `of` gets what `matching` found. */
+const conditional = (max: number, of: (found: Matched) => Value): Strict => ({
 	min: 2,
 	max,
-	run: (args, read) => {
-		const found = matching(args, read);
-		return Array.isArray(found) ? of(found) : found;
+	run: (args, read, used) => {
+		const found = matching(args, read, used);
+		return 'cells' in found ? of(found) : found;
 	}
 });
 
@@ -843,9 +931,9 @@ const LIBRARY: Record<string, Strict | Lazy> = {
 	},
 	CONCAT,
 	CONCATENATE: CONCAT,
-	SUMIF: conditional(3, (cells) => folded(numbersIn(cells), TOTAL)),
-	COUNTIF: conditional(2, (cells) => cells.length),
-	AVERAGEIF: conditional(3, (cells) => folded(numbersIn(cells), MEAN))
+	SUMIF: conditional(3, ({ cells }) => folded(numbersIn(cells), TOTAL)),
+	COUNTIF: conditional(2, ({ cells, blanks }) => cells.length + blanks),
+	AVERAGEIF: conditional(3, ({ cells }) => folded(numbersIn(cells), MEAN))
 };
 
 /** The function names the engine knows, upper case, sorted. */
@@ -873,10 +961,20 @@ type Frame = {
  * shown, at 15 significant digits, and a cell outside MAX_ROWS × MAX_COLS is #REF!. Every cell
  * is given its value once and keeps it, and `get` is asked for each cell once: make a new
  * evaluator when an input changes.
+ *
+ * `options.used` says which part of the sheet has something typed into it: the smallest range
+ * that holds every cell for which `get` gives more than '', or null when there is none. With
+ * it, a function over a range reads only the cells of that part (every other one is blank), so
+ * a formula over a hundred thousand rows costs what is filled. Left out, every cell a range
+ * names is read. The values are the same either way.
  */
-export function createEvaluator(get: (row: number, col: number) => string): {
+export function createEvaluator(
+	get: (row: number, col: number) => string,
+	options: { used?: Range | null } = {}
+): {
 	value(row: number, col: number): Value;
 } {
+	const { used } = options;
 	/** The cells that are worked out, by `row * MAX_COLS + col`. */
 	const values = new Map<number, Value>();
 	/** The formulas that were read and parsed, and are not worked out yet. */
@@ -949,16 +1047,18 @@ export function createEvaluator(get: (row: number, col: number) => string): {
 		if (node.kind === 'cell') {
 			const { row, col } = node;
 			const range = { top: row, left: col, bottom: row, right: col };
-			return { kind: 'cells', values: [read(row, col)], range, alone: true };
+			return { kind: 'cells', values: [read(row, col)], range, part: range, alone: true };
 		}
 		if (node.kind === 'range') {
+			// Only where the sheet is used: every other cell of the range is blank.
+			const part = used === undefined ? node.range : clip(node.range, used);
 			const values: Value[] = [];
-			for (let row = node.range.top; row <= node.range.bottom; row++) {
-				for (let col = node.range.left; col <= node.range.right; col++) {
-					values.push(read(row, col));
+			if (part) {
+				for (let row = part.top; row <= part.bottom; row++) {
+					for (let col = part.left; col <= part.right; col++) values.push(read(row, col));
 				}
 			}
-			return { kind: 'cells', values, range: node.range, alone: false };
+			return { kind: 'cells', values, range: node.range, part, alone: false };
 		}
 		return { kind: 'value', value: evaluate(node) };
 	}
@@ -973,7 +1073,7 @@ export function createEvaluator(get: (row: number, col: number) => string): {
 		const before = missing.length;
 		const given = args.map(argument);
 		if (missing.length > before) return NOT_YET;
-		const result = fn.run(given, read);
+		const result = fn.run(given, read, used);
 		return missing.length > before ? NOT_YET : result;
 	}
 
