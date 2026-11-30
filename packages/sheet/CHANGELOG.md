@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0
+## 0.2.0 (2026-11-30)
 
 A sheet holds 100,000 rows by 702 columns (A to ZZ), where it held 1,000 by 52, and a change
 costs what it changed, not the size of the sheet: with 660,000 cells, a typed cell takes 3 ms
