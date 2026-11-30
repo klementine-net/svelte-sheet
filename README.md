@@ -6,7 +6,7 @@ Svelte and without a browser, so a server, a script or an AI agent's tool reads 
 same sheet the screen shows. Every cell is a record in a store, so a sheet is saved and synced
 cell by cell.
 
-![The svelte-sheet demo: a sheet of items with units, prices, totals and shares worked out by formulas, under a toolbar with undo and redo, bold and italic, alignment, a number format and a File menu, and a formula bar that shows the selected cell](site/static/sheet.png)
+![The svelte-sheet demo: a sheet of items with units, prices, totals and shares worked out by formulas. The total is selected and the formula bar shows its formula, =SUM(D2:D5), under a toolbar with undo and redo, bold and italic, alignment, a number format and a File menu](site/static/sheet.png)
 
 > [!WARNING]
 > **Early development.** svelte-sheet works, and it is young. Its API will change between

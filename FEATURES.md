@@ -140,7 +140,7 @@ In Node (`pnpm test`), 132 tests:
   the engine imports nothing from outside but the store.
 - **The grid's markup**: 3 tests render `Grid` to HTML on the server and read it.
 
-In a browser (`pnpm test:browser`), 18 tests work the built example in Chrome, with a pointer
+In a browser (`pnpm test:browser`), 19 tests work the built example in Chrome, with a pointer
 and keys, and save pictures of what they saw to `pictures/`. A change redrawn is checked here
 too: the editor's values are signals, and only a browser shows that the grid follows them:
 
@@ -165,7 +165,9 @@ too: the editor's values are signals, and only a browser shows that the grid fol
 - **The example's controls**: the toolbar formats the selection and leaves the keys with the
   grid, its menu hands them back, a tool names itself when pointed at; the formula bar writes
   into the cell; the File menu opens a CSV as the sheet, refuses a file that is none, and
-  downloads the sheet and a CSV; the sheet is kept in the browser over a reload.
+  downloads the sheet and a CSV; the sheet is kept in the browser over a reload; the link to
+  the code stands at the far end of the tools, names itself, and a press on it leaves the
+  keys with the grid.
 - **Other people**: their cell, range and flag in their colour, out of the pointer's way.
 - **A phone's width** (Chrome's emulation of a touch screen): the page fits, the tools scroll
   sideways and are larger, a tap selects, two taps open a cell.

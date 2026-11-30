@@ -61,9 +61,20 @@
 	background: var(--sp-ground);
 }
 .sp-tools {
+	display: flex;
 	flex: none;
+	align-items: center;
+	gap: 12px;
 	padding: 4px 12px;
 	overflow-x: auto;
+}
+/* What the app adds to the tools' row stands at its far end, apart from the sheet's tools. */
+.sp-aside {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 2px;
+	margin-left: auto;
 }
 .sp-cells {
 	position: relative;

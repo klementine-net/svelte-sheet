@@ -687,6 +687,33 @@ test('the File menu opens a file as the sheet and downloads the sheet', async ()
 	});
 });
 
+test('the example links to its code at the far end of the tools, and the grid keeps the keys', async () => {
+	await on(DESK, async (page) => {
+		const link = page.getByRole('link', { name: 'svelte-sheet on GitHub' });
+		assert.equal(await link.getAttribute('href'), 'https://github.com/klementine-net/svelte-sheet');
+		// It opens beside the sheet, never in its place.
+		assert.equal(await link.getAttribute('target'), '_blank');
+		// As large as a tool, at the end of the tools' row, inside the row's edge.
+		const box = (await link.boundingBox())!;
+		const row = (await page.locator('.sp-tools').boundingBox())!;
+		assert.deepEqual([box.width, box.height], [32, 32]);
+		assert.equal(box.x + box.width, row.x + row.width - 12);
+		// Pointed at, it says where it leads.
+		await link.hover();
+		const hint = page.locator('.sp-tip');
+		await hint.waitFor();
+		assert.equal((await hint.textContent())?.trim(), 'svelte-sheet on GitHub');
+		await picture(page, 'link-to-code');
+		// A press on it does not take the keys from the cell being worked on. The press is let
+		// go beside the link, so no other page opens.
+		await page.mouse.down();
+		assert.equal(await gridHasKeys(page), true);
+		await page.mouse.move(box.x - 60, box.y + box.height / 2);
+		await page.mouse.up();
+		assert.equal(await gridHasKeys(page), true);
+	});
+});
+
 test('the sheet is kept in the browser, and an empty one says how it fills', async () => {
 	await on(DESK, async (page) => {
 		await click(page, 'G1');

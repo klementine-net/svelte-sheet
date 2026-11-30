@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import CaretDown from 'phosphor-svelte/lib/CaretDown';
 	import { DropdownMenu, Toolbar } from 'bits-ui';
 	import { Grid, SheetError, type Editor, type GridLabels } from '@klementine/svelte-sheet';
@@ -18,6 +19,9 @@
 	 * listening to `editor.store`, and hand it in. The others in the sheet, where the app knows
 	 * of any, are the editor's too (`editor.peers`).
 	 *
+	 * `aside` is what the app puts at the far end of the tools' row, apart from the sheet's own
+	 * tools: a link, a share button, who is signed in.
+	 *
 	 * @example
 	 * <Spreadsheet {editor} title="Budget" />
 	 */
@@ -27,7 +31,8 @@
 		scheme = 'auto',
 		autofocus = true,
 		labels = defaultLabels,
-		gridLabels
+		gridLabels,
+		aside
 	}: {
 		editor: Editor;
 		/** The sheet's name: what the grid is called, the file it is saved as, that file's name. */
@@ -39,6 +44,8 @@
 		labels?: SheetLabels;
 		/** The grid's own words in another language. */
 		gridLabels?: Partial<GridLabels>;
+		/** The app's own controls, at the far end of the tools' row. */
+		aside?: Snippet;
 	} = $props();
 
 	setScheme(() => scheme);
@@ -116,6 +123,7 @@
 			aria-hidden="true"
 			onchange={open}
 		/>
+		{#if aside}<div class="sp-aside">{@render aside()}</div>{/if}
 	</div>
 	<!-- error: the picked file did not open; the sheet stays as it was -->
 	{#if problem}<p class="sp-alert" role="alert">{labels.errors[problem]}</p>{/if}
