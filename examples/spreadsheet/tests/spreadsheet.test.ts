@@ -1075,6 +1075,17 @@ test('at a phone’s width the page still fits, a tap selects and the tools scro
 		assert.equal(await page.locator('.ks-entry').inputValue(), '300');
 		assert.equal(await page.locator('.ks-entry').getAttribute('inputmode'), null);
 		await page.keyboard.press('Escape');
+		// Only two taps on one cell, one right after the other, open it: not a tap on the cell
+		// beside it first, and not a second tap a moment later.
+		const a3 = await point(page, 'A3');
+		await page.touchscreen.tap(a3.x, a3.y);
+		await page.touchscreen.tap(b3.x, b3.y);
+		assert.equal(await selected(page), 'B3');
+		assert.equal(await page.locator('.ks-entry.ks-open').count(), 0);
+		await page.waitForTimeout(700);
+		await page.touchscreen.tap(b3.x, b3.y);
+		assert.equal(await selected(page), 'B3');
+		assert.equal(await page.locator('.ks-entry.ks-open').count(), 0);
 		// A finger moves the sheet.
 		const root = page.locator('.ks-root');
 		await root.evaluate((el) => el.scrollBy(0, 300));

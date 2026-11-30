@@ -227,6 +227,9 @@
 	function onpointerup(event: PointerEvent) {
 		dragging = false;
 		if (body?.hasPointerCapture(event.pointerId)) body.releasePointerCapture(event.pointerId);
+		// A finger that lifted has tapped; one that went on to scroll (a cancel) has not.
+		touched = event.type === 'pointerup' && event.pointerType === 'touch';
+		if (!touched) tapped = null;
 	}
 
 	/** A cell that was opened with what is in it gets the caret after it. */
@@ -239,6 +242,29 @@
 	function openCell() {
 		editor.startEditing('cell');
 		void caretToEnd();
+	}
+
+	// Two taps on a cell open it, as a double click does. The grid counts the taps itself: of
+	// two taps a browser makes a double click or it does not, and the grid must not depend on
+	// which. The cell opens on the second tap's click, where a double click would come.
+	const TWO_TAPS_MS = 400;
+	let touched = false;
+	let tapped: (Pos & { at: number }) | null = null;
+	function onclick(event: MouseEvent) {
+		if (!touched) return;
+		touched = false;
+		const before = tapped;
+		tapped = null;
+		// A tap in the open cell is for its caret.
+		if (event.target === entry) return;
+		const pos = posAt(event);
+		const again =
+			before !== null &&
+			before.row === pos.row &&
+			before.col === pos.col &&
+			event.timeStamp - before.at <= TWO_TAPS_MS;
+		if (again) openCell();
+		else tapped = { ...pos, at: event.timeStamp };
 	}
 
 	// What a key means is the editor's. The grid adds what only a screen knows: how many rows a
@@ -366,8 +392,8 @@
 				</div>
 			{/each}
 		</div>
-		<!-- The pointer's way to what the arrows do on the grid. -->
-		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<!-- The pointer's way to what the arrows and Enter do on the grid. -->
+		<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
 		<div
 			class="ks-body"
 			bind:this={body}
@@ -375,6 +401,7 @@
 			{onpointermove}
 			{onpointerup}
 			onpointercancel={onpointerup}
+			{onclick}
 			onmousedown={(event) => {
 				// The focus stays on the entry field; a press in the open cell is the field's own.
 				if (event.target !== entry) event.preventDefault();
