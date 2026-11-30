@@ -12,6 +12,7 @@
 		type SheetRecord
 	} from '@klementine/svelte-sheet';
 	import { Tooltip } from 'bits-ui';
+	import BookOpen from 'phosphor-svelte/lib/BookOpen';
 	import { Hint, Spreadsheet } from './lib/ui';
 
 	const TITLE = 'Stationery order';
@@ -98,6 +99,10 @@
 	// so, as an app with a connection would.
 	Object.assign(globalThis, { editor });
 
+	const documentation = {
+		label: 'Documentation',
+		href: 'https://docs.klementine.net/svelte-sheet/'
+	};
 	const repository = {
 		label: 'svelte-sheet on GitHub',
 		href: 'https://github.com/klementine-net/svelte-sheet'
@@ -106,10 +111,26 @@
 
 <div style="height: 100%">
 	<Spreadsheet {editor} title={TITLE}>
-		<!-- The way to the code, at the far end of the tools. It opens in a new tab: the sheet
-		     stays open. A press on it leaves the keys with the grid, as a press on a tool does. -->
+		<!-- The ways to the documentation and to the code, at the far end of the tools. Each
+		     opens in a new tab: the sheet stays open. A press on one leaves the keys with the
+		     grid, as a press on a tool does. -->
 		{#snippet aside()}
 			<Tooltip.Provider delayDuration={500}>
+				<Hint label={documentation.label}>
+					{#snippet control(props)}
+						<a
+							{...props}
+							class="sp-item"
+							href={documentation.href}
+							target="_blank"
+							rel="noopener"
+							aria-label={documentation.label}
+							onmousedown={(event) => event.preventDefault()}
+						>
+							<BookOpen aria-hidden="true" />
+						</a>
+					{/snippet}
+				</Hint>
 				<Hint label={repository.label}>
 					{#snippet control(props)}
 						<a

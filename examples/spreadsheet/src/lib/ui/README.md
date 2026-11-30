@@ -52,8 +52,8 @@ It needs `bits-ui` (menus, hints and bars that work with a keyboard) and `phosph
 - **More tools:** what is inside `<SheetToolbar>` stands at the bar's end, after a rule. The
   File menu is put there by `Spreadsheet`.
 - **Your app's own controls:** `Spreadsheet`'s `aside` snippet stands at the far end of the
-  tools' row, apart from the sheet's tools. The example's `app.svelte` puts its link to the
-  code there.
+  tools' row, apart from the sheet's tools. The example's `app.svelte` puts its links to the
+  documentation and to the code there.
 - **One control alone:** each takes the `editor` and stands on its own:
   `<SheetToolbar {editor} onleave={() => grid?.focus()} />` above a
   `<Grid bind:this={grid} {editor} />`.

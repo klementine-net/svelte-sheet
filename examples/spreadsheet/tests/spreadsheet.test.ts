@@ -928,30 +928,44 @@ test('the File menu opens a file as the sheet and downloads the sheet', async ()
 	});
 });
 
-test('the example links to its code at the far end of the tools, and the grid keeps the keys', async () => {
+test('the example links to its documentation and its code at the far end of the tools, and the grid keeps the keys', async () => {
 	await on(DESK, async (page) => {
-		const link = page.getByRole('link', { name: 'svelte-sheet on GitHub' });
-		assert.equal(await link.getAttribute('href'), 'https://github.com/klementine-net/svelte-sheet');
-		// It opens beside the sheet, never in its place.
-		assert.equal(await link.getAttribute('target'), '_blank');
-		// As large as a tool, at the end of the tools' row, inside the row's edge.
-		const box = (await link.boundingBox())!;
+		const docs = page.getByRole('link', { name: 'Documentation' });
+		const code = page.getByRole('link', { name: 'svelte-sheet on GitHub' });
+		assert.equal(await docs.getAttribute('href'), 'https://docs.klementine.net/svelte-sheet/');
+		assert.equal(await code.getAttribute('href'), 'https://github.com/klementine-net/svelte-sheet');
+		// Each as large as a tool, at the end of the tools' row: the documentation, then the
+		// code, which ends inside the row's edge.
+		const first = (await docs.boundingBox())!;
+		const last = (await code.boundingBox())!;
 		const row = (await page.locator('.sp-tools').boundingBox())!;
-		assert.deepEqual([box.width, box.height], [32, 32]);
-		assert.equal(box.x + box.width, row.x + row.width - 12);
-		// Pointed at, it says where it leads.
-		await link.hover();
-		const hint = page.locator('.sp-tip');
-		await hint.waitFor();
-		assert.equal((await hint.textContent())?.trim(), 'svelte-sheet on GitHub');
+		assert.deepEqual([first.width, first.height], [32, 32]);
+		assert.deepEqual([last.width, last.height], [32, 32]);
+		assert.equal(first.x + first.width, last.x - 2);
+		assert.equal(last.x + last.width, row.x + row.width - 12);
+		for (const [link, box, name] of [
+			[docs, first, 'Documentation'],
+			[code, last, 'svelte-sheet on GitHub']
+		] as const) {
+			// It opens beside the sheet, never in its place.
+			assert.equal(await link.getAttribute('target'), '_blank');
+			// Pointed at, it says where it leads, and it alone.
+			await link.hover();
+			await page.waitForFunction((name) => {
+				const hints = [...document.querySelectorAll('.sp-tip')];
+				return hints.length === 1 && hints[0].textContent?.trim() === name;
+			}, name);
+			// A press on it does not take the keys from the cell being worked on. The press is
+			// let go beside the two links, so no other page opens.
+			await page.mouse.down();
+			assert.equal(await gridHasKeys(page), true);
+			await page.mouse.move(first.x - 60, box.y + box.height / 2);
+			await page.mouse.up();
+			assert.equal(await gridHasKeys(page), true);
+		}
+		await code.hover();
+		await page.locator('.sp-tip').waitFor();
 		await picture(page, 'link-to-code');
-		// A press on it does not take the keys from the cell being worked on. The press is let
-		// go beside the link, so no other page opens.
-		await page.mouse.down();
-		assert.equal(await gridHasKeys(page), true);
-		await page.mouse.move(box.x - 60, box.y + box.height / 2);
-		await page.mouse.up();
-		assert.equal(await gridHasKeys(page), true);
 	});
 });
 

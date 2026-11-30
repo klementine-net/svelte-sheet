@@ -177,9 +177,9 @@ editor's values are signals, and only a browser shows that the grid follows them
 - **The example's controls**: the toolbar formats the selection and leaves the keys with the
   grid, its menu hands them back, a tool names itself when pointed at; the formula bar writes
   into the cell; the File menu opens a CSV as the sheet, refuses a file that is none, and
-  downloads the sheet and a CSV; the sheet is kept in the browser over a reload; the link to
-  the code stands at the far end of the tools, names itself, and a press on it leaves the
-  keys with the grid.
+  downloads the sheet and a CSV; the sheet is kept in the browser over a reload; the links to
+  the documentation and to the code stand at the far end of the tools, each names itself, and
+  a press on one leaves the keys with the grid.
 - **Other people**: their cell, range and flag in their colour, out of the pointer's way.
 - **A phone's width** (the browser's emulation of a touch screen): the page fits, the tools
   scroll sideways and are larger, a tap selects, two taps open a cell. A tap on the cell beside
