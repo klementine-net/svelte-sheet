@@ -20,18 +20,13 @@ export class CheckboxCellUtil extends CellUtil {
 	/** Space ticks or unticks every checkbox in the selection, going by the selected cell. */
 	override key(cell: KindCell, { key, mod }: KeyInfo) {
 		if (key !== ' ' || mod) return false;
-		const { editor } = this;
 		const to = !isTicked(cell.value);
-		const { top, left, bottom, right } = editor.range;
-		const boxes: { row: number; col: number; value: boolean }[] = [];
-		for (let row = top; row <= bottom; row++) {
-			for (let col = left; col <= right; col++) {
-				if (editor.kindOf(row, col)?.kind === CheckboxCellUtil.kind) {
-					boxes.push({ row, col, value: to });
-				}
-			}
-		}
-		editor.setValues(boxes);
+		this.editor.setValues(
+			this.editor
+				.kindCells()
+				.filter((other) => other.kind === cell.kind)
+				.map(({ row, col }) => ({ row, col, value: to }))
+		);
 		return true;
 	}
 }

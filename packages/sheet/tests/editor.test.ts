@@ -652,6 +652,14 @@ test('an editor has the library’s own kinds unless it is given others', () => 
 	// A util that is not there is asked for by mistake: that throws, like any wrong call.
 	assert.equal(editor.hasUtil('rating'), false);
 	assert.throws(() => editor.util('rating'), /No cell util for "rating"/);
+	// A kind's name must be one a record holds: found when the editor is made.
+	class Spaced extends CellUtil {
+		static override kind = 'two words';
+	}
+	assert.equal(
+		refusal(() => new Editor({ plugins: [{ name: 'spaced', cells: [Spaced] }] })),
+		'kind_invalid'
+	);
 	// An editor with no plugins knows no kind; one kind brought twice is a mistake in the app.
 	assert.equal(new Editor({ plugins: [] }).getUtils().size, 0);
 	assert.throws(
@@ -897,6 +905,23 @@ test('the checkbox: Space ticks and unticks every box in the selection', () => {
 		[0, 1, 2, 3].map((row) => editor.input(row, 1)),
 		['FALSE', 'FALSE', 'FALSE', 'FALSE']
 	);
+	// A selection of a whole column costs its three boxes, not its hundred thousand cells.
+	span(editor, [0, 1], [MAX_ROWS - 1, 1]);
+	const started = performance.now();
+	press(editor, ' ');
+	assert.ok(performance.now() - started < 200, 'Space on a tall selection looked at every cell');
+	assert.equal(editor.input(3, 1), 'TRUE');
+	assert.equal(editor.kindCells().length, 4);
+	assert.deepEqual(
+		editor
+			.kindCells({ top: 2, left: 0, bottom: 3, right: 5 })
+			.map(({ row, col, kind, value }) => [row, col, kind, value]),
+		[
+			[2, 1, 'checkbox', true],
+			[3, 1, 'checkbox', true]
+		]
+	);
+	press(editor, ' ');
 	// With Ctrl or ⌘ held, Space is not the box's.
 	assert.equal(press(editor, { key: ' ', mod: true }), false);
 	// A box that holds something else is ticked by Space all the same.

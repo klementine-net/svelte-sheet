@@ -31,6 +31,7 @@ import { SheetError } from './errors.ts';
 import { parseDelimited, toInput, type CellValue } from './file.ts';
 import { createEvaluator, isFormula, parseInput, shiftFormula, type Value } from './formula.ts';
 import {
+	checkKind,
 	DEFAULT_WIDTH,
 	inBounds,
 	MAX_CELL_TEXT,
@@ -226,6 +227,9 @@ export class Editor {
 				if (this.#utils.has(Util.kind)) {
 					throw new Error(`Cell kind "${Util.kind}" is registered twice`);
 				}
+				// A kind's name goes onto records: one that a record cannot hold is found here,
+				// not when the first cell is to get it.
+				checkKind(Util.kind, undefined, `The kind of ${Util.name || 'a plugin'}`);
 				this.#utils.set(Util.kind, new Util(this));
 			}
 		}
@@ -402,8 +406,11 @@ export class Editor {
 		return cell && { cell, util: this.#utils.get(cell.kind)! };
 	}
 
-	/** The cell records inside a range that have something in them, row by row. */
-	*#cellsIn(range: Range): Iterable<CellRecord> {
+	/**
+	 * The cells of a range that have something in them, row by row: a walk over what is there,
+	 * so it costs what the range holds, however many cells the range names.
+	 */
+	*#cellsIn(range: Range): Iterable<{ row: number; col: number; cell: CellRecord }> {
 		const used = this.#reading.used;
 		if (!used) return;
 		const bottom = Math.min(range.bottom, used.bottom);
@@ -415,9 +422,24 @@ export class Editor {
 				i < found.cols.length && found.cols[i] <= range.right;
 				i++
 			) {
-				yield found.cells[i];
+				yield { row, col: found.cols[i], cell: found.cells[i] };
 			}
 		}
+	}
+
+	/**
+	 * The cells of a range that are of a kind this editor knows, as their kinds see them, row
+	 * by row; the selection's when no range is given. For a kind's key that acts on every cell
+	 * of its kind in the selection. It costs what the range holds, not what it names.
+	 */
+	kindCells(range: Range = this.range): KindCell[] {
+		this.#version.get();
+		const cells: KindCell[] = [];
+		for (const { row, col, cell } of this.#cellsIn(range)) {
+			const found = this.#kindCell(cell, row, col);
+			if (found) cells.push(found);
+		}
+		return cells;
 	}
 
 	/** A column's width in px. */
@@ -739,7 +761,7 @@ export class Editor {
 		const range = this.#range();
 		let typed = false;
 		let kinds = false;
-		for (const cell of this.#cellsIn(range)) {
+		for (const { cell } of this.#cellsIn(range)) {
 			if (cell.input !== '') typed = true;
 			if (cell.kind !== undefined) kinds = true;
 			if (typed) break;
