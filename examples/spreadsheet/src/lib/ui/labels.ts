@@ -38,9 +38,6 @@ export const defaultLabels = {
 	/** The field for a dropdown's options, and what it says while empty or refused. */
 	options: 'Options of the dropdown',
 	optionsHint: 'Options, separated by commas',
-	/** The field for the cells a small graph draws, and what it says while empty or refused. */
-	graphRange: 'Cells the graph draws',
-	graphRangeHint: 'Cells to draw, like B2:E2',
 	/** The box that says which cells are selected. */
 	nameBox: 'Selected cells',
 	/** The field of the formula bar, for the cell it writes into. */

@@ -1282,16 +1282,85 @@ test('the sparkline draws the numbers of its range as a line', () => {
 	assert.equal(points.length, MAX_POINTS);
 	assert.equal(points[0], '0,100');
 	assert.equal(points.at(-1), '100,0');
-	// A cell of the kind is drawn with its settings, whatever is typed in it.
+	// A cell of the kind is drawn with its settings.
 	editor.select({ row: 0, col: 5 });
 	editor.setKind('sparkline', { range: 'A1:E1' });
-	type(editor, 'a caption');
 	assert.deepEqual(drawnAt(editor, 0, 5)?.props, { range: 'A1:E1' });
 	assert.equal(editor.invalid(0, 5), false);
 	// A sparkline without settings has no range, and draws nothing.
 	editor.select({ row: 1, col: 5 });
 	editor.setKind('sparkline');
 	assert.deepEqual(editor.kindOf(1, 5), { kind: 'sparkline', props: { range: '' } });
+});
+
+test('a graph’s range is what its entry reads, and what is typed there is its new range', () => {
+	const editor = screen({ A1: '1', B1: '3', C1: '2', A2: '4', B2: '1', C2: '6', A4: '1.5' });
+	editor.select({ row: 0, col: 4 });
+	editor.setKind('sparkline', { range: 'A1:C1', trend: true });
+	// What a formula bar shows: the range, where a plain cell shows what is typed in it.
+	assert.equal(editor.entryOf(0, 4), 'A1:C1');
+	assert.equal(editor.entryOf(0, 0), '1');
+	assert.equal(screen({ A1: '1.5' }, 'de').entryOf(0, 0), '1,5');
+	assert.equal(editor.input(0, 4), '');
+	// Opened from the bar, by F2 or by Enter, the entry reads the range.
+	editor.startEditing('bar');
+	assert.equal(editor.editing.peek()?.text, 'A1:C1');
+	editor.cancel();
+	press(editor, 'Enter');
+	assert.equal(editor.editing.peek()?.text, 'A1:C1');
+	editor.cancel();
+	// A range typed there is the graph's new range, its other settings kept, as one step.
+	editor.startEditing('bar');
+	editor.type(' a2:$c$2 ', 'bar');
+	editor.commit();
+	assert.deepEqual(editor.kindOf(0, 4), {
+		kind: 'sparkline',
+		props: { range: 'A2:$C$2', trend: true }
+	});
+	assert.equal(editor.input(0, 4), '');
+	assert.equal(editor.util<SparklineCellUtil>('sparkline').numbers({ range: 'A2:$C$2' }).length, 3);
+	editor.undo();
+	assert.deepEqual(editor.kindOf(0, 4)?.props, { range: 'A1:C1', trend: true });
+	// Typing over the cell is typing into its entry.
+	editor.select({ row: 0, col: 4 });
+	type(editor, 'B1:C2');
+	assert.deepEqual(editor.kindOf(0, 4)?.props, { range: 'B1:C2', trend: true });
+	// An entry that reads as it did when opened writes nothing, and is no step.
+	editor.history.clear();
+	editor.startEditing('cell');
+	editor.commit();
+	assert.equal(editor.history.canUndo.peek(), false);
+	// Nothing typed is no range yet: a graph of nothing.
+	type(editor, '');
+	editor.startEditing('cell', '');
+	editor.commit();
+	assert.deepEqual(editor.kindOf(0, 4)?.props, { range: '', trend: true });
+	assert.equal(editor.entryOf(0, 4), '');
+	type(editor, 'A1:C1');
+	// Text that is no range is written into the cell, which then shows it, marked, in place of
+	// the graph; its entry is what is typed, as in any cell. Emptied, the graph is back.
+	for (const text of ['Units', '12', '=A1:C1', 'A1:', 'ZZZ1']) {
+		editor.select({ row: 0, col: 4 });
+		type(editor, text);
+		assert.equal(editor.invalid(0, 4), true, `"${text}"`);
+		assert.equal(drawnAt(editor, 0, 4)?.props, undefined);
+		assert.equal(editor.entryOf(0, 4), text);
+		assert.deepEqual(editor.kindOf(0, 4)?.props, { range: 'A1:C1', trend: true });
+		press(editor, 'Delete');
+		assert.equal(editor.invalid(0, 4), false);
+		assert.equal(editor.entryOf(0, 4), 'A1:C1');
+	}
+	// A value written through the kind is refused: the graph holds nothing of its own.
+	assert.equal(
+		refusal(() => editor.setValue({ row: 0, col: 4 }, 5)),
+		'value_invalid'
+	);
+	// A dropdown and a checkbox have no entry of their own: theirs is what is typed.
+	editor.select({ row: 3, col: 0 });
+	editor.setKind('dropdown', { options: ['1.5', '2'] });
+	assert.equal(editor.entryOf(3, 0), '1.5');
+	type(editor, '2');
+	assert.equal(editor.input(3, 0), '2');
 });
 
 test('a kind says how its cell stands, and a graph with a trend says up or down', () => {

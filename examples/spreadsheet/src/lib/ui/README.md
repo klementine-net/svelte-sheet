@@ -22,17 +22,17 @@ It needs `bits-ui` (menus, hints and bars that work with a keyboard) and `phosph
 </div>
 ```
 
-| File                   | What                                                                            |
-| ---------------------- | ------------------------------------------------------------------------------- |
-| `spreadsheet.svelte`   | the tools, the formula bar and the grid, one under the other, and the File menu |
-| `sheet-toolbar.svelte` | undo and redo, bold and italic, alignment, number format, decimal places        |
-| `kind-tools.svelte`    | which kind of cell the selection is, a menu to set one, and the kind's setting  |
-| `formula-bar.svelte`   | the selection's name, and the field for what is typed in the selected cell      |
-| `hint.svelte`          | an icon's name and key, under it                                                |
-| `files.ts`             | a picked CSV, TSV or sheet file as the sheet; the sheet as a download           |
-| `scheme.ts`            | light or dark for menus and hints, and which key the hints name                 |
-| `labels.ts`            | every word the controls say, to translate                                       |
-| `ui.css`               | the look: classes `sp-*`, colours as properties on `.sp`                        |
+| File                   | What                                                                             |
+| ---------------------- | -------------------------------------------------------------------------------- |
+| `spreadsheet.svelte`   | the tools, the formula bar and the grid, one under the other, and the File menu  |
+| `sheet-toolbar.svelte` | undo and redo, bold and italic, alignment, number format, decimal places         |
+| `kind-tools.svelte`    | which kind of cell the selection is, a menu to set one, and a dropdown's options |
+| `formula-bar.svelte`   | the selection's name, and the field for what is typed in the selected cell       |
+| `hint.svelte`          | an icon's name and key, under it                                                 |
+| `files.ts`             | a picked CSV, TSV or sheet file as the sheet; the sheet as a download            |
+| `scheme.ts`            | light or dark for menus and hints, and which key the hints name                  |
+| `labels.ts`            | every word the controls say, to translate                                        |
+| `ui.css`               | the look: classes `sp-*`, colours as properties on `.sp`                         |
 
 ## Make it yours
 

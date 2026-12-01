@@ -14,7 +14,7 @@ a cell of any kind.
   the views from the editor.
 - **Three kinds on that seam**: `checkbox`, `dropdown` and `sparkline`, drawn in plain CSS on
   `ks-*`. An editor made without `plugins` has them.
-- **On the editor**: `setKind`, `kindOf`, `kindCell`, `kindCells`, `invalid`, `setValue`, `setValues`,
+- **On the editor**: `setKind`, `kindOf`, `kindCell`, `kindCells`, `invalid`, `entryOf`, `setValue`, `setValues`,
   `values`, `picking` with `startPicking` and `stopPicking`, `util`, `hasUtil`, `getUtils`,
   `plugins`. On the sheet: `setKind`, `kind`. `checkKind` and `shiftRange` are new functions.
 - **In the record**: `kind` and `props` on a cell's own record, and beside `input` in the sheet
@@ -22,6 +22,9 @@ a cell of any kind.
   leaves them out still has every value.
 - **A value its kind does not hold is kept**, and its cell drawn as a plain cell with a mark
   (`--ks-mark`). Written through the kind, with `setValue`, it is refused.
+- **A kind may have an entry of its own**: what the formula bar shows and F2 opens
+  (`CellUtil.entry`), and the settings that what is typed there makes (`fromEntry`). The
+  sparkline's entry is its range. A formula bar shows `Editor.entryOf(row, col)`.
 - **A kind colours its cells by a condition.** `CellUtil.tone` names how a cell stands; the
   grid puts it on the cell as `data-tone`, and `--ks-tone` is the colour a view draws in. A
   sparkline with `trend` says `up` or `down` (`--ks-up`, `--ks-down`).

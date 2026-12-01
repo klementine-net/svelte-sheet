@@ -450,6 +450,24 @@ export class Editor {
 		return this.#read().width(col) ?? DEFAULT_WIDTH;
 	}
 
+	/**
+	 * What the entry reads when the cell is opened, in a formula bar or in the cell: what is
+	 * typed into it, a number the reader's way. A kind that holds the cell's value may say
+	 * otherwise (`CellUtil.entry`): a small graph's entry is its range. A formula bar shows this.
+	 */
+	entryOf(row: number, col: number): string {
+		const cell = this.#cell(row, col);
+		return this.#entryOf(cell, row, col) ?? toEditText(cell?.input ?? '', this.locale);
+	}
+
+	/** The entry a cell's kind gives it: where the kind holds the cell's value and has one. */
+	#entryOf(record: CellRecord | undefined, row: number, col: number): string | undefined {
+		const kind = this.#kind(record);
+		const cell = kind && this.#kindCell(record, row, col);
+		if (!kind || !cell || !kind.util.accepts(cell.value, kind.props)) return undefined;
+		return kind.util.entry(cell);
+	}
+
 	/** A cell as it is drawn, in the reader's language. */
 	shown(row: number, col: number): Shown {
 		const cell = this.#cell(row, col);
@@ -624,7 +642,8 @@ export class Editor {
 		this.stopPicking();
 		const { row, col } = this.anchor.peek();
 		this.focus.set(this.anchor.peek());
-		const opened = toEditText(this.sheet.input(row, col), this.locale);
+		const record = this.#reading.cell(row, col);
+		const opened = this.#entryOf(record, row, col) ?? toEditText(record?.input ?? '', this.locale);
 		this.editing.set({ row, col, from, opened, text: replaceWith ?? opened });
 	}
 
@@ -644,15 +663,44 @@ export class Editor {
 	 * Keeps the entry being typed. True when there was one. An entry that still reads as the
 	 * cell did when it was opened writes nothing: looking into a cell must not put its old words
 	 * back over what someone else (an agent, a colleague) has written there in the meantime.
+	 *
+	 * Where the cell's kind gave the entry (a small graph's range), the kind reads what was
+	 * typed as its setting (`CellUtil.fromEntry`). Text that is none is written into the cell,
+	 * as into any cell.
 	 */
 	commit(): boolean {
 		const entry = this.editing.peek();
 		if (!entry) return false;
 		this.editing.set(null);
 		if (entry.text === entry.opened) return true;
+		const { row, col } = entry;
+		const props = this.#fromEntry(row, col, entry.text);
+		if (props) {
+			const kind = this.#reading.cell(row, col)!.kind!;
+			const cell = { top: row, left: col, bottom: row, right: col };
+			this.#act(() => this.sheet.setKind(cell, kind, props));
+			return true;
+		}
 		const input = fromEditText(entry.text, this.locale).slice(0, MAX_CELL_TEXT);
-		this.#act(() => this.sheet.setInput(entry.row, entry.col, input));
+		this.#act(() => this.sheet.setInput(row, col, input));
 		return true;
+	}
+
+	/**
+	 * The cell's settings that its kind reads from what was typed into the entry it gave, as
+	 * the kind checks them; undefined where the kind gave no entry or takes no setting from this.
+	 */
+	#fromEntry(row: number, col: number, text: string): KindProps | undefined {
+		const record = this.#reading.cell(row, col);
+		if (this.#entryOf(record, row, col) === undefined) return undefined;
+		const { util } = this.#kind(record)!;
+		try {
+			const props = util.fromEntry(this.#kindCell(record, row, col)!, text);
+			return props === undefined ? undefined : (util.checkProps(props as KindProps) as KindProps);
+		} catch {
+			// Settings the kind's own check refuses are no settings: the text is typed in.
+			return undefined;
+		}
 	}
 
 	/** Drops the entry being typed. */

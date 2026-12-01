@@ -1486,30 +1486,47 @@ test('the toolbar says which kind a cell is, sets one on the selection, and take
 		await page.keyboard.press('Control+z');
 		await page.keyboard.press('Control+z');
 		assert.equal(await kindOf(page, 'C3'), null);
-		// A small graph starts with the numbers to its left; its range is typed beside the menu.
+		// A small graph starts with the numbers to its left. Its range is its cell's entry: the
+		// formula bar shows it, and what is typed there is its new range. The toolbar has no
+		// field for it.
 		await click(page, 'F6');
 		await choose('Plain', 'Small graph');
-		const range = page.getByRole('textbox', { name: 'Cells the graph draws' });
-		assert.equal(await range.inputValue(), 'D6:E6');
+		const bar = page.getByRole('textbox', { name: 'What goes into F6' });
+		assert.equal(await bar.inputValue(), 'D6:E6');
+		assert.equal(await page.locator('.sp-setting').count(), 0);
 		assert.equal(await cellAt(page, 'F6').locator('polyline').count(), 1);
 		// A graph the toolbar makes is coloured by its trend, and stays so when its range changes.
 		assert.deepEqual((await kindOf(page, 'F6'))?.props, { range: 'D6:E6', trend: true });
 		assert.equal(await cellAt(page, 'F6').getAttribute('data-tone'), 'down');
-		await range.fill('b2:b5');
-		await range.press('Enter');
+		await bar.click();
+		await bar.fill('b2:b5');
+		await bar.press('Enter');
 		assert.deepEqual((await kindOf(page, 'F6'))?.props, { range: 'B2:B5', trend: true });
 		assert.equal(await cellAt(page, 'F6').getAttribute('data-tone'), 'up');
-		// A range that names no cells is not taken: the field keeps it, marked, to be put right.
-		await range.fill('the units');
-		await range.press('Enter');
-		assert.equal(await range.getAttribute('aria-invalid'), 'true');
-		assert.equal(await range.inputValue(), 'the units');
-		assert.deepEqual((await kindOf(page, 'F6'))?.props, { range: 'B2:B5', trend: true });
-		await picture(page, 'kind-setting-refused');
-		await range.fill('C2:C5');
-		await range.press('Enter');
-		assert.equal(await range.getAttribute('aria-invalid'), null);
+		assert.equal(await typed(page, 'F6'), '');
+		assert.equal(await gridHasKeys(page), true);
+		// F2 opens the cell with its range too; typing over the cell types a new one.
+		await go(page, 'F6');
+		await page.keyboard.press('F2');
+		assert.equal(await page.locator('.ks-entry').inputValue(), 'B2:B5');
+		await page.keyboard.press('Escape');
+		await page.keyboard.type('C2:C5');
+		await page.keyboard.press('Enter');
 		assert.deepEqual((await kindOf(page, 'F6'))?.props, { range: 'C2:C5', trend: true });
+		// Text that names no cells is written into the cell like any text: it shows, marked, in
+		// place of the graph, and so does the bar. Delete brings the graph back.
+		await go(page, 'F6');
+		await page.keyboard.type('the units');
+		await page.keyboard.press('Enter');
+		await go(page, 'F6');
+		assert.equal(await cellAt(page, 'F6').getAttribute('data-invalid'), 'true');
+		assert.equal((await cellAt(page, 'F6').textContent())?.trim(), 'the units');
+		assert.equal(await bar.inputValue(), 'the units');
+		await picture(page, 'graph-range-not-a-range');
+		await page.keyboard.press('Delete');
+		assert.equal(await cellAt(page, 'F6').locator('polyline').count(), 1);
+		assert.equal(await bar.inputValue(), 'C2:C5');
+		await picture(page, 'graph-range-in-the-bar');
 		// The example's own kind is in the menu because the editor has its plugin.
 		await click(page, 'J6');
 		await choose('Plain', 'Rating');

@@ -1,8 +1,10 @@
 /*
  * The sparkline: a small graph in a cell, of the numbers in a range. The range is the kind's
  * setting, written like in a formula (`B2:E2`, `$B$2:$E$2`); when the cell is copied, the range
- * moves along the way a formula's references do. The cell's own value plays no part: what is
- * typed into it is kept, and the graph is drawn in its place.
+ * moves along the way a formula's references do. The range is also what the cell's entry reads
+ * (in the formula bar, by F2): what is typed there is the new range. The cell holds nothing of
+ * its own. Text typed in that is no range is kept as what the cell holds, and marked, so it
+ * shows instead of a graph until it is emptied.
  *
  * With `trend` set, the graph is coloured by where it ends: its cell's tone is `up` when the
  * last number is above the first, `down` when it is below. A kind that extends this one says
@@ -12,6 +14,7 @@
 import { parseRange, shiftRange } from '../core/address.ts';
 import { CellUtil, type KindCell, type SheetPlugin } from '../core/cell-util.ts';
 import { SheetError } from '../core/errors.ts';
+import type { Value } from '../core/formula.ts';
 import type { KindProps } from '../core/model.ts';
 
 export type SparklineProps = {
@@ -43,6 +46,23 @@ export class SparklineCellUtil extends CellUtil<SparklineProps> {
 			throw new SheetError('kind_invalid', "A sparkline's `trend` is true or false.");
 		}
 		return { range: range.toUpperCase(), ...(trend ? { trend } : {}) };
+	}
+
+	/** A graph's cell holds nothing of its own: what is typed into it is its range. */
+	override accepts(value: Value) {
+		return value === null;
+	}
+
+	/** The entry of a graph's cell is its range. */
+	override entry({ props }: KindCell<SparklineProps>): string {
+		return props.range;
+	}
+
+	/** A range typed into the entry is the graph's new range; nothing typed is no range yet. */
+	override fromEntry({ props }: KindCell<SparklineProps>, text: string) {
+		const range = text.trim();
+		if (range !== '' && !parseRange(range)) return undefined;
+		return { ...props, range: range.toUpperCase() };
 	}
 
 	/** A range that would leave the sheet stays where it was. */

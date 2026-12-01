@@ -176,6 +176,7 @@ editor.undo();
 | `type(text, from?)`                                                | text arrived where an entry is typed: it opens the cell, or is what the open entry reads now                                                                                |
 | `startEditing(from, replaceWith?)`, `commit()`, `cancel()`         | open the selected cell (from the `cell` or from a `bar`), keep the entry, drop it                                                                                           |
 | `input`, `value`, `shown`, `styleOf`, `width`                      | a cell as typed, as worked out, as drawn; its style; a column's width                                                                                                       |
+| `entryOf(row, col)`                                                | what a formula bar shows for a cell: what is typed, the reader's way, or its kind's own entry                                                                               |
 | `values(range)`                                                    | the values of a range, row by row, where the sheet is used                                                                                                                  |
 | `kindOf`, `kindCell`, `kindCells`, `invalid`                       | a cell's kind as its record holds it; the cell as its kind sees it; the cells of a kind in a range; whether a cell's kind does not hold its value                           |
 | `setKind(kind, props?)`                                            | makes the selected cells of a kind; `null` makes them plain again                                                                                                           |
@@ -327,11 +328,11 @@ any kind, and an app that does not know a kind still shows a right sheet.
 
 Three kinds come with the library, and an editor has them unless it is given others:
 
-| Kind        | Its cell holds                  | Settings (`props`)                                                        |
-| ----------- | ------------------------------- | ------------------------------------------------------------------------- |
-| `checkbox`  | `TRUE`, `FALSE`, or nothing yet | none                                                                      |
-| `dropdown`  | one of its options, or nothing  | `options`: up to 500, as typed                                            |
-| `sparkline` | anything; the graph is drawn    | `range`: the cells it draws (`B2:E2`); `trend`: coloured by where it ends |
+| Kind        | Its cell holds                      | Settings (`props`)                                                        |
+| ----------- | ----------------------------------- | ------------------------------------------------------------------------- |
+| `checkbox`  | `TRUE`, `FALSE`, or nothing yet     | none                                                                      |
+| `dropdown`  | one of its options, or nothing      | `options`: up to 500, as typed                                            |
+| `sparkline` | nothing; what is typed is its range | `range`: the cells it draws (`B2:E2`); `trend`: coloured by where it ends |
 
 ```ts
 editor.select({ row: 1, col: 5 });
@@ -346,7 +347,7 @@ the number 0.1. A cell holds an option when its value is what the option reads a
 
 A box nobody ticked yet is blank, which a formula reads as FALSE where it asks yes or no
 (`=IF(F2, …)`), and which `=COUNTIF(F2:F5, FALSE)` does not count. A sparkline that is copied
-reads the cells that far along, as a formula's references move.
+reads the cells that far along, as a formula's references move. Its range is what the formula bar shows (`editor.entryOf(row, col)`) and F2 opens; what is typed there is its new range, and text that is no range is written into the cell, which then shows it, marked.
 
 ### A kind of your own
 
@@ -406,16 +407,18 @@ grid reads the views from the editor.
 <Grid {editor} />
 ```
 
-| On `CellUtil`              | What it says                                                             | When left out          |
-| -------------------------- | ------------------------------------------------------------------------ | ---------------------- |
-| `static kind`              | the kind's name, as a cell's record carries it                           | it is needed           |
-| `defaultProps()`           | the settings of a new cell of this kind                                  | no settings            |
-| `checkProps(props)`        | settings that arrived as data, checked; throws for what it cannot keep   | laid over the defaults |
-| `accepts(value, props)`    | whether a cell of this kind holds the value                              | every value            |
-| `key(cell, info)`          | a key on a cell of this kind; true when it was the kind's                | no key is              |
-| `canPick(cell)`            | whether something of the kind's own opens at the cell                    | nothing opens          |
-| `tone(cell)`               | a name for how the cell stands, for the stylesheet to colour by          | it stands as usual     |
-| `shift(props, dRow, dCol)` | the settings of a copy that lands elsewhere, for a kind that names cells | the same settings      |
+| On `CellUtil`              | What it says                                                             | When left out               |
+| -------------------------- | ------------------------------------------------------------------------ | --------------------------- |
+| `static kind`              | the kind's name, as a cell's record carries it                           | it is needed                |
+| `defaultProps()`           | the settings of a new cell of this kind                                  | no settings                 |
+| `checkProps(props)`        | settings that arrived as data, checked; throws for what it cannot keep   | laid over the defaults      |
+| `accepts(value, props)`    | whether a cell of this kind holds the value                              | every value                 |
+| `key(cell, info)`          | a key on a cell of this kind; true when it was the kind's                | no key is                   |
+| `canPick(cell)`            | whether something of the kind's own opens at the cell                    | nothing opens               |
+| `entry(cell)`              | what the formula bar shows and F2 opens, where it is not what is typed   | what is typed into the cell |
+| `fromEntry(cell, text)`    | the settings that text typed into that entry makes                       | it is typed into the cell   |
+| `tone(cell)`               | a name for how the cell stands, for the stylesheet to colour by          | it stands as usual          |
+| `shift(props, dRow, dCol)` | the settings of a copy that lands elsewhere, for a kind that names cells | the same settings           |
 
 In a view, a `<button>` (or anything with `data-ks-press`) takes a press itself; a press
 anywhere else in the cell selects it. The focus stays with the grid either way, so the keys go

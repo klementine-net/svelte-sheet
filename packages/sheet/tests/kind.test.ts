@@ -49,6 +49,16 @@ class StarsCellUtil extends CellUtil<StarsProps> {
 		);
 	}
 
+	/** The entry shows the stars as a fraction, and takes one: `3/5` is three of five. */
+	override entry({ value, props }: KindCell<StarsProps>) {
+		return `${typeof value === 'number' ? value : 0}/${props.max}`;
+	}
+
+	override fromEntry({ props }: KindCell<StarsProps>, text: string) {
+		const match = /^\s*(\d+)\s*\/\s*(\d+)\s*$/.exec(text);
+		return match && Number(match[2]) !== props.max ? { max: Number(match[2]) } : undefined;
+	}
+
 	override key(cell: KindCell<StarsProps>, { key }: KeyInfo) {
 		if (key !== 'Backspace' || typeof cell.value !== 'number' || cell.value < 1) return false;
 		this.editor.setValue(cell, cell.value - 1);
@@ -90,6 +100,23 @@ test('the engine’s part of an app’s own kind runs in Node, on the built core
 	);
 	editor.undo();
 	assert.equal(editor.value(1, 2), 3);
+	// Its entry is its own: a fraction. A new most is taken from it as a setting; the stars
+	// themselves, typed as a number, are written into the cell as into any cell.
+	assert.equal(editor.entryOf(1, 2), '3/3');
+	editor.select({ row: 1, col: 2 });
+	editor.type('3/5');
+	editor.commit();
+	assert.deepEqual(editor.kindOf(1, 2), { kind: 'stars', props: { max: 5 } });
+	assert.equal(editor.entryOf(1, 2), '3/5');
+	editor.type('11/12');
+	editor.commit();
+	assert.deepEqual(editor.kindOf(1, 2)?.props, { max: 5 }, 'refused by its own check, typed in');
+	assert.equal(editor.input(1, 2), '11/12');
+	assert.equal(editor.invalid(1, 2), true);
+	editor.type('3');
+	editor.commit();
+	assert.equal(editor.value(1, 2), 3);
+	editor.sheet.setKind({ top: 1, left: 2, bottom: 1, right: 2 }, 'stars', { max: 3 });
 	// A formula reads the stars as the number they are.
 	editor.sheet.setInput(0, 0, '=SUM(C2:C4)*2');
 	assert.equal(editor.value(0, 0), 6);

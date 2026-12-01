@@ -57,12 +57,15 @@
 			</tr>
 			<tr>
 				<td><code>sparkline</code></td>
-				<td>anything: the graph is drawn in its place</td>
+				<td>nothing: its range is what is typed into it</td>
 				<td>
 					<code>range</code>: the cells it draws, like <code>B2:E2</code>;
 					<code>trend</code>: coloured by where it ends
 				</td>
-				<td>A line of the range's numbers, with a wash under it. Copied, its range moves along.</td>
+				<td>
+					A line of the range's numbers, with a wash under it. The formula bar shows its range and
+					takes a new one. Copied, its range moves along.
+				</td>
 			</tr>
 		</tbody>
 	</table>
@@ -143,6 +146,20 @@ const editor = new Editor({ plugins: [...defaultPlugins, ratingPlugin] });
 				<td><code>canPick(cell)</code></td>
 				<td>whether something of the kind's own opens at the cell</td>
 				<td>nothing opens</td>
+			</tr>
+			<tr>
+				<td><code>entry(cell)</code></td>
+				<td>
+					what the formula bar shows and F2 opens, where it is not what is typed into the cell
+				</td>
+				<td>what is typed into the cell</td>
+			</tr>
+			<tr>
+				<td><code>fromEntry(cell, text)</code></td>
+				<td>
+					the settings that text typed into that entry makes; undefined to type it into the cell
+				</td>
+				<td>it is typed into the cell</td>
 			</tr>
 			<tr>
 				<td><code>tone(cell)</code></td>
@@ -253,6 +270,21 @@ const editor = new Editor({
 	return { range: shiftRange(range, dRow, dCol) ?? range };
 }`}</code
 		></pre>
+
+	<h2>What the formula bar shows</h2>
+	<p>
+		For most kinds, the formula bar shows what is typed into the cell, as for any cell: a ticked box
+		is <code>TRUE</code>, a dropdown its option, a rating its number. A kind whose setting is what a
+		person types says so with <code>entry</code>: the formula bar shows that, and F2, Enter and
+		typing open the cell with it. What is typed there goes back through
+		<code>fromEntry</code>, which answers the cell's new settings. The sparkline does this with its
+		range: its formula bar reads <code>B2:B5</code>, and typing <code>C2:C5</code> there draws other cells.
+		Text that is no range is written into the cell, which then shows it, marked, until it is emptied.
+	</p>
+	<p>
+		A formula bar of your own shows <code>editor.entryOf(row, col)</code>, which is the cell's input
+		the reader's way unless its kind gives an entry.
+	</p>
 
 	<h2>In the record, in the file, in another app</h2>
 	<p>

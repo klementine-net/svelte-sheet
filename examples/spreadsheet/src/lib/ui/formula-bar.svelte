@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { cellName, MAX_CELL_TEXT, toEditText, type Editor } from '@klementine/svelte-sheet';
+	import { cellName, MAX_CELL_TEXT, type Editor } from '@klementine/svelte-sheet';
 	import { defaultLabels, type SheetLabels } from './labels';
 
 	/**
 	 * FormulaBar: which cells are selected, and what is typed in the selected cell (a formula
-	 * shows here as it was typed, while its cell shows what it works out to). Typing here is
-	 * typing into the cell: Enter keeps the entry and goes down, Tab keeps it and goes right,
+	 * shows here as it was typed, while its cell shows what it works out to). A cell's kind may
+	 * have an entry of its own: a small graph's is its range. Typing here is typing into the
+	 * cell: Enter keeps the entry and goes down, Tab keeps it and goes right,
 	 * Escape drops it; `onleave` hands the keys back to the grid (pass the grid's `focus`).
 	 *
 	 * @example
@@ -24,9 +25,7 @@
 	const anchor = $derived(editor.anchor.get());
 	const editing = $derived(editor.editing.get());
 	const cell = $derived(cellName(anchor));
-	const text = $derived(
-		editing ? editing.text : toEditText(editor.input(anchor.row, anchor.col), editor.locale)
-	);
+	const text = $derived(editing ? editing.text : editor.entryOf(anchor.row, anchor.col));
 
 	function onkeydown(event: KeyboardEvent) {
 		if (event.isComposing) return;

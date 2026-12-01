@@ -101,6 +101,26 @@ export abstract class CellUtil<Props extends object = {}> {
 	}
 
 	/**
+	 * What the entry reads when a cell of this kind is opened (in the formula bar, by F2 or
+	 * Enter, by typing): for a kind whose setting is what a person types, that setting as text.
+	 * Undefined for what is typed into the cell, as on any cell. Asked only about a cell whose
+	 * value the kind holds; one it does not hold is a plain cell, and opens with what is in it.
+	 */
+	entry(_cell: KindCell<Props>): string | undefined {
+		return undefined;
+	}
+
+	/**
+	 * The cell's settings after `text` was typed into its entry, where `entry` gave it one: the
+	 * editor checks them (`checkProps`) and keeps them, as one undo step. Undefined when the
+	 * text is no setting of the kind: it is then written into the cell as on any cell, and, as
+	 * a value the kind does not hold, marked.
+	 */
+	fromEntry(_cell: KindCell<Props>, _text: string): Props | undefined {
+		return undefined;
+	}
+
+	/**
 	 * A name for how the cell stands, worked out from what it holds: `up` for a graph that
 	 * rises, `late` for a date gone by, whatever the kind tells apart. The renderer puts it on
 	 * the cell (`data-tone`), and the stylesheet colours by it: this is how a kind colours its

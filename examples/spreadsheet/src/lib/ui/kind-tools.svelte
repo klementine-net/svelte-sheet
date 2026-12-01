@@ -7,9 +7,9 @@
 
 	/**
 	 * KindTools: which kind of cell the selected cells are (plain, a checkbox, a dropdown, a
-	 * small graph, and whatever kinds the editor's plugins bring), and beside it the kind's
-	 * setting where there is one to type: a dropdown's options, a graph's range. Goes inside a
-	 * `SheetToolbar`.
+	 * small graph, and whatever kinds the editor's plugins bring), and beside it a dropdown's
+	 * options, to be typed. Goes inside a `SheetToolbar`. (A graph's range is its cell's entry:
+	 * the formula bar shows it and takes it.)
 	 *
 	 * Picking a kind acts on the whole selection and reads its state from the selected cell. A
 	 * dropdown starts with the values the selected cells hold as its options; a graph with the
@@ -39,17 +39,11 @@
 	const kinds = $derived([PLAIN, ...editor.getUtils().keys()]);
 	const word = (kind: string) => labels.kinds[kind] ?? kind;
 
-	/** The setting of the selected cell's kind that is typed, as the field reads it. */
+	/** A dropdown's options, as the field reads them. */
 	const setting = $derived.by(() => {
-		if (kind?.kind === 'dropdown') {
-			const options = Array.isArray(kind.props?.options) ? kind.props.options : [];
-			return { label: labels.options, hint: labels.optionsHint, text: options.join(', ') };
-		}
-		if (kind?.kind === 'sparkline') {
-			const range = typeof kind.props?.range === 'string' ? kind.props.range : '';
-			return { label: labels.graphRange, hint: labels.graphRangeHint, text: range };
-		}
-		return null;
+		if (kind?.kind !== 'dropdown') return null;
+		const options = Array.isArray(kind.props?.options) ? kind.props.options : [];
+		return { label: labels.options, hint: labels.optionsHint, text: options.join(', ') };
 	});
 	/** True while the field reads something its kind did not take. */
 	let refused = $state(false);
@@ -103,7 +97,7 @@
 		}
 	}
 
-	/** Keeps what the field reads as the kind's setting; false when the kind does not take it. */
+	/** Keeps what the field reads as the dropdown's options; false when they are not taken. */
 	function keep(text: string): boolean {
 		if (!setting || text === setting.text) return true;
 		const options = text
@@ -111,11 +105,8 @@
 			.map((option) => option.trim())
 			.filter((option) => option !== '');
 		try {
-			// The setting that is typed changes; what else the kind keeps on the cell stays.
-			editor.setKind(name, {
-				...kind?.props,
-				...(name === 'dropdown' ? { options } : { range: text.trim() })
-			});
+			// The options change; what else the kind keeps on the cell stays.
+			editor.setKind(name, { ...kind?.props, options });
 			refused = false;
 		} catch (error) {
 			if (!(error instanceof SheetError)) throw error;
