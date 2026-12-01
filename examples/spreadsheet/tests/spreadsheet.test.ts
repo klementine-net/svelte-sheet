@@ -1505,15 +1505,17 @@ test('a cell’s kind is copied, cut and pasted with it, and Delete takes it off
 		await page.keyboard.press('Control+v');
 		assert.deepEqual(await kindOf(page, 'D13'), { kind: 'sparkline', props: { range: 'B4:B7' } });
 		// The graph showed nothing, so it left no text on the clipboard. A clipboard that holds
-		// something else instead (a file copied elsewhere since) is not that graph.
-		await go(page, 'D15');
-		await page.locator('.ks-entry').evaluate((entry) => {
-			const data = new DataTransfer();
-			data.items.add(new File(['x'], 'picture.png', { type: 'image/png' }));
-			entry.dispatchEvent(
-				new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+		// something else instead (a picture copied elsewhere since) is not that graph.
+		await page.evaluate(async () => {
+			const canvas = document.createElement('canvas');
+			canvas.width = canvas.height = 1;
+			const picture = await new Promise<Blob>((done) =>
+				canvas.toBlob((blob) => done(blob!), 'image/png')
 			);
+			await navigator.clipboard.write([new ClipboardItem({ 'image/png': picture })]);
 		});
+		await go(page, 'D15');
+		await page.keyboard.press('Control+v');
 		assert.equal(await kindOf(page, 'D15'), null);
 		// A cut takes the kind along.
 		await go(page, 'J2');
