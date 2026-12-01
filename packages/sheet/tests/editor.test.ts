@@ -1029,6 +1029,49 @@ test('the dropdown: Enter opens its list, the arrows mark, Enter picks, Escape c
 	assert.equal(editor.input(0, 0), 'typed');
 });
 
+test('a dropdown holds every one of its own options, however the option is written', () => {
+	// An option is what a person would type: a number with zeros in front, a percentage, a
+	// truth value in small letters, text kept as text with an apostrophe, and characters that
+	// would be a formula. Picked from the list, each is held by its own list.
+	const editor = screen();
+	const list = editor.util<DropdownCellUtil>('dropdown');
+	const options = ['007', '10%', '2.50', 'true', "'0123", '=x', 'Open', '-1e3'];
+	editor.setKind('dropdown', { options });
+	const cell = () => editor.kindCell(0, 0) as KindCell<{ options: string[] }>;
+	for (const [at, option] of options.entries()) {
+		list.pick(cell(), option);
+		assert.equal(editor.invalid(0, 0), false, `picked "${option}"`);
+		assert.equal(list.at(cell()), at, `the list stands at "${option}"`);
+	}
+	// What the cell then holds is what the option reads as: a number is a number to a formula,
+	// and `=x` is three characters, not a formula.
+	const held = options.map((option) => {
+		list.pick(cell(), option);
+		return [editor.input(0, 0), editor.value(0, 0)];
+	});
+	assert.deepEqual(held, [
+		['007', 7],
+		['10%', 0.1],
+		['2.50', 2.5],
+		['true', true],
+		["'0123", '0123'],
+		["'=x", '=x'],
+		['Open', 'Open'],
+		['-1e3', -1000]
+	]);
+	// From the keys, too: the arrows and Enter pick the same way.
+	editor.sheet.setInput(0, 0, '');
+	editor.select({ row: 0, col: 0 });
+	press(editor, 'Enter', 'ArrowDown', 'ArrowDown', 'Enter');
+	assert.deepEqual([editor.input(0, 0), editor.value(0, 0)], ['10%', 0.1]);
+	// Typed another way, it is the same option; two ways of writing one option are one option.
+	editor.sheet.setInput(0, 0, '0.1');
+	assert.equal(editor.invalid(0, 0), false);
+	assert.equal(list.at(cell()), 1);
+	editor.setKind('dropdown', { options: ['2.5', '2.50', 2.5, 'TRUE', 'true', 'Open', 'open'] });
+	assert.deepEqual(editor.kindOf(0, 0)?.props, { options: ['2.5', 'TRUE', 'Open', 'open'] });
+});
+
 test('a dropdown takes numbers and truth values by the name on its list', () => {
 	const editor = screen();
 	editor.setKind('dropdown', { options: ['1', '2.5', 'TRUE', 'Open'] });

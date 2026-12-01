@@ -101,7 +101,7 @@ Where a formula behaves differently from Sheets, beyond what is missing above:
 | Copy, cut, paste         | Partly | As text through the system clipboard (what the cells show, tab separated). Inside one sheet, formulas, styles and kinds come along. Missing: formats to and from other programs, paste special.                                                           |
 | Fill handle              | No     | No dragging a cell's corner to fill.                                                                                                                                                                                                                      |
 | Right-click menu         | No     |                                                                                                                                                                                                                                                           |
-| Touch                    | Partly | The grid scrolls, a tap selects and two taps open a cell (the grid counts them itself); a tap ticks a box and opens and picks from a list. In Chrome's emulation of a touch screen (the kinds not in Firefox's). Not tried on a phone.                    |
+| Touch                    | Partly | The grid scrolls, a tap selects and two taps open a cell (the grid counts them itself); a tap ticks a box and opens and picks from a list. In Chrome's and Firefox's emulation of a touch screen. Not tried on a phone.                                   |
 | Screen readers           | Partly | A grid with row and column counts; the entry field says the selected cell and what it shows. Not audited.                                                                                                                                                 |
 | Words in other languages | Yes    | What the grid says is passed as `labels`; English by default.                                                                                                                                                                                             |
 
@@ -130,7 +130,7 @@ Where a formula behaves differently from Sheets, beyond what is missing above:
 
 ## How it was checked
 
-In Node (`pnpm test`), 172 tests:
+In Node (`pnpm test`), 173 tests:
 
 - **The formula engine**: 63 tests, written against what Google Sheets does: operators and
   their order, coercions, every function, errors, circles, a chain down all 100,000 rows,
@@ -144,13 +144,13 @@ In Node (`pnpm test`), 172 tests:
   settings are refused (`kind_invalid`), the trip into a file and back, CSV unchanged by a
   kind, a kind synced between an app that has it and one that has not, and a range's name
   moved like a formula's references.
-- **The editor**: 45 tests drive it as the grid and a toolbar do, on the source with no Svelte
+- **The editor**: 46 tests drive it as the grid and a toolbar do, on the source with no Svelte
   and no browser: typing and keeping an entry, the selection, every key, the reader's
   language, formats, copy, cut and paste, undo steps, a document loaded whole, the cells of
   the columns in view, and that a reader of the sheet follows one signal however many cells
-  it looked at. Seventeen of them are the kinds: a kind set and taken off as one step, the
+  it looked at. Eighteen of them are the kinds: a kind set and taken off as one step, the
   three refusals (`kind_unknown`, `kind_invalid`, `value_invalid`), a value kept and marked,
-  Space on boxes, a list worked by keys and everything that closes it, Delete twice, kinds
+  Space on boxes, a list worked by keys and everything that closes it, a list holding every one of its own options however the option is written (`007`, `10%`, `=x`), Delete twice, kinds
   through copy, cut and paste, a formula reading a cell of a kind, the values of a range, the
   sparkline's line, a kind written in the test file, and a kind the editor does not know.
 - **What the editor reads**: 4 tests. The editor keeps what it reads up to date change by
@@ -172,9 +172,8 @@ In Node (`pnpm test`), 172 tests:
   a marked cell, a kind without a view and a kind nobody brought.
 
 In a browser (`pnpm test:browser`), 32 tests work the built example in Chrome, with a pointer
-and keys, and save pictures of what they saw to `pictures/`. 23 of them passed in Firefox
-before the kinds of cells were built; the nine for kinds, and the others since, were run in
-Chrome only (`pnpm test:browsers` runs them in Firefox when asked for). A change redrawn is
+and keys, and save pictures of what they saw to `pictures/`. The same 32 pass in Firefox, where
+they run only when asked for (`pnpm test:browsers`). A change redrawn is
 checked here too: the editor's values are signals, and only a browser shows that the grid
 follows them:
 
@@ -203,15 +202,12 @@ follows them:
   the documentation and to the code stand at the far end of the tools, each names itself, and
   a press on one leaves the keys with the grid.
 - **Kinds of cells**: a box, a list, the example's stars and a small graph drawn in their
-  cells, in light and dark; the graph follows the cells it reads. A press on a box ticks it,
-  two presses are two, a press beside it only selects; Space ticks the selection's boxes; the
+  cells, in light and dark; the graph follows the cells it reads. A press on a box ticks it, two presses are two, a press beside it only selects, and with Shift a press on a box stretches the selection and ticks nothing; Space ticks the selection's boxes; the
   keys stay with the grid. A list opens under its cell by its caret and by Enter, picks by
   pointer and by keys, closes by Escape, by its caret, by a press elsewhere and when the keys
   leave the grid; at the bottom of the view it opens above its cell, at the right edge it
   stays inside, a long one scrolls in itself without moving the sheet. What a kind does not
-  hold shows as words with the mark. The toolbar names a cell's kind, sets one on a
-  selection, takes a dropdown's options and a graph's range, and marks a range it was
-  refused. A kind is copied, cut and pasted with its cell, a cell that shows nothing too;
+  hold shows as words with the mark. The toolbar names a cell's kind, sets one on a selection, takes a dropdown's options and a graph's range, and marks a range it was refused; a dropdown made of cells that hold prices offers the numbers, and holds them. A kind is copied, cut and pasted with its cell, a cell that shows nothing too (but not when the clipboard holds a file instead);
   Delete empties, then takes the kind off. A kind the page does not have shows as a plain
   cell and stays in the file.
 - **Other people**: their cell, range and flag in their colour, out of the pointer's way.
@@ -268,11 +264,14 @@ Not checked:
   cell of the range it names, a copy takes every cell of the selection. On all 660,000 cells
   of a sheet, in Node: a copy takes 1.5 seconds, a style 5, emptying it 4, and the undo of
   either 3. The last three are a write to the store per cell.
-- The kinds of cells in Firefox and WebKit: their tests were run in Chrome only.
-- A kind on a large range, in a browser. In Node, a kind set on a column of 100,000 cells
-  takes about half a second (measured with a style, which is the same write), and is 100,000
-  records. A dropdown's options are kept on every one of its cells, in memory once and in a
-  file each time.
+- A kind on a large range, in a browser. In Node, a dropdown set on a column of 100,000 cells
+  takes 0.5 to 0.6 seconds and is 100,000 records; a value written to each of them, emptying
+  them and taking the kind off again take about as long each, the undo of one 0.35 seconds. A
+  dropdown's options are kept on every one of its cells: in memory once, in the file each
+  time (8.6 MB for that column with three options).
+- Dragging from a button in a kind's view: a press that starts on a box, a caret or a star is
+  the button's, so a selection cannot be dragged out from there (Shift with a press, or the
+  keys, stretch it).
 - A dropdown with hundreds of options on a screen: the list scrolls, and 30 were tried.
 - A real phone or tablet: the on-screen keyboard, a finger's drag, pinch zoom.
 - Input methods and dictation (the entry field is built for them; nobody composed text in it).

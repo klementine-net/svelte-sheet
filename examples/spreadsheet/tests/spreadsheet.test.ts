@@ -1068,6 +1068,15 @@ test('a cell of a kind is drawn by its view: a box, a list, stars, a small graph
 		await picture(page, 'kinds-light');
 	});
 	await on({ ...DESK, colorScheme: 'dark' }, async (page) => {
+		// In dark too: a list open at its cell, and a cell its kind does not hold, with its mark.
+		await page.evaluate(() => editor.sheet.setInput(4, 5, 'later'));
+		await go(page, 'G3');
+		await page.keyboard.press('Enter');
+		await page.locator('.ks-picker').waitFor();
+		const mark = await cellAt(page, 'F5').evaluate(
+			(cell) => getComputedStyle(cell, '::after').borderTopColor
+		);
+		assert.equal(mark, 'rgb(242, 239, 231)', 'the mark is the ink, in dark too');
 		await picture(page, 'kinds-dark');
 	});
 });
@@ -1090,6 +1099,14 @@ test('a press on a box ticks it, Space ticks the selection, and the keys stay wi
 		await page.mouse.click(f5.x + 6, f5.y + 15);
 		assert.equal(await selected(page), 'F5');
 		assert.equal(await typed(page, 'F5'), 'FALSE');
+		// With Shift, a press on a box stretches the selection like a press on any cell, and
+		// ticks nothing.
+		await click(page, 'F3', { shift: true });
+		assert.equal(await selected(page), 'F3:F5');
+		assert.equal(await typed(page, 'F3'), 'TRUE');
+		assert.equal(await page.locator('.ks-check[data-on]').count(), 3);
+		await page.mouse.click(f5.x + 6, f5.y + 15);
+		assert.equal(await selected(page), 'F5');
 		// Space ticks from the keys, and unticks.
 		await page.keyboard.press('Space');
 		assert.equal(await typed(page, 'F5'), 'TRUE');
@@ -1414,6 +1431,35 @@ test('the toolbar says which kind a cell is, sets one on the selection, and take
 		await choose('Dropdown', 'Plain');
 		assert.equal(await kindOf(page, 'A3'), null);
 		assert.equal(await typed(page, 'A3'), 'Pens');
+		// Of cells that hold numbers, the options are the numbers, not what the cells show: so
+		// no cell is marked, the list stands at the cell's own, and a pick is held.
+		await click(page, 'C2');
+		await click(page, 'C5', { shift: true });
+		await choose('Plain', 'Dropdown');
+		assert.deepEqual((await kindOf(page, 'C3'))?.props, {
+			options: ['4.5', '1.2', '0.35', '0.85']
+		});
+		assert.equal(await page.locator('.ks-cell[data-invalid]').count(), 0);
+		assert.equal((await cellAt(page, 'C3').textContent())?.trim(), '€1.20');
+		await go(page, 'C3');
+		await page.keyboard.press('Enter');
+		const list = page.locator('.ks-picker');
+		await list.waitFor();
+		assert.equal(
+			await list
+				.locator('[aria-selected="true"]')
+				.textContent()
+				.then((t) => t?.trim()),
+			'1.2'
+		);
+		await list.locator('.ks-option', { hasText: '0.35' }).click();
+		assert.equal(await typed(page, 'C3'), '0.35');
+		assert.equal(await shown(page, 'C3'), '€0.35');
+		assert.equal(await cellAt(page, 'C3').getAttribute('data-invalid'), null);
+		assert.deepEqual(problems.get(page), [], 'picking an option threw');
+		await page.keyboard.press('Control+z');
+		await page.keyboard.press('Control+z');
+		assert.equal(await kindOf(page, 'C3'), null);
 		// A small graph starts with the numbers to its left; its range is typed beside the menu.
 		await click(page, 'F6');
 		await choose('Plain', 'Small graph');
@@ -1458,6 +1504,17 @@ test('a cell’s kind is copied, cut and pasted with it, and Delete takes it off
 		await click(page, 'D13');
 		await page.keyboard.press('Control+v');
 		assert.deepEqual(await kindOf(page, 'D13'), { kind: 'sparkline', props: { range: 'B4:B7' } });
+		// The graph showed nothing, so it left no text on the clipboard. A clipboard that holds
+		// something else instead (a file copied elsewhere since) is not that graph.
+		await go(page, 'D15');
+		await page.locator('.ks-entry').evaluate((entry) => {
+			const data = new DataTransfer();
+			data.items.add(new File(['x'], 'picture.png', { type: 'image/png' }));
+			entry.dispatchEvent(
+				new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+			);
+		});
+		assert.equal(await kindOf(page, 'D15'), null);
 		// A cut takes the kind along.
 		await go(page, 'J2');
 		await page.keyboard.press('Control+x');

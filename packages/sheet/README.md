@@ -328,7 +328,7 @@ Three kinds come with the library, and an editor has them unless it is given oth
 | Kind        | Its cell holds                  | Settings (`props`)                    |
 | ----------- | ------------------------------- | ------------------------------------- |
 | `checkbox`  | `TRUE`, `FALSE`, or nothing yet | none                                  |
-| `dropdown`  | one of its options, or nothing  | `options`: up to 500, as text         |
+| `dropdown`  | one of its options, or nothing  | `options`: up to 500, as typed        |
 | `sparkline` | anything; the graph is drawn    | `range`: the cells it draws (`B2:E2`) |
 
 ```ts
@@ -338,6 +338,9 @@ editor.setKind('checkbox'); // on the selection, one undo step
 editor.setKind('dropdown', { options: ['Open', 'Sent', 'Arrived'] });
 editor.setKind(null); // plain cells again; what is typed stays
 ```
+
+A dropdown's option is what a person would type: `Open` is the word, `12` the number, `10%`
+the number 0.1. A cell holds an option when its value is what the option reads as.
 
 A box nobody ticked yet is blank, which a formula reads as FALSE where it asks yes or no
 (`=IF(F2, …)`), and which `=COUNTIF(F2:F5, FALSE)` does not count. A sparkline that is copied

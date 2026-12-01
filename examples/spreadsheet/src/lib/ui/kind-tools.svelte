@@ -1,7 +1,7 @@
 <script lang="ts">
 	import CaretDown from 'phosphor-svelte/lib/CaretDown';
 	import { DropdownMenu, Toolbar } from 'bits-ui';
-	import { rangeName, SheetError, type Editor } from '@klementine/svelte-sheet';
+	import { isError, rangeName, SheetError, type Editor } from '@klementine/svelte-sheet';
 	import { defaultLabels, type SheetLabels } from './labels';
 	import { useScheme } from './scheme';
 
@@ -59,14 +59,21 @@
 		refused = false;
 	});
 
-	/** The values the selected cells show, each once: what a new dropdown offers. */
+	/**
+	 * The values the selected cells hold, each once: what a new dropdown offers. An option is
+	 * what a person would type, so a number is taken as the number (4.5), not as its cell
+	 * shows it (€4.50): the cells then hold options of their own list.
+	 */
 	function optionsHere(): string[] {
 		const { top, left, bottom, right } = editor.range;
 		const options: string[] = [];
 		for (let row = top; row <= bottom && row < top + 500; row++) {
 			for (let col = left; col <= right && col < left + 20; col++) {
-				const text = editor.shown(row, col).text;
-				if (text !== '' && !options.includes(text) && options.length < 50) options.push(text);
+				const value = editor.value(row, col);
+				const text =
+					typeof value === 'boolean' ? (value ? 'TRUE' : 'FALSE') : isError(value) ? '' : value;
+				if (text === null || text === '') continue;
+				if (!options.includes(String(text)) && options.length < 50) options.push(String(text));
 			}
 		}
 		return options;

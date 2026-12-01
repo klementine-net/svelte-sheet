@@ -43,7 +43,7 @@ What changes for an app on 0.2.0:
   Apps that sync a sheet with each other should run the same version.
 
 Setting a kind on a range writes a record for each of its cells, as a style does: a column of
-100,000 rows is 100,000 records and takes about half a second.
+100,000 rows is 100,000 records and takes a little over half a second in Node.
 
 ## 0.2.0 (2026-11-30)
 

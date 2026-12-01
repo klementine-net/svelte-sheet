@@ -2,12 +2,17 @@
  * The dropdown: a cell that takes one of a list of options. A press on its caret, or Enter,
  * opens the list at the cell; whatever is typed into the cell instead is kept, and marked when
  * it is not on the list.
+ *
+ * An option is what a person would type: `Open` is the word, `12` the number, `10%` the number
+ * 0.1, `TRUE` the truth value. So a cell holds an option when its value is what the option
+ * reads as, however either was written (`2.5` and `2.50` are one option). An option is never a
+ * formula: one that starts with `=` is those characters as text.
  */
 
 import { CellUtil, type KindCell, type SheetPlugin } from '../core/cell-util.ts';
 import type { Editor, KeyInfo } from '../core/editor.ts';
 import { SheetError } from '../core/errors.ts';
-import type { Value } from '../core/formula.ts';
+import { isFormula, parseInput, type Value } from '../core/formula.ts';
 import type { KindProps } from '../core/model.ts';
 import { atom } from '../core/store.ts';
 
@@ -17,12 +22,18 @@ export type DropdownProps = { options: string[] };
 export const MAX_OPTIONS = 500;
 export const MAX_OPTION_TEXT = 200;
 
-/** A value as the list would name it: a number as it is typed, TRUE and FALSE in capitals. */
-function named(value: Value): string | undefined {
-	if (typeof value === 'string') return value;
-	if (typeof value === 'number') return String(value);
-	if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
-	return undefined;
+/** What an option is as a cell's value: what its text reads as, and never a formula. */
+const valueOf = (option: string): Value => (isFormula(option) ? option : parseInput(option));
+
+/** What is typed into a cell to make it hold an option: its text, kept as text where it would be a formula. */
+const inputOf = (option: string) => (isFormula(option) ? `'${option}` : option);
+
+/** The options of a list as values, worked out once for each list. */
+const values = new WeakMap<readonly string[], Value[]>();
+function valuesOf(options: readonly string[]): Value[] {
+	let found = values.get(options);
+	if (!found) values.set(options, (found = options.map(valueOf)));
+	return found;
 }
 
 export class DropdownCellUtil extends CellUtil<DropdownProps> {
@@ -44,7 +55,7 @@ export class DropdownCellUtil extends CellUtil<DropdownProps> {
 		return { options: [] };
 	}
 
-	/** The options as text, each once, in the order given. */
+	/** The options as text, each once (by what it reads as), in the order given. */
 	override checkProps({ options = [] }: KindProps): DropdownProps {
 		if (!Array.isArray(options) || options.length > MAX_OPTIONS) {
 			throw new SheetError(
@@ -64,29 +75,33 @@ export class DropdownCellUtil extends CellUtil<DropdownProps> {
 					`A dropdown's option is text or a number, up to ${MAX_OPTION_TEXT} characters and not empty.`
 				);
 			}
-			if (!texts.includes(text)) texts.push(text);
+			// `2.5` and `2.50` are one option: the first way it was written stays.
+			if (!texts.some((other) => valueOf(other) === valueOf(text))) texts.push(text);
 		}
 		return { options: texts };
 	}
 
 	override accepts(value: Value, { options }: DropdownProps) {
-		if (value === null) return true;
-		const name = named(value);
-		return name !== undefined && options.includes(name);
+		return value === null || valuesOf(options).includes(value);
+	}
+
+	/** Which option the cell holds, counted from zero; -1 when it holds none of them. */
+	held(cell: KindCell<DropdownProps>): number {
+		return cell.value === null ? -1 : valuesOf(cell.props.options).indexOf(cell.value);
 	}
 
 	override canPick() {
 		return true;
 	}
 
-	/** Where the open list stands: the marked option, or the cell's own value. */
+	/** Where the open list stands: the marked option, or the one the cell holds. */
 	at(cell: KindCell<DropdownProps>): number {
-		return this.marked.get() ?? cell.props.options.indexOf(named(cell.value) ?? '');
+		return this.marked.get() ?? this.held(cell);
 	}
 
-	/** Makes `option` the cell's value and closes the list. */
+	/** Makes `option` what the cell holds, as if it were typed, and closes the list. */
 	pick(cell: KindCell<DropdownProps>, option: string) {
-		this.editor.setValue(cell, option);
+		this.editor.setValue(cell, inputOf(option));
 		this.editor.stopPicking();
 	}
 
@@ -96,7 +111,7 @@ export class DropdownCellUtil extends CellUtil<DropdownProps> {
 		if (!open || open.row !== cell.row || open.col !== cell.col || mod) return false;
 		const { options } = cell.props;
 		const last = options.length - 1;
-		const at = this.marked.peek() ?? options.indexOf(named(cell.value) ?? '');
+		const at = this.marked.peek() ?? this.held(cell);
 		if (key === 'ArrowDown') this.marked.set(Math.min(last, at + 1));
 		else if (key === 'ArrowUp') this.marked.set(Math.max(0, at - 1));
 		else if (key === 'Home') this.marked.set(0);

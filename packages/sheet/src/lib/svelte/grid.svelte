@@ -296,7 +296,8 @@
 		// pointer held by the grid, the button would never hear of it. Its cell is selected when
 		// the press is done (`pressed`), not now: selecting brings a cell into view, and a cell
 		// half out of view would move away from under the pointer before the press is over.
-		if (within(event, PRESSED)) return;
+		// With Shift the press is for the selection, as on any cell, and the button is left alone.
+		if (within(event, PRESSED) && !event.shiftKey) return;
 		editor.select(posAt(event), event.shiftKey);
 		dragging = true;
 		body?.setPointerCapture(event.pointerId);
@@ -319,6 +320,8 @@
 	 */
 	function pressed(event: MouseEvent) {
 		if (!within(event, PRESSED)) return;
+		// With Shift the press stretched the selection; the button does not hear of it.
+		if (event.shiftKey) return event.stopPropagation();
 		editor.select(posAt(event));
 		focus();
 	}
@@ -397,9 +400,13 @@
 	}
 	function onpaste(event: ClipboardEvent) {
 		if (open) return;
-		// Also when there is no text: a copied cell that shows nothing (a box nobody ticked, a
-		// small graph) is no text on the clipboard, and is still the cell that was copied.
-		editor.paste(event.clipboardData?.getData('text/plain') ?? '');
+		const data = event.clipboardData;
+		const text = data?.getData('text/plain') ?? '';
+		// No text is what a copied cell that shows nothing leaves on the clipboard (a box nobody
+		// ticked, a small graph), and it is still the cell that was copied. But a clipboard that
+		// holds something else instead (a picture, a file) was filled elsewhere since.
+		const other = text === '' && [...(data?.types ?? [])].some((type) => type !== 'text/plain');
+		if (!other) editor.paste(text);
 		event.preventDefault();
 	}
 

@@ -49,7 +49,7 @@
 			<tr>
 				<td><code>dropdown</code></td>
 				<td>one of its options, or nothing</td>
-				<td><code>options</code>: up to 500, as text</td>
+				<td><code>options</code>: up to 500, each as it would be typed</td>
 				<td>
 					A press on the caret, or Enter, opens the list. Arrows mark, Enter picks, Escape closes.
 				</td>
