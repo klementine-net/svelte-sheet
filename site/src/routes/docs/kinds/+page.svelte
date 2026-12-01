@@ -36,41 +36,44 @@
 		a box, press a list's caret, change a number under the graph.
 	</p>
 	<ScriptRunner {editor} code={data.code.own} run={own} />
-	<table>
-		<thead>
-			<tr><th>Kind</th><th>Its cell holds</th><th>Settings</th><th>On the grid</th></tr>
-		</thead>
-		<tbody>
-			<tr>
-				<td><code>checkbox</code></td>
-				<td><code>TRUE</code>, <code>FALSE</code>, or nothing yet</td>
-				<td>none</td>
-				<td>A press on the box ticks it. Space ticks every box in the selection.</td>
-			</tr>
-			<tr>
-				<td><code>dropdown</code></td>
-				<td>one of its options, or nothing</td>
-				<td><code>options</code>: up to 500, each as it would be typed</td>
-				<td>
-					A press on the caret, or Enter, opens the list. Arrows mark, Enter picks, Escape closes.
-				</td>
-			</tr>
-			<tr>
-				<td><code>sparkline</code></td>
-				<td>nothing: what is typed into it is its range</td>
-				<td>
-					<code>range</code>: the cells it draws, like <code>B2:E2</code>;
-					<code>trend</code>: coloured by where it ends
-				</td>
-				<td>
-					A line of the range's numbers, with a wash under it. The formula bar shows <code>
-						=SPARKLINE(B2:E2)
-					</code> and takes a new range; typed into a plain cell, that makes a graph. Copied, its range
-					moves along.
-				</td>
-			</tr>
-		</tbody>
-	</table>
+	<!-- A wide table scrolls inside itself, never the page. -->
+	<div class="table-scroll">
+		<table>
+			<thead>
+				<tr><th>Kind</th><th>Its cell holds</th><th>Settings</th><th>On the grid</th></tr>
+			</thead>
+			<tbody>
+				<tr>
+					<td><code>checkbox</code></td>
+					<td><code>TRUE</code>, <code>FALSE</code>, or nothing yet</td>
+					<td>none</td>
+					<td>A press on the box ticks it. Space ticks every box in the selection.</td>
+				</tr>
+				<tr>
+					<td><code>dropdown</code></td>
+					<td>one of its options, or nothing</td>
+					<td><code>options</code>: up to 500, each as it would be typed</td>
+					<td>
+						A press on the caret, or Enter, opens the list. Arrows mark, Enter picks, Escape closes.
+					</td>
+				</tr>
+				<tr>
+					<td><code>sparkline</code></td>
+					<td>nothing: what is typed into it is its range</td>
+					<td>
+						<code>range</code>: the cells it draws, like <code>B2:E2</code>;
+						<code>trend</code>: coloured by where it ends
+					</td>
+					<td>
+						A line of the range's numbers, with a wash under it. The formula bar shows <code>
+							=SPARKLINE(B2:E2)
+						</code> and takes a new range; typed into a plain cell, that makes a graph. Copied, its range
+						moves along.
+					</td>
+				</tr>
+			</tbody>
+		</table>
+	</div>
 	<p>
 		Typing works on these cells as on any other, and F2 opens one with what is in it. Delete empties
 		what is typed and leaves the kind; pressed again on cells with nothing typed, it takes the kind
@@ -114,72 +117,77 @@ const editor = new Editor({ plugins: [...defaultPlugins, ratingPlugin] });
 		All of this is on <code>CellUtil</code>, each with a default. The editor asks the util and never
 		names a kind itself, so the library's own kinds are written exactly like yours.
 	</p>
-	<table>
-		<thead>
-			<tr><th>On the class</th><th>What it says</th><th>When left out</th></tr>
-		</thead>
-		<tbody>
-			<tr>
-				<td><code>static kind</code></td>
-				<td>the kind's name, as a cell's record carries it</td>
-				<td>it is needed</td>
-			</tr>
-			<tr>
-				<td><code>defaultProps()</code></td>
-				<td>the settings of a new cell of this kind</td>
-				<td>no settings</td>
-			</tr>
-			<tr>
-				<td><code>checkProps(props)</code></td>
-				<td>settings that arrived as data, checked; it throws for what the kind cannot keep</td>
-				<td>what is given, laid over the defaults</td>
-			</tr>
-			<tr>
-				<td><code>accepts(value, props)</code></td>
-				<td>whether a cell of this kind holds the value</td>
-				<td>every value</td>
-			</tr>
-			<tr>
-				<td><code>key(cell, info)</code></td>
-				<td>a key on a cell of this kind; true when it was the kind's</td>
-				<td>no key is</td>
-			</tr>
-			<tr>
-				<td><code>canPick(cell)</code></td>
-				<td>whether something of the kind's own opens at the cell</td>
-				<td>nothing opens</td>
-			</tr>
-			<tr>
-				<td><code>entry(cell)</code></td>
-				<td>
-					what the formula bar shows and F2 opens, where it is not what is typed into the cell
-				</td>
-				<td>what is typed into the cell</td>
-			</tr>
-			<tr>
-				<td><code>fromEntry(cell, text)</code></td>
-				<td>
-					the settings that text typed into that entry makes; undefined to type it into the cell
-				</td>
-				<td>it is typed into the cell</td>
-			</tr>
-			<tr>
-				<td><code>fromText(text)</code></td>
-				<td>the settings of a cell of this kind that text typed into a plain cell makes</td>
-				<td>no text makes one</td>
-			</tr>
-			<tr>
-				<td><code>tone(cell)</code></td>
-				<td>a name for how the cell stands, for the stylesheet to colour by</td>
-				<td>it stands as usual</td>
-			</tr>
-			<tr>
-				<td><code>shift(props, dRow, dCol)</code></td>
-				<td>the settings of a copy that lands somewhere else, for a kind that names other cells</td>
-				<td>the same settings</td>
-			</tr>
-		</tbody>
-	</table>
+	<!-- A wide table scrolls inside itself, never the page. -->
+	<div class="table-scroll">
+		<table>
+			<thead>
+				<tr><th>On the class</th><th>What it says</th><th>When left out</th></tr>
+			</thead>
+			<tbody>
+				<tr>
+					<td><code>static kind</code></td>
+					<td>the kind's name, as a cell's record carries it</td>
+					<td>it is needed</td>
+				</tr>
+				<tr>
+					<td><code>defaultProps()</code></td>
+					<td>the settings of a new cell of this kind</td>
+					<td>no settings</td>
+				</tr>
+				<tr>
+					<td><code>checkProps(props)</code></td>
+					<td>settings that arrived as data, checked; it throws for what the kind cannot keep</td>
+					<td>what is given, laid over the defaults</td>
+				</tr>
+				<tr>
+					<td><code>accepts(value, props)</code></td>
+					<td>whether a cell of this kind holds the value</td>
+					<td>every value</td>
+				</tr>
+				<tr>
+					<td><code>key(cell, info)</code></td>
+					<td>a key on a cell of this kind; true when it was the kind's</td>
+					<td>no key is</td>
+				</tr>
+				<tr>
+					<td><code>canPick(cell)</code></td>
+					<td>whether something of the kind's own opens at the cell</td>
+					<td>nothing opens</td>
+				</tr>
+				<tr>
+					<td><code>entry(cell)</code></td>
+					<td>
+						what the formula bar shows and F2 opens, where it is not what is typed into the cell
+					</td>
+					<td>what is typed into the cell</td>
+				</tr>
+				<tr>
+					<td><code>fromEntry(cell, text)</code></td>
+					<td>
+						the settings that text typed into that entry makes; undefined to type it into the cell
+					</td>
+					<td>it is typed into the cell</td>
+				</tr>
+				<tr>
+					<td><code>fromText(text)</code></td>
+					<td>the settings of a cell of this kind that text typed into a plain cell makes</td>
+					<td>no text makes one</td>
+				</tr>
+				<tr>
+					<td><code>tone(cell)</code></td>
+					<td>a name for how the cell stands, for the stylesheet to colour by</td>
+					<td>it stands as usual</td>
+				</tr>
+				<tr>
+					<td><code>shift(props, dRow, dCol)</code></td>
+					<td>
+						the settings of a copy that lands somewhere else, for a kind that names other cells
+					</td>
+					<td>the same settings</td>
+				</tr>
+			</tbody>
+		</table>
+	</div>
 	<p>
 		A util is made once for each editor and has it as <code>this.editor</code>, so a key can act:
 		the checkbox's <code>key</code> answers Space by reading the boxes of the selection with
