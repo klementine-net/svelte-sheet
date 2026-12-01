@@ -33,7 +33,20 @@ Read README.md first (the two layers, a sheet as records, what the grid does).
   `remote`, and `tests/sheet.test.ts` holds the interface a sync expects.
 - **Contracts, never renamed once released:** the error codes (`core/errors.ts`), the record
   shapes and their ids (`cell:B3`, `col:B`), `SHEET_VERSION`, the sheet file's shape. A change
-  to the records' shape raises `SHEET_VERSION` and reads the older one.
+  to the records' shape that an older version would read wrongly raises `SHEET_VERSION` and
+  reads the older one. An optional key that an older version can leave out and still show a
+  right sheet does not raise it (a cell's `kind` and `props`: a kind never changes what a
+  cell holds).
+- **A new kind of cell is a plugin**, also inside this package: a `CellUtil` in `cells/`, a
+  view (and a picker, where it has one) in `svelte/`, both named by a plugin in
+  `svelte/plugin.ts` and exported from both entries. Do not special-case a kind in the
+  editor, the sheet or the grid: the editor asks the util, the sheet keeps a kind as data.
+  The library's own views are for the pointer (`tabindex="-1"`, hidden from a screen reader):
+  the focus stays on the entry field, and a kind's keys are its util's `key`.
+- **A kind never changes a cell's value.** The value is what is typed, worked out: that is
+  what a formula, a copy, CSV and an app without the kind read. A value a kind does not hold
+  is kept and marked, never refused on its way into the store; only `Editor.setValue`
+  refuses.
 - **The formula language follows Google Sheets.** A new function or a change to how a value is
   read is checked against what Sheets does, gets its cases in `tests/formula.test.ts`, and its
   line in `FEATURES.md`. A difference from Sheets is listed at the top of `core/formula.ts`.
@@ -51,7 +64,9 @@ Read README.md first (the two layers, a sheet as records, what the grid does).
   an app may have no reset.
 - **No controls here.** A toolbar, a formula bar or a menu goes to
   `examples/spreadsheet/src/lib/ui`; what it needs is a method on `Editor` or a prop of
-  `Grid`, never an import of a component library.
+  `Grid`, never an import of a component library. What is inside a cell is the grid's own
+  and is here: a kind's view, and the list a dropdown opens at its cell. The control that
+  sets a kind is the example's.
 - **Words are labels.** What the grid says (`svelte/labels.ts`) has an English default and is
   replaced through `Grid`'s `labels`. Error messages are English prose for whoever asked; an
   app shows its own words by the error's code.
@@ -66,7 +81,8 @@ Read README.md first (the two layers, a sheet as records, what the grid does).
   `core.ts`, never from `index.ts`.
 - **Tests run in Node.** `formula.test.ts`, `sheet.test.ts` and `editor.test.ts` read the
   source's core entry, with no Svelte anywhere: a new thing a person can do on the grid gets
-  its case in `editor.test.ts`. `package.test.ts` and `svelte-layer.test.ts` read the built
+  its case in `editor.test.ts`. `kind.test.ts` writes a kind from outside, against the built
+  package. `package.test.ts` and `svelte-layer.test.ts` read the built
   package by its name, so build first; the second compiles `Grid` for the server as Node loads
   it (`tests/svelte-on-node.ts`) and renders it to HTML. What needs a real screen (layout, the
   pointer, the browser's keys and clipboard, scrolling, a change redrawn) is checked in the

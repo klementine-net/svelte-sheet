@@ -30,7 +30,7 @@ const hrefs = (html: string) => [...html.matchAll(/href="([^"]+)"/g)].map((match
 
 test('every documentation page says where to change it, and that file is there', () => {
 	const docs = pages().filter(([path]) => path.startsWith('/docs/'));
-	assert.equal(docs.length, 9);
+	assert.equal(docs.length, 10);
 	for (const [path, html] of docs) {
 		const edit = hrefs(html).filter((href) => href.startsWith(`${REPOSITORY}/edit/main/`));
 		assert.equal(edit.length, 1, `${path} has ${edit.length} links to edit it`);

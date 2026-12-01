@@ -26,6 +26,7 @@ It needs `bits-ui` (menus, hints and bars that work with a keyboard) and `phosph
 | ---------------------- | ------------------------------------------------------------------------------- |
 | `spreadsheet.svelte`   | the tools, the formula bar and the grid, one under the other, and the File menu |
 | `sheet-toolbar.svelte` | undo and redo, bold and italic, alignment, number format, decimal places        |
+| `kind-tools.svelte`    | which kind of cell the selection is, a menu to set one, and the kind's setting  |
 | `formula-bar.svelte`   | the selection's name, and the field for what is typed in the selected cell      |
 | `hint.svelte`          | an icon's name and key, under it                                                |
 | `files.ts`             | a picked CSV, TSV or sheet file as the sheet; the sheet as a download           |
@@ -54,6 +55,10 @@ It needs `bits-ui` (menus, hints and bars that work with a keyboard) and `phosph
 - **Your app's own controls:** `Spreadsheet`'s `aside` snippet stands at the far end of the
   tools' row, apart from the sheet's tools. The example's `app.svelte` puts its links to the
   documentation and to the code there.
+- **Kinds of cells:** the menu lists every kind the editor knows, so a kind of your own is in
+  it once its plugin is in the editor; give it a word in `labels.kinds`. The folder beside this
+  one, `kinds`, has the example's own kind (a rating in stars), written the way an app writes
+  one. A kind's view is drawn by the library's grid; only the tools that set a kind are here.
 - **One control alone:** each takes the `editor` and stands on its own:
   `<SheetToolbar {editor} onleave={() => grid?.focus()} />` above a
   `<Grid bind:this={grid} {editor} />`.

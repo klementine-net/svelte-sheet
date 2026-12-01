@@ -1,0 +1,249 @@
+<script lang="ts">
+	import { defaultPlugins, Editor } from '@klementine/svelte-sheet';
+	import DocLayout from '#lib/components/doc-layout.svelte';
+	import LiveSheet from '#lib/components/live-sheet.svelte';
+	import ScriptRunner from '#lib/components/script-runner.svelte';
+	import own from '#lib/examples/kinds/own.ts';
+	import { ratingPlugin } from '#lib/examples/kinds/plugin.ts';
+	import refuse from '#lib/examples/kinds/refuse.ts';
+	import use from '#lib/examples/kinds/use.ts';
+
+	let { data } = $props();
+
+	// The sheet the examples work on: the library's own kinds, and the one this page writes.
+	const editor = new Editor({ locale: 'en', plugins: [...defaultPlugins, ratingPlugin] });
+</script>
+
+<DocLayout>
+	<p>
+		A cell can be of a kind: a box to tick, a list to pick from, a small graph, or one your app
+		writes itself. A kind says which values its cell takes, how the cell is drawn, and what opens at
+		the cell to change it. It never changes what the cell holds. A ticked box is <code>TRUE</code>,
+		a rating is its number: a formula, a copy and a CSV file get that value, whatever the kind.
+	</p>
+
+	<!-- The sheet stays in view while the examples scroll under it; the paper above and below it
+	     keeps what scrolls from showing at its edges. -->
+	<div class="not-prose sticky top-(--site-header) z-10 my-6 bg-paper py-2 md:py-4">
+		<LiveSheet {editor} label="A sheet for the examples on this page" class="h-64 md:h-72" />
+	</div>
+
+	<h2>The library's own kinds</h2>
+	<p>
+		Three kinds come with the library, and an editor has them unless you give it others. Set one on
+		the selected cells with <code>editor.setKind</code>. Run this, then work the sheet above: press
+		a box, press a list's caret, change a number under the graph.
+	</p>
+	<ScriptRunner {editor} code={data.code.own} run={own} />
+	<table>
+		<thead>
+			<tr><th>Kind</th><th>Its cell holds</th><th>Settings</th><th>On the grid</th></tr>
+		</thead>
+		<tbody>
+			<tr>
+				<td><code>checkbox</code></td>
+				<td><code>TRUE</code>, <code>FALSE</code>, or nothing yet</td>
+				<td>none</td>
+				<td>A press on the box ticks it. Space ticks every box in the selection.</td>
+			</tr>
+			<tr>
+				<td><code>dropdown</code></td>
+				<td>one of its options, or nothing</td>
+				<td><code>options</code>: up to 500, as text</td>
+				<td>
+					A press on the caret, or Enter, opens the list. Arrows mark, Enter picks, Escape closes.
+				</td>
+			</tr>
+			<tr>
+				<td><code>sparkline</code></td>
+				<td>anything: the graph is drawn in its place</td>
+				<td><code>range</code>: the cells it draws, like <code>B2:E2</code></td>
+				<td>A line of the range's numbers. Copied, its range moves along.</td>
+			</tr>
+		</tbody>
+	</table>
+	<p>
+		Typing works on these cells as on any other, and F2 opens one with what is in it. Delete empties
+		what is typed and leaves the kind; pressed again on cells with nothing typed, it takes the kind
+		off. <code>editor.setKind(null)</code> does that from code.
+	</p>
+
+	<h2>A kind of your own</h2>
+	<p>
+		A kind has two parts. The engine's part is a class: plain TypeScript with no Svelte in it, so it
+		runs in a test and on a server. It names the kind and says what a cell of it keeps and holds.
+		Everything on it has a default; a kind writes only what it needs.
+	</p>
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -- highlighted at build time from our own file -->
+	{@html data.code.rating}
+	<p>
+		The screen's part is a component: what the grid draws in the cell. It gets the cell as the kind
+		sees it (its place, its value, the kind's settings on it) and the editor, and writes with
+		<code>editor.setValue</code>. A <code>&lt;button&gt;</code> in a view takes a press itself; a press
+		anywhere else in the cell selects it. The keys stay with the grid either way.
+	</p>
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -- highlighted at build time from our own file -->
+	{@html data.code.view}
+	<p>A plugin puts the two under one name, and an editor takes the plugin:</p>
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -- highlighted at build time from our own file -->
+	{@html data.code.plugin}
+	<pre class="code"><code
+			>{`import { defaultPlugins, Editor, Grid } from '@klementine/svelte-sheet';
+
+const editor = new Editor({ plugins: [...defaultPlugins, ratingPlugin] });
+
+<Grid {editor} />`}</code
+		></pre>
+	<p>
+		The plugins are handed over once, to the editor: the grid reads the views from it. The sheet on
+		this page was made that way, so the kind is there to set:
+	</p>
+	<ScriptRunner {editor} code={data.code.use} run={use} />
+
+	<h2>What a kind can say</h2>
+	<p>
+		All of this is on <code>CellUtil</code>, each with a default. The editor asks the util and never
+		names a kind itself, so the library's own kinds are written exactly like yours.
+	</p>
+	<table>
+		<thead>
+			<tr><th>On the class</th><th>What it says</th><th>When left out</th></tr>
+		</thead>
+		<tbody>
+			<tr>
+				<td><code>static kind</code></td>
+				<td>the kind's name, as a cell's record carries it</td>
+				<td>it is needed</td>
+			</tr>
+			<tr>
+				<td><code>defaultProps()</code></td>
+				<td>the settings of a new cell of this kind</td>
+				<td>no settings</td>
+			</tr>
+			<tr>
+				<td><code>checkProps(props)</code></td>
+				<td>settings that arrived as data, checked; it throws for what the kind cannot keep</td>
+				<td>what is given, laid over the defaults</td>
+			</tr>
+			<tr>
+				<td><code>accepts(value, props)</code></td>
+				<td>whether a cell of this kind holds the value</td>
+				<td>every value</td>
+			</tr>
+			<tr>
+				<td><code>key(cell, info)</code></td>
+				<td>a key on a cell of this kind; true when it was the kind's</td>
+				<td>no key is</td>
+			</tr>
+			<tr>
+				<td><code>canPick(cell)</code></td>
+				<td>whether something of the kind's own opens at the cell</td>
+				<td>nothing opens</td>
+			</tr>
+			<tr>
+				<td><code>shift(props, dRow, dCol)</code></td>
+				<td>the settings of a copy that lands somewhere else, for a kind that names other cells</td>
+				<td>the same settings</td>
+			</tr>
+		</tbody>
+	</table>
+	<p>
+		A util is made once for each editor and has it as <code>this.editor</code>, so a key can act:
+		the checkbox's <code>key</code> answers Space by reading the boxes of the selection with
+		<code>editor.kindCells()</code> and writing to all of them with
+		<code>editor.setValues</code>, as one undo step.
+	</p>
+
+	<h2>A value the kind does not hold</h2>
+	<p>
+		What a person types into a cell is kept, whatever its kind: a sheet also gets values from
+		formulas, from files and from other people, and none of those can be turned away. A cell whose
+		kind does not hold its value is drawn as a plain cell with a mark in its corner, and your view
+		is never asked to draw it. Code that writes through the kind is refused instead:
+		<code>editor.setValue</code> throws a <code>SheetError</code> with the code
+		<code>value_invalid</code>, and nothing is written.
+	</p>
+	<ScriptRunner {editor} code={data.code.refuse} run={refuse} />
+	<p>
+		<code>editor.invalid(row, col)</code> says whether a cell is marked. The colour of the mark is
+		<code>--ks-mark</code>
+		on <code>.ks-root</code>.
+	</p>
+
+	<h2>Something that opens at the cell</h2>
+	<p>
+		A kind with something to pick from says so with <code>canPick</code>. Enter on such a cell then
+		opens that in place of the entry: the editor sets <code>editor.picking</code> to the cell, and the
+		grid shows the kind's picker there, a second component the plugin brings. The grid places it: under
+		the cell, above it where there is no room below, never past the grid's edge.
+	</p>
+	<pre class="code"><code
+			>{`export const colourPlugin: SheetSveltePlugin = {
+	name: 'colour',
+	cells: [ColourCellUtil], // canPick() answers true
+	views: { colour: ColourView },
+	pickers: { colour: ColourPicker }
+};`}</code
+		></pre>
+	<p>
+		The entry field keeps the focus while a picker is open, so its keys go to the util's
+		<code>key</code>, like any others: that is how the dropdown's arrows and Enter work, and why
+		they can be tested without a browser. A view opens and closes its picker with
+		<code>editor.startPicking()</code> and <code>editor.stopPicking()</code>; a press in the picker
+		is the picker's own.
+	</p>
+
+	<h2>A kind that reads other cells</h2>
+	<p>
+		A view may read any cell: <code>editor.value(row, col)</code>, or
+		<code>editor.values('B2:E2')</code> for a range, row by row. Both are reactive in a view, so the
+		cell is drawn again when what it reads changes. A kind whose settings name cells should move
+		them when the cell is copied, the way a formula's references move; <code>shift</code> is where
+		it does, and <code>shiftRange</code> does the arithmetic:
+	</p>
+	<pre class="code"><code
+			>{`override shift({ range }: SparklineProps, dRow: number, dCol: number) {
+	return { range: shiftRange(range, dRow, dCol) ?? range };
+}`}</code
+		></pre>
+
+	<h2>In the record, in the file, in another app</h2>
+	<p>
+		A cell's kind is two keys on its own record, beside what is typed: <code>kind</code> and, where
+		the kind has settings, <code>props</code>. The sheet file writes them the same way.
+	</p>
+	<pre class="code"><code
+			>{`{ id: 'cell:H2', type: 'cell', input: '2', kind: 'rating', props: { max: 3 } }`}</code
+		></pre>
+	<p>
+		So a kind is copied, cut, pasted, undone and synced with its cell, like a style. Setting a kind
+		on a range writes a record for each of its cells: a column of 100,000 rows is 100,000 records.
+	</p>
+	<p>
+		An app that does not have a kind shows such a cell as a plain cell, with its value, and keeps
+		<code>kind</code> and <code>props</code> on the record through every edit. Version 0.2.0 of this
+		library reads the value too, and leaves the two keys out of what it keeps.
+		<code>checkRecord</code> checks only that a kind is a name and its settings plain data; whether a
+		kind takes the settings is the kind's own check, and runs in the editor.
+	</p>
+
+	<h2>Testing a kind</h2>
+	<p>
+		The engine's part needs no browser. A test makes an editor with the plugin's class and does what
+		a person would:
+	</p>
+	<pre class="code"><code
+			>{`import { Editor } from '@klementine/svelte-sheet/core';
+
+const editor = new Editor({ plugins: [{ name: 'rating', cells: [RatingCellUtil] }] });
+editor.setKind('rating', { max: 3 });
+editor.setValue({ row: 0, col: 0 }, 2);
+editor.value(0, 0); // 2
+editor.setValue({ row: 0, col: 0 }, 4); // throws: value_invalid
+editor.undo();
+editor.input(0, 0); // ''`}</code
+		></pre>
+	<p>
+		The methods are listed, with what each does, in the <a href="../reference/">API reference</a>.
+	</p>
+</DocLayout>

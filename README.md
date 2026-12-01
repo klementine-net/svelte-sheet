@@ -6,7 +6,7 @@ Svelte and without a browser, so a server, a script or an AI agent's tool reads 
 same sheet the screen shows. Every cell is a record in a store, so a sheet is saved and synced
 cell by cell.
 
-![The svelte-sheet demo: a sheet of items with units, prices, totals and shares worked out by formulas. The total is selected and the formula bar shows its formula, =SUM(D2:D5), under a toolbar with undo and redo, bold and italic, alignment, a number format and a File menu](site/static/sheet.png)
+![The svelte-sheet demo: a sheet of items with units, prices, totals and shares worked out by formulas, a column of boxes to tick, a column of dropdowns and a column of ratings in stars. The total is selected and the formula bar shows its formula, =SUM(D2:D5), and under the table a small graph of the units, under a toolbar with undo and redo, bold and italic, alignment, a number format, a menu for the kind of cell and a File menu](site/static/sheet.png)
 
 > [!WARNING]
 > **Early development.** svelte-sheet works, and it is young. Its API will change between
@@ -80,6 +80,21 @@ The formula language follows Google Sheets: its operators and their order, its c
 errors. 33 functions are built. [FEATURES.md](FEATURES.md) lists them, and every place where
 the engine differs from Sheets.
 
+## Kinds of cells
+
+A cell can be a box to tick, a list to pick from or a small graph, and your app can write
+kinds of its own on the same seam the library's use: a class in the engine that says which
+values the cell takes, and a Svelte component that draws it.
+
+```ts
+const editor = new Editor({ plugins: [...defaultPlugins, ratingPlugin] });
+editor.setKind('rating', { max: 3 }); // on the selected cells, one undo step
+```
+
+A kind never changes what a cell holds: a ticked box is `TRUE` to a formula, to a copy and to
+a CSV file. The [package's README](packages/sheet/README.md#kinds-of-cells) has a kind written
+out, and the documentation a page with one that runs.
+
 ## What the library brings, and what you build
 
 The library is the engine and the grid. The controls around a grid, a toolbar and a formula
@@ -103,11 +118,11 @@ directed by the project's maintainers. How each part was checked is listed at th
 
 ## This repository
 
-| Folder                 | What                                                                                               |
-| ---------------------- | -------------------------------------------------------------------------------------------------- |
-| `packages/sheet`       | the library, `@klementine/svelte-sheet`: the engine and its Svelte layer. Start there              |
-| `examples/spreadsheet` | the demo: a spreadsheet kept in the browser, with a toolbar, a formula bar and a File menu to copy |
-| `site`                 | the documentation website, with live sheets and examples that run                                  |
+| Folder                 | What                                                                                                                              |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/sheet`       | the library, `@klementine/svelte-sheet`: the engine and its Svelte layer. Start there                                             |
+| `examples/spreadsheet` | the demo: a spreadsheet kept in the browser, with a toolbar, a formula bar and a File menu to copy, and a kind of cell of its own |
+| `site`                 | the documentation website, with live sheets and examples that run                                                                 |
 
 How it is built, the whole API and the collaboration seam: `packages/sheet/README.md`.
 

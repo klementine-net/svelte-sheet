@@ -15,6 +15,7 @@ const PAGES: [path: string, title: string][] = [
 	['/docs/concepts/', 'How it is built'],
 	['/docs/scripting/', 'Driving the editor'],
 	['/docs/formulas/', 'Formulas'],
+	['/docs/kinds/', 'Kinds of cells'],
 	['/docs/saving/', 'Saving and syncing'],
 	['/docs/styling/', 'Look and controls'],
 	['/docs/reference/', 'API'],
@@ -236,6 +237,72 @@ test('every example on the scripting page runs the code it shows, on the sheet a
 	});
 });
 
+test('every example on the kinds page runs the code it shows, and the page’s own kind is drawn', async () => {
+	await on('/docs/kinds/', {}, async (page) => {
+		const buttons = page.getByRole('button', { name: 'Run' });
+		const answers = page.locator('[aria-live="polite"]');
+		assert.equal(await buttons.count(), 3);
+		// An example is brought to the bottom of the screen, under the sheet, before it is run.
+		const run = async (at: number) => {
+			await buttons.nth(at).evaluate((button) => button.scrollIntoView({ block: 'end' }));
+			await buttons.nth(at).click();
+		};
+		const sheet = page.locator('.ks-root').first();
+		assert.deepEqual(await cells(page), []);
+		// The library's own kinds: boxes, lists, and a graph copied down with its range.
+		await run(0);
+		assert.equal(await answers.nth(0).textContent(), 'G3 draws D3:F3.');
+		await sheet.locator('.ks-check').first().waitFor();
+		assert.equal(await sheet.locator('.ks-check').count(), 2);
+		assert.equal(await sheet.locator('.ks-check[data-on]').count(), 1);
+		assert.equal(await sheet.locator('.ks-drop-caret').count(), 2);
+		assert.deepEqual(
+			await sheet
+				.locator('.ks-spark polyline')
+				.evaluateAll((lines) => lines.map((line) => line.getAttribute('points'))),
+			['0,100 50,0 100,66.67', '0,40 50,100 100,0']
+		);
+		// The sheet is the library: a press on a box ticks it, a list opens at its caret.
+		await sheet.locator('.ks-check:not([data-on])').click();
+		assert.equal(await sheet.locator('.ks-check[data-on]').count(), 2);
+		await sheet.locator('.ks-drop-caret').last().click();
+		await sheet.locator('.ks-picker').waitFor();
+		await sheet.locator('.ks-option', { hasText: 'Done' }).click();
+		assert.equal(await sheet.locator('.ks-picker').count(), 0);
+		assert.ok((await cells(page)).includes('Done'));
+		// The page's own kind, set on two cells: three stars each, two of them given in H2.
+		await run(1);
+		assert.equal(await answers.nth(1).textContent(), 'H2:H3 are ratings. H2 holds 2.');
+		const stars = sheet.locator('.ks-cell[data-cell="rating"] button');
+		await stars.first().waitFor();
+		assert.equal(await stars.count(), 6);
+		assert.equal(await sheet.locator('.ks-cell[data-cell="rating"] button.given').count(), 2);
+		// Its view writes through the editor: a press on the third star gives three.
+		await stars.nth(2).click();
+		assert.equal(await sheet.locator('.ks-cell[data-cell="rating"] button.given').count(), 3);
+		await picture(page, 'site-docs-kinds');
+		// Nine stars of three: refused from code, kept and marked when typed.
+		await run(2);
+		assert.equal(
+			await answers.nth(2).textContent(),
+			'Written by code: value_invalid. Typed: kept, and H3 is marked (true).'
+		);
+		assert.equal(await sheet.locator('.ks-cell[data-invalid]').count(), 1);
+		assert.equal(
+			await sheet
+				.locator('.ks-cell[data-invalid]')
+				.textContent()
+				.then((t) => t?.trim()),
+			'9'
+		);
+		// The code shown is the files that ran: the kind's class, its view, its plugin.
+		const shown = (await page.locator('pre.shiki').allTextContents()).join('\n');
+		assert.match(shown, /class RatingCellUtil extends CellUtil<RatingProps>/);
+		assert.match(shown, /editor\.setValue\(cell, i \+ 1\)/);
+		assert.match(shown, /views: \{ rating: RatingView \}/);
+	});
+});
+
 test('the formulas page works its examples out, and lists the functions the engine has', async () => {
 	await on('/docs/formulas/', {}, async (page) => {
 		const shown = await cells(page);
@@ -268,7 +335,18 @@ test('the formulas page works its examples out, and lists the functions the engi
 test('the reference is read from the source: the editor, the sheet and the grid', async () => {
 	await on('/docs/reference/', {}, async (page) => {
 		const text = (await page.locator('article').textContent()) ?? '';
-		for (const member of ['key(', 'type(text', 'loadDocument(', 'setInputs(', 'readonly anchor']) {
+		for (const member of [
+			'key(',
+			'type(text',
+			'loadDocument(',
+			'setInputs(',
+			'readonly anchor',
+			// A cell's kind: on the editor, on the sheet, and the class a kind extends.
+			'setKind(kind: string | null',
+			'readonly picking',
+			'static kind: string',
+			'accepts(_value: Value'
+		]) {
 			assert.ok(text.includes(member), `${member} is not in the reference`);
 		}
 		// A member comes with what its documentation comment says.
@@ -280,6 +358,7 @@ test('the reference is read from the source: the editor, the sheet and the grid'
 		assert.deepEqual(await page.locator('article h3').allTextContents(), [
 			'State',
 			'Reading',
+			'Kinds',
 			'Document',
 			'Selecting',
 			'Typing',

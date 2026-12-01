@@ -74,6 +74,12 @@ export const sections: DocSection[] = [
 				'+page.svelte'
 			),
 			entry(
+				'/docs/kinds/',
+				'Kinds of cells',
+				'Checkboxes, dropdowns and small graphs, and a kind of cell of your own.',
+				'+page.svelte'
+			),
+			entry(
 				'/docs/saving/',
 				'Saving and syncing',
 				'Keeping a sheet, files in and out, and other people and agents in the same sheet.',

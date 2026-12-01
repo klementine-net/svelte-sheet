@@ -14,7 +14,10 @@ site in `site`. Read README.md, then `packages/sheet/AGENTS.md`.
 - **Structured like svelte-draw.** A core in plain TypeScript that knows no framework, the
   editor included (one object with a method for everything a person does), and a thin Svelte
   layer on top. When the two libraries differ in how a thing is named or shaped, follow
-  svelte-draw unless a sheet has no such thing (it has no plugins and no tools).
+  svelte-draw unless a sheet has no such thing (it has no tools). A kind of cell is what a
+  kind of shape is there: a util in the engine, a view on the screen, a plugin that names
+  both. One difference is decided: the plugins are handed to the editor alone, and the grid
+  reads the views from it.
 - **The store is not ours.** A sheet's cells are records in the store of
   `@klementine/svelte-draw` (`Store`, `History` from its `/core` entry), a peer dependency. One
   file imports it, `packages/sheet/src/lib/core/store.ts`. Never write a second store, and

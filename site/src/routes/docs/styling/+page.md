@@ -33,6 +33,7 @@ the grid does not reach it.) The typeface is the page's.
 	--ks-line: rgb(36 35 29 / 0.1); /* the lines between cells */
 	--ks-line-strong: rgb(36 35 29 / 0.18); /* under the letters, beside the numbers */
 	--ks-select: #24231d; /* the selection, and the cell open for typing */
+	--ks-mark: #24231d; /* the mark on a cell whose kind does not hold its value */
 }
 ```
 
@@ -95,15 +96,17 @@ plain stylesheet whose colours are properties on `.sp`.
 
 ## Words
 
-The grid says little itself: four labels, English by default. Pass your own as `labels`, all
+The grid says little itself: six labels, English by default. Pass your own as `labels`, all
 of them or a few; what is left out stays English.
 
-| Label                  | Where it is said                                          |
-| ---------------------- | --------------------------------------------------------- |
-| `grid`                 | the grid's name, when the sheet has no `label` of its own |
-| `cell(cell, value)`    | the selected cell and what it shows: "B3: 1,200"          |
-| `emptyCell(cell)`      | the selected cell when it shows nothing                   |
-| `resizeColumn(column)` | the edge of a column's letter, which is dragged           |
+| Label                      | Where it is said                                            |
+| -------------------------- | ----------------------------------------------------------- |
+| `grid`                     | the grid's name, when the sheet has no `label` of its own   |
+| `cell(cell, value)`        | the selected cell and what it shows: "B3: 1,200"            |
+| `emptyCell(cell)`          | the selected cell when it shows nothing                     |
+| `invalidCell(cell, value)` | the selected cell when its kind does not hold what is in it |
+| `resizeColumn(column)`     | the edge of a column's letter, which is dragged             |
+| `noOptions`                | a dropdown's list that has no options                       |
 
 Everything else is said by your controls, in your app's language. The example's controls take
 one `labels` object with all their words.

@@ -29,11 +29,12 @@
 
 	<h2 id="editor">Editor</h2>
 	<p>
-		<code>new Editor(&#123; records?, locale? &#125;)</code>. One sheet as one person works on it:
-		the sheet (its store and history), the selection and the entry being typed. What changes is held
-		in signals: <code>.get()</code> reads and is reactive in Svelte, <code>.peek()</code> reads
-		without tracking, <code>.set()</code> writes, <code>.listen()</code> calls you after a change.
-		From
+		<code>new Editor(&#123; records?, locale?, plugins? &#125;)</code>. One sheet as one person
+		works on it: the sheet (its store and history), the selection and the entry being typed. What
+		changes is held in signals: <code>.get()</code> reads and is reactive in Svelte,
+		<code>.peek()</code>
+		reads without tracking, <code>.set()</code> writes, <code>.listen()</code> calls you after a
+		change. From
 		<code>@klementine/svelte-sheet</code>, and from <code>@klementine/svelte-sheet/core</code> where there
 		is no Svelte.
 	</p>
@@ -51,6 +52,16 @@
 	</p>
 	{#each data.sheet as group (group.title)}
 		<h3>{group.title}</h3>
+		{@render members(group)}
+	{/each}
+
+	<h2 id="cellutil">CellUtil</h2>
+	<p>
+		What the engine knows of one kind of cell: a class to extend, brought to an editor by a plugin.
+		Every member has a default. <a href="../kinds/">Kinds of cells</a> says how the parts fit, with a
+		kind written out.
+	</p>
+	{#each data.cellUtil as group (group.title)}
 		{@render members(group)}
 	{/each}
 

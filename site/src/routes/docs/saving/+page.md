@@ -149,11 +149,15 @@ The sheet file is plain JSON by address, made to be read without this library:
 	"cells": {
 		"A1": "Flour",
 		"B1": 1.5,
-		"B2": { "input": "=B1*2", "style": { "format": "eur" } }
+		"B2": { "input": "=B1*2", "style": { "format": "eur" } },
+		"C1": { "input": true, "kind": "checkbox" }
 	},
 	"columns": { "A": { "width": 180 } }
 }
 ```
+
+A cell with a style or a [kind](../kinds/) is written as an object. Its value is its `input`
+either way, so a reader that knows no kinds can leave `kind` and `props` out.
 
 CSV out is the values as worked out, never the formulas; text that another program would run
 as a formula gets a leading apostrophe. For CSV in, `delimiterOf` finds the separator (a comma,
@@ -170,3 +174,6 @@ the message is English prose for whoever asked. Show your own words by the code.
 | `cell_invalid`  | a cell, a style, a width or a value is not one a sheet holds, or lies outside it |
 | `range_invalid` | a range's name does not name a range on the sheet                                |
 | `file_invalid`  | a file is not a sheet file, not valid JSON, from a newer version, or too large   |
+| `kind_unknown`  | a cell was to get a kind that no plugin of the editor brought                    |
+| `kind_invalid`  | a kind's name or settings are not data a record holds, or the kind refuses them  |
+| `value_invalid` | a value was written through a cell's kind, and the kind does not hold it         |

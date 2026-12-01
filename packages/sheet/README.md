@@ -55,8 +55,13 @@ something exist, each as one record; a column that is not the usual width has a 
 
 ```ts
 { id: 'cell:B3', type: 'cell', input: '=B2*1.1', style: { format: 'eur', bold: true } }
+{ id: 'cell:C3', type: 'cell', input: 'Open', kind: 'dropdown', props: { options: ['Open', 'Done'] } }
 { id: 'col:A', type: 'col', width: 180 }
 ```
+
+A cell may be of a kind (`kind`, with the kind's settings in `props`): a checkbox, a dropdown,
+one of your own. [Kinds of cells](#kinds-of-cells) below says what that is. The sheet keeps a
+kind as data and knows none by name.
 
 Numbers are kept one way whatever the reader's language: a decimal point, no thousands
 separators. The screen shows and takes them the reader's way.
@@ -81,20 +86,22 @@ sheet.used(); // { top: 0, left: 0, bottom: 1, right: 1 }
 | ----------------- | ----------------------------------------------------------- |
 | `input(row, col)` | what is typed; `''` for an empty cell                       |
 | `style(row, col)` | how the cell is shown, or undefined                         |
+| `kind(row, col)`  | the cell's kind and its settings, or undefined              |
 | `width(col)`      | the column's width in px                                    |
 | `cells()`         | every cell record                                           |
 | `used()`          | the smallest range holding everything typed, or null        |
 | `evaluator()`     | the values as worked out now; make a new one after a change |
 
-| Writing                      |                                                           |
-| ---------------------------- | --------------------------------------------------------- |
-| `setInput(row, col, input)`  | types into a cell; its style stays                        |
-| `setInputs(top, left, rows)` | a block as one change; `undefined` leaves a cell as it is |
-| `clearInputs(range)`         | empties what is typed, keeps styles (the Delete key)      |
-| `clear(range)`               | empties what is typed and how it is shown                 |
-| `setStyle(range, patch)`     | a value sets a key, `null` puts it back to the usual      |
-| `setWidth(col, width)`       | 48 to 640 px; `null` for the usual                        |
-| `paste(top, left, block)`    | a copied block of inputs and styles                       |
+| Writing                        |                                                           |
+| ------------------------------ | --------------------------------------------------------- |
+| `setInput(row, col, input)`    | types into a cell; its style stays                        |
+| `setInputs(top, left, rows)`   | a block as one change; `undefined` leaves a cell as it is |
+| `clearInputs(range)`           | empties what is typed, keeps styles and kinds             |
+| `clear(range)`                 | empties what is typed, how it is shown, and the kinds     |
+| `setStyle(range, patch)`       | a value sets a key, `null` puts it back to the usual      |
+| `setKind(range, kind, props?)` | makes the cells of a kind; `null` makes them plain again  |
+| `setWidth(col, width)`         | 48 to 640 px; `null` for the usual                        |
+| `paste(top, left, block)`      | a copied block of inputs and styles                       |
 
 A style has `bold`, `italic`, `align` (`left`, `center`, `right`), `format` (`number`,
 `percent`, `eur`, `usd`) and `decimals` (0 to 10). A key that is left out means the usual.
@@ -148,7 +155,8 @@ import { Editor } from '@klementine/svelte-sheet/core';
 
 const editor = new Editor({
 	records, // what the sheet starts with; not an undo step
-	locale: 'de' // or a function; the browser's language when left out
+	locale: 'de', // or a function; the browser's language when left out
+	plugins // the kinds of cells it knows; the library's own when left out
 });
 
 editor.type('=1+2'); // text arrived: it opens the selected cell
@@ -158,22 +166,28 @@ editor.rangeLabel; // 'A2'
 editor.undo();
 ```
 
-| On the editor                                                      |                                                                                                                           |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| `sheet`, `store`, `history`                                        | the document, its record store and its undo history                                                                       |
-| `anchor`, `focus`, `editing`, `peers`                              | signals: the cell that takes typing, the selection's far corner, the entry being typed (or null), the others in the sheet |
-| `range`, `rangeLabel`                                              | the selection as a range, and by name (`B3:D8`)                                                                           |
-| `select(pos, extend?)`, `move(dRow, dCol, extend?)`, `selectAll()` | change the selection                                                                                                      |
-| `key({ key, shift, mod, page })`                                   | a key was pressed on the grid; true when it was the editor's                                                              |
-| `type(text, from?)`                                                | text arrived where an entry is typed: it opens the cell, or is what the open entry reads now                              |
-| `startEditing(from, replaceWith?)`, `commit()`, `cancel()`         | open the selected cell (from the `cell` or from a `bar`), keep the entry, drop it                                         |
-| `input`, `value`, `shown`, `styleOf`, `width`                      | a cell as typed, as worked out, as drawn; its style; a column's width                                                     |
-| `setStyle(patch)`, `toggle('bold')`, `changeDecimals(±1)`          | how the selected cells are shown                                                                                          |
-| `clearSelection()`, `setWidth(col, px)`                            | empty the selection; a column's width                                                                                     |
-| `copy()`, `cut()`, `paste(text)`                                   | the selection as clipboard text, and back                                                                                 |
-| `undo()`, `redo()`                                                 | one step per action; `history.canUndo` and `history.canRedo` are signals                                                  |
-| `getDocument()`, `loadDocument(records, source?)`                  | the whole sheet out, and a whole sheet in (what is loaded is not an undo step)                                            |
-| `empty`, `rows`, `cols`, `drawn(from, to)`, `locale`               | nothing typed anywhere; how much a grid shows; the cells with something to show; the reader's language                    |
+| On the editor                                                      |                                                                                                                                                                             |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sheet`, `store`, `history`, `plugins`                             | the document, its record store, its undo history, and the plugins it was made with                                                                                          |
+| `anchor`, `focus`, `editing`, `peers`, `picking`                   | signals: the cell that takes typing, the selection's far corner, the entry being typed (or null), the others in the sheet, the cell whose kind has something open (or null) |
+| `range`, `rangeLabel`                                              | the selection as a range, and by name (`B3:D8`)                                                                                                                             |
+| `select(pos, extend?)`, `move(dRow, dCol, extend?)`, `selectAll()` | change the selection                                                                                                                                                        |
+| `key({ key, shift, mod, page })`                                   | a key was pressed on the grid; true when it was the editor's                                                                                                                |
+| `type(text, from?)`                                                | text arrived where an entry is typed: it opens the cell, or is what the open entry reads now                                                                                |
+| `startEditing(from, replaceWith?)`, `commit()`, `cancel()`         | open the selected cell (from the `cell` or from a `bar`), keep the entry, drop it                                                                                           |
+| `input`, `value`, `shown`, `styleOf`, `width`                      | a cell as typed, as worked out, as drawn; its style; a column's width                                                                                                       |
+| `values(range)`                                                    | the values of a range, row by row, where the sheet is used                                                                                                                  |
+| `kindOf`, `kindCell`, `kindCells`, `invalid`                       | a cell's kind as its record holds it; the cell as its kind sees it; the cells of a kind in a range; whether a cell's kind does not hold its value                           |
+| `setKind(kind, props?)`                                            | makes the selected cells of a kind; `null` makes them plain again                                                                                                           |
+| `setValue(pos, value)`, `setValues(cells)`                         | write a value through the cell's kind, as one step; refused when the kind does not hold it                                                                                  |
+| `startPicking()`, `stopPicking()`                                  | open and close what the selected cell's kind has to pick from                                                                                                               |
+| `util(kind)`, `hasUtil(kind)`, `getUtils()`                        | the kinds this editor knows                                                                                                                                                 |
+| `setStyle(patch)`, `toggle('bold')`, `changeDecimals(±1)`          | how the selected cells are shown                                                                                                                                            |
+| `clearSelection()`, `setWidth(col, px)`                            | empty the selection; a column's width                                                                                                                                       |
+| `copy()`, `cut()`, `paste(text)`                                   | the selection as clipboard text, and back                                                                                                                                   |
+| `undo()`, `redo()`                                                 | one step per action; `history.canUndo` and `history.canRedo` are signals                                                                                                    |
+| `getDocument()`, `loadDocument(records, source?)`                  | the whole sheet out, and a whole sheet in (what is loaded is not an undo step)                                                                                              |
+| `empty`, `rows`, `cols`, `drawn(from, to)`, `locale`               | nothing typed anywhere; how much a grid shows; the cells with something to show; the reader's language                                                                      |
 
 Every change made through the editor is one undo step.
 
@@ -210,6 +224,11 @@ F2 opens it with what is in it. In an open cell Enter keeps the entry and goes d
 it and goes right, Escape drops it. Delete empties the selection. Ctrl A selects what is used,
 Ctrl C, X and V copy, cut and paste, Ctrl Z undoes, Ctrl Shift Z or Ctrl Y redoes, Ctrl B and
 Ctrl I set bold and italic. On a Mac, ⌘ in place of Ctrl.
+
+On a cell of a kind: Space ticks a checkbox, and every checkbox in the selection with it. Enter
+on a dropdown opens its list (F2 and typing open the cell as ever); in the list the arrows, Home
+and End mark an option, Enter picks it, Escape closes. Delete empties what is typed and leaves
+the kind; pressed on cells with nothing typed, it takes their kind off.
 
 ### Controls are yours
 
@@ -250,12 +269,13 @@ around the grid does not reach it.) The typeface is the page's.
 | `--ks-line`        | the lines between cells                                 |
 | `--ks-line-strong` | the line under the letters and beside the numbers       |
 | `--ks-select`      | the selection, and the cell open for typing             |
+| `--ks-mark`        | the mark on a cell whose kind does not hold its value   |
 | `--ks-float`       | the shadow of the cell open for typing                  |
 
 By default the cells are paper on the ground, lighter than the letters and numbers in light and
-in dark, and the selection is drawn in the ink. `scheme` picks between the defaults' light and
-dark values: an app that sets all nine properties from its own colours follows its own light
-and dark, and `scheme` changes nothing.
+in dark, and the selection is drawn in the ink; so is the mark, unless you set it. `scheme`
+picks between the defaults' light and dark values: an app that sets the properties from its own
+colours follows its own light and dark, and `scheme` changes nothing.
 
 ```css
 .ks-root {
@@ -266,9 +286,11 @@ and dark, and `scheme` changes nothing.
 
 ### Words
 
-What the grid says is four labels, English by default: `grid`, `cell(cell, value)`,
-`emptyCell(cell)`, `resizeColumn(column)`. Pass your own as `labels`, all or a few. The sheet's
-own name is `label`; without one the grid is called by its `grid` label.
+What the grid says is six labels, English by default: `grid`, `cell(cell, value)`,
+`emptyCell(cell)`, `invalidCell(cell, value)` (a cell whose kind does not hold what is in it),
+`resizeColumn(column)` and `noOptions` (a dropdown's list with nothing in it). Pass your own as
+`labels`, all or a few. The sheet's own name is `label`; without one the grid is called by its
+`grid` label.
 
 ### The others in the sheet
 
@@ -293,6 +315,132 @@ editor.peers.set([
 
 The flag fades a moment after they move; `writing: true` keeps it while they type. `wash` sets
 the flag's ground when a mix of `color` is not what you want.
+
+## Kinds of cells
+
+A cell can be of a kind. A kind says which values its cell takes, how the cell is drawn, and
+what opens at the cell to change it. It never changes what the cell holds: a ticked box is
+`TRUE`, a rating is its number. A formula, a copy and a CSV file get that value from a cell of
+any kind, and an app that does not know a kind still shows a right sheet.
+
+Three kinds come with the library, and an editor has them unless it is given others:
+
+| Kind        | Its cell holds                  | Settings (`props`)                    |
+| ----------- | ------------------------------- | ------------------------------------- |
+| `checkbox`  | `TRUE`, `FALSE`, or nothing yet | none                                  |
+| `dropdown`  | one of its options, or nothing  | `options`: up to 500, as text         |
+| `sparkline` | anything; the graph is drawn    | `range`: the cells it draws (`B2:E2`) |
+
+```ts
+editor.select({ row: 1, col: 5 });
+editor.select({ row: 4, col: 5 }, true);
+editor.setKind('checkbox'); // on the selection, one undo step
+editor.setKind('dropdown', { options: ['Open', 'Sent', 'Arrived'] });
+editor.setKind(null); // plain cells again; what is typed stays
+```
+
+A box nobody ticked yet is blank, which a formula reads as FALSE where it asks yes or no
+(`=IF(F2, …)`), and which `=COUNTIF(F2:F5, FALSE)` does not count. A sparkline that is copied
+reads the cells that far along, as a formula's references move.
+
+### A kind of your own
+
+A kind has two parts under one name. The engine's part is a class, plain TypeScript that runs
+in Node. Everything on it has a default; a kind writes only what it needs:
+
+```ts
+import { CellUtil, type Value } from '@klementine/svelte-sheet/core';
+
+type RatingProps = { max: number };
+
+export class RatingCellUtil extends CellUtil<RatingProps> {
+	static override kind = 'rating';
+
+	override defaultProps(): RatingProps {
+		return { max: 5 };
+	}
+
+	override accepts(value: Value, { max }: RatingProps) {
+		return (
+			value === null || (Number.isInteger(value) && Number(value) >= 0 && Number(value) <= max)
+		);
+	}
+}
+```
+
+The screen's part is a component: what the grid draws in the cell. It gets the cell as its
+kind sees it and the editor:
+
+```svelte
+<script lang="ts">
+	import type { CellViewProps } from '@klementine/svelte-sheet';
+
+	let { cell, editor }: CellViewProps<{ max: number }> = $props();
+</script>
+
+{#each { length: cell.props.max }, i (i)}
+	<button class:on={i < Number(cell.value)} onclick={() => editor.setValue(cell, i + 1)}>★</button>
+{/each}
+```
+
+A plugin names the two, and an editor takes the plugin. The plugins are handed over once: the
+grid reads the views from the editor.
+
+```svelte
+<script lang="ts">
+	import { defaultPlugins, Editor, Grid, type SheetSveltePlugin } from '@klementine/svelte-sheet';
+
+	const ratingPlugin: SheetSveltePlugin = {
+		name: 'rating',
+		cells: [RatingCellUtil],
+		views: { rating: RatingView }
+	};
+	const editor = new Editor({ plugins: [...defaultPlugins, ratingPlugin] });
+</script>
+
+<Grid {editor} />
+```
+
+| On `CellUtil`              | What it says                                                             | When left out          |
+| -------------------------- | ------------------------------------------------------------------------ | ---------------------- |
+| `static kind`              | the kind's name, as a cell's record carries it                           | it is needed           |
+| `defaultProps()`           | the settings of a new cell of this kind                                  | no settings            |
+| `checkProps(props)`        | settings that arrived as data, checked; throws for what it cannot keep   | laid over the defaults |
+| `accepts(value, props)`    | whether a cell of this kind holds the value                              | every value            |
+| `key(cell, info)`          | a key on a cell of this kind; true when it was the kind's                | no key is              |
+| `canPick(cell)`            | whether something of the kind's own opens at the cell                    | nothing opens          |
+| `shift(props, dRow, dCol)` | the settings of a copy that lands elsewhere, for a kind that names cells | the same settings      |
+
+In a view, a `<button>` (or anything with `data-ks-press`) takes a press itself; a press
+anywhere else in the cell selects it. The focus stays with the grid either way, so the keys go
+on working: a kind's keys are its util's `key`. A view may read other cells
+(`editor.value(row, col)`, `editor.values('B2:E2')`), and is drawn again when they change.
+
+A kind with something to pick from answers true from `canPick`. Enter on its cell then sets
+`editor.picking` to the cell, and the grid shows the kind's picker there: a second component,
+under `pickers` in the plugin. The grid places it under the cell, above it where there is no
+room below, and never past the grid's edge.
+
+### What a kind does not hold
+
+What is typed into a cell is kept, whatever its kind: a sheet also gets values from formulas,
+files and other people, and none of those can be turned away. A cell whose kind does not hold
+its value is drawn as a plain cell with a mark in its corner (`editor.invalid(row, col)`), and
+the kind's view is not asked to draw it. Code that writes through the kind is refused:
+`editor.setValue(pos, value)` throws `value_invalid` and writes nothing.
+
+### A kind this app does not have
+
+A cell of a kind that no plugin of the editor brought is a plain cell: it shows its value, and
+`kind` and `props` stay on its record through typing, styles, copy and paste, undo, and a file
+out and in again. `checkRecord` checks only that a kind is a name and its settings plain data;
+whether a kind takes the settings is the kind's own check (`checkProps`), and runs in the
+editor. Version 0.2.0 reads the value of such a cell too, and leaves the two keys out of what
+it keeps.
+
+A kind lives on each cell's own record, so it is copied, cut, pasted, undone and synced with
+its cell, like a style. Setting a kind on a range writes a record for each of its cells: a
+column of 100,000 rows is 100,000 records.
 
 ## Formulas
 
@@ -325,17 +473,22 @@ The sheet file is plain JSON, made to be read without this library:
 	"cells": {
 		"A1": "Flour",
 		"B1": 1.5,
-		"B2": { "input": "=B1*2", "style": { "format": "eur" } }
+		"B2": { "input": "=B1*2", "style": { "format": "eur" } },
+		"C1": { "input": true, "kind": "checkbox" },
+		"D1": { "input": "Open", "kind": "dropdown", "props": { "options": ["Open", "Done"] } }
 	},
 	"columns": { "A": { "width": 180 } }
 }
 ```
 
+A cell with a style or a kind is an object; its value is its `input` either way, so a reader
+that knows no kinds can leave `kind` and `props` out.
+
 An app with its own name for its files passes it: `toSheetFile(title, records, 'acme-sheet')`
 and `parseSheetFile(input, ['acme-sheet'])`.
 
-CSV out is the values as worked out, never the formulas; text that another program would run
-as a formula gets a leading apostrophe. For CSV in, `delimiterOf` finds the separator (comma,
+CSV out is the values as worked out, never the formulas, whatever kind a cell is; text that
+another program would run as a formula gets a leading apostrophe. For CSV in, `delimiterOf` finds the separator (comma,
 semicolon or tab), `parseDelimited` splits the text with RFC 4180's quoting, `decimalCommas`
 reads a semicolon file's numbers, and `recordsFromRows` makes the records.
 
@@ -381,23 +534,30 @@ words by the code.
 | `cell_invalid`  | a cell, a style, a width or a value is not one a sheet holds, or lies outside it |
 | `range_invalid` | a range's name does not name a range on the sheet                                |
 | `file_invalid`  | a file is not a sheet file, not valid JSON, from a newer version, or too large   |
+| `kind_unknown`  | a cell was to get a kind that no plugin of the editor brought                    |
+| `kind_invalid`  | a kind's name or settings are not data a record holds, or the kind refuses them  |
+| `value_invalid` | a value was written through a cell's kind, and the kind does not hold it         |
 
 ## Where the code is
 
-| File                 | What                                                                 |
-| -------------------- | -------------------------------------------------------------------- |
-| `core/address.ts`    | where a cell is and what it is called                                |
-| `core/formula.ts`    | the formula language: parser, functions, the evaluator               |
-| `core/store.ts`      | the record store, the undo history and the signals, from svelte-draw |
-| `core/model.ts`      | the records, their checks, and `Sheet`                               |
-| `core/editor.ts`     | `Editor`: selection, entry, keys, clipboard, undo steps              |
-| `core/display.ts`    | number formats, and typing a number the reader's way                 |
-| `core/file.ts`       | the sheet file, CSV and delimited text                               |
-| `core/ops.ts`        | edits and reads from outside the screen                              |
-| `core/errors.ts`     | `SheetError` and its codes                                           |
-| `svelte/reactive.ts` | the bridge from the engine's signals to Svelte                       |
-| `svelte/grid.svelte` | `Grid`                                                               |
-| `sheet.css`          | the grid's styles                                                    |
+| File                   | What                                                                           |
+| ---------------------- | ------------------------------------------------------------------------------ |
+| `core/address.ts`      | where a cell is and what it is called                                          |
+| `core/formula.ts`      | the formula language: parser, functions, the evaluator                         |
+| `core/store.ts`        | the record store, the undo history and the signals, from svelte-draw           |
+| `core/model.ts`        | the records, their checks, and `Sheet`                                         |
+| `core/cell-util.ts`    | `CellUtil`: what the engine knows of a kind of cell, and the plugin            |
+| `cells/`               | the library's own kinds, one file each: checkbox, dropdown, sparkline          |
+| `core/editor.ts`       | `Editor`: selection, entry, keys, kinds, clipboard, undo steps                 |
+| `core/display.ts`      | number formats, and typing a number the reader's way                           |
+| `core/file.ts`         | the sheet file, CSV and delimited text                                         |
+| `core/ops.ts`          | edits and reads from outside the screen                                        |
+| `core/errors.ts`       | `SheetError` and its codes                                                     |
+| `svelte/reactive.ts`   | the bridge from the engine's signals to Svelte                                 |
+| `svelte/grid.svelte`   | `Grid`                                                                         |
+| `svelte/plugin.ts`     | a plugin with its views, and the library's own kinds with theirs               |
+| `svelte/*-view.svelte` | what the grid draws for the library's own kinds, and the list a dropdown opens |
+| `sheet.css`            | the grid's styles                                                              |
 
 ## Built with AI
 

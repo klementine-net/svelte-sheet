@@ -1,5 +1,50 @@
 # Changelog
 
+## Unreleased
+
+Kinds of cells: a cell can be a checkbox, a dropdown, a small graph, or a kind an app writes
+itself. A kind says which values its cell takes, how the cell is drawn and what opens at it. It
+never changes what the cell holds, so a formula, a copy and a CSV file get the same value from
+a cell of any kind.
+
+- **A seam for your own kinds.** The engine's part is a class, `CellUtil` (settings, which
+  values it holds, its keys, whether it has something to pick from, how its settings move
+  when the cell is copied); the screen's part is a view, and a picker where the kind has one.
+  A plugin names them: `new Editor({ plugins: [...defaultPlugins, yours] })`. The grid reads
+  the views from the editor.
+- **Three kinds on that seam**: `checkbox`, `dropdown` and `sparkline`, drawn in plain CSS on
+  `ks-*`. An editor made without `plugins` has them.
+- **On the editor**: `setKind`, `kindOf`, `kindCell`, `kindCells`, `invalid`, `setValue`, `setValues`,
+  `values`, `picking` with `startPicking` and `stopPicking`, `util`, `hasUtil`, `getUtils`,
+  `plugins`. On the sheet: `setKind`, `kind`. `checkKind` and `shiftRange` are new functions.
+- **In the record**: `kind` and `props` on a cell's own record, and beside `input` in the sheet
+  file. The version of the records stays 1: the two keys are optional, and a reader that
+  leaves them out still has every value.
+- **A value its kind does not hold is kept**, and its cell drawn as a plain cell with a mark
+  (`--ks-mark`). Written through the kind, with `setValue`, it is refused.
+- **Three error codes**: `kind_unknown`, `kind_invalid`, `value_invalid`.
+- **Two labels**: `invalidCell(cell, value)` and `noOptions`.
+
+What changes for an app on 0.2.0:
+
+- Delete on a selection with nothing typed in it takes the cells' kinds off. A sheet without
+  kinds behaves as before.
+- A paste with no text on the clipboard pastes the cell that was copied last, when that cell
+  showed nothing (a box nobody ticked). Before, it did nothing.
+- The part of the sheet that is used (`Editor.rows`, `cols`, `empty`, `selectAll`) counts a
+  cell of a kind with nothing typed in it. `Sheet.used()` is what is typed, as before.
+- `Editor.drawn` gives each cell's `input` and `value` too, and `kind`, `props` or `invalid`
+  for a cell of a kind.
+- `SheetErrorCode` has three more members, and a `FileCell`'s `style` is optional: code that
+  lists every code, or reads `cell.style` of a file's cell without asking, no longer
+  type-checks.
+- Version 0.2.0 reads a sheet with kinds and shows every value. Its `checkRecord` and its
+  file reader leave `kind` and `props` out, so a sheet that goes through it loses its kinds.
+  Apps that sync a sheet with each other should run the same version.
+
+Setting a kind on a range writes a record for each of its cells, as a style does: a column of
+100,000 rows is 100,000 records and takes about half a second.
+
 ## 0.2.0 (2026-11-30)
 
 A sheet holds 100,000 rows by 702 columns (A to ZZ), where it held 1,000 by 52, and a change

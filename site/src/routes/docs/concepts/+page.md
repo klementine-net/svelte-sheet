@@ -20,8 +20,9 @@ which is why it can be tested there and done from a script.
 
 ### 1. Every cell is a record in one store
 
-A cell is plain data: its `id` (`cell:B3`), what was typed into it (`input`), and how it is
-shown (`style`). Only cells that hold something exist. A column that is not the usual width is
+A cell is plain data: its `id` (`cell:B3`), what was typed into it (`input`), how it is
+shown (`style`), and, where it has one, its [kind](../kinds/) (`kind`, with the kind's settings
+in `props`). Only cells that hold something exist. A column that is not the usual width is
 a record too (`col:A`). Every write lands in a diff, records `added`, `updated` (before and
 after) and `removed`, and is announced with where it came from: this user, or `remote`.
 

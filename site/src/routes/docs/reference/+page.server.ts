@@ -1,6 +1,6 @@
 /*
- * The API reference, read from the library's source at build time: the members of `Editor` and
- * `Sheet` with their documentation comments, and the components with the comment at the top of
+ * The API reference, read from the library's source at build time: the members of `Editor`,
+ * `Sheet` and `CellUtil` with their documentation comments, and the components with the comment at the top of
  * each. So the reference cannot drift from the code: it is the code.
  */
 
@@ -145,6 +145,7 @@ export async function load() {
 	return {
 		editor: await classMembers('core/editor.ts', 'Editor'),
 		sheet: await classMembers('core/model.ts', 'Sheet'),
+		cellUtil: await classMembers('core/cell-util.ts', 'CellUtil', 'A kind of cell'),
 		components: components()
 	};
 }

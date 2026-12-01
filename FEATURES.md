@@ -14,22 +14,26 @@ was checked.
 
 ## The sheet
 
-| Feature                 | Sheet  | What is there, what is missing                                                                  |
-| ----------------------- | ------ | ----------------------------------------------------------------------------------------------- |
-| Cells by address        | Yes    | `B3`, `$B$3`, `A1:C3`. A cell keeps what was typed; only cells that hold something are stored.  |
-| Size of a sheet         | Partly | 100,000 rows by 702 columns (A to ZZ), fixed. Sheets holds 20 million cells.                    |
-| Length of a cell        | Partly | 5,000 characters. Sheets holds 50,000.                                                          |
-| Numbers, text, booleans | Yes    | `12`, `-1.5`, `.5`, `1e3`, `12%`, `TRUE`; a leading apostrophe keeps text as text (`'0123`).    |
-| Dates and times         | No     | A date is text. No date arithmetic, no date formats.                                            |
-| Several sheets (tabs)   | No     | One grid per sheet; no `Sheet2!A1`.                                                             |
-| Named ranges            | No     |                                                                                                 |
-| Merged cells            | No     |                                                                                                 |
-| Notes, links, pictures  | No     | A cell holds a value and a style.                                                               |
-| Checkboxes, dropdowns   | No     | No data validation.                                                                             |
-| Insert and delete       | No     | Rows and columns cannot be inserted, deleted or moved; references are never rewritten for that. |
-| Sort and filter         | No     |                                                                                                 |
-| Find and replace        | No     |                                                                                                 |
-| Charts, pivot tables    | No     |                                                                                                 |
+| Feature                 | Sheet  | What is there, what is missing                                                                                                                                                                                                                                                          |
+| ----------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cells by address        | Yes    | `B3`, `$B$3`, `A1:C3`. A cell keeps what was typed; only cells that hold something are stored.                                                                                                                                                                                          |
+| Size of a sheet         | Partly | 100,000 rows by 702 columns (A to ZZ), fixed. Sheets holds 20 million cells.                                                                                                                                                                                                            |
+| Length of a cell        | Partly | 5,000 characters. Sheets holds 50,000.                                                                                                                                                                                                                                                  |
+| Numbers, text, booleans | Yes    | `12`, `-1.5`, `.5`, `1e3`, `12%`, `TRUE`; a leading apostrophe keeps text as text (`'0123`).                                                                                                                                                                                            |
+| Dates and times         | No     | A date is text. No date arithmetic, no date formats.                                                                                                                                                                                                                                    |
+| Several sheets (tabs)   | No     | One grid per sheet; no `Sheet2!A1`.                                                                                                                                                                                                                                                     |
+| Named ranges            | No     |                                                                                                                                                                                                                                                                                         |
+| Merged cells            | No     |                                                                                                                                                                                                                                                                                         |
+| Notes, links, pictures  | No     | A cell holds a value, a style and a kind.                                                                                                                                                                                                                                               |
+| Checkboxes              | Partly | A cell of the kind `checkbox` is TRUE or FALSE; a press on the box or Space ticks it. A box nobody ticked yet is blank. Missing: values of your own for ticked and unticked.                                                                                                            |
+| Dropdowns               | Partly | A cell of the kind `dropdown` takes one of up to 500 options, picked from a list at the cell. What is typed instead is kept and marked, where Sheets refuses it unless it is set to warn. The options are the cell's own settings, not read from a range, and a cell holds one of them. |
+| Small graphs in a cell  | Partly | A cell of the kind `sparkline` draws the numbers of a range as a line. In Sheets this is a function, `SPARKLINE`, with bars, columns and options; here it is a kind, and a line.                                                                                                        |
+| Kinds of your own       | Yes    | An app writes its own kinds of cells on the seam the three above use: a class in the engine, a view on the screen, a plugin.                                                                                                                                                            |
+| Data validation         | Partly | A kind says which values its cell holds, and a cell that holds another is marked. A kind is set cell by cell: no rule over a range, no rule by a formula.                                                                                                                               |
+| Insert and delete       | No     | Rows and columns cannot be inserted, deleted or moved; references are never rewritten for that.                                                                                                                                                                                         |
+| Sort and filter         | No     |                                                                                                                                                                                                                                                                                         |
+| Find and replace        | No     |                                                                                                                                                                                                                                                                                         |
+| Charts, pivot tables    | No     |                                                                                                                                                                                                                                                                                         |
 
 ## Formulas
 
@@ -84,77 +88,95 @@ Where a formula behaves differently from Sheets, beyond what is missing above:
 
 ## The grid
 
-| Feature                  | Sheet  | What is there, what is missing                                                                                                                                                           |
-| ------------------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Drawing only what shows  | Yes    | Only the rows and the columns in view, and of those only cells with something in them.                                                                                                   |
-| Selecting                | Partly | A cell or one range: pointer, drag, Shift click, arrows, Shift arrows. Missing: whole rows and columns, several ranges.                                                                  |
-| Moving by key            | Partly | Arrows, Tab, Page Up and Down, Home, Ctrl Home, Ctrl A (the used part). Missing: End, Ctrl with an arrow.                                                                                |
-| Typing into a cell       | Yes    | Typing opens the cell; Enter or F2 opens it with what is in it; Enter, Tab, Escape close it. Double click too.                                                                           |
-| Input methods            | Partly | One entry field holds the focus the whole time, so composed and dictated text arrives like typed text. Not tried.                                                                        |
-| Formula bar              | Yes    | In the example: the selection's name and what is typed in the cell.                                                                                                                      |
-| Undo, redo               | Yes    | Only your own changes; one action is one step.                                                                                                                                           |
-| Copy, cut, paste         | Partly | As text through the system clipboard (what the cells show, tab separated). Inside one sheet, formulas and styles come along. Missing: formats to and from other programs, paste special. |
-| Fill handle              | No     | No dragging a cell's corner to fill.                                                                                                                                                     |
-| Right-click menu         | No     |                                                                                                                                                                                          |
-| Touch                    | Partly | The grid scrolls, a tap selects and two taps open a cell (the grid counts them itself), in Chrome's and Firefox's emulation of a touch screen. Not tried on a phone.                     |
-| Screen readers           | Partly | A grid with row and column counts; the entry field says the selected cell and what it shows. Not audited.                                                                                |
-| Words in other languages | Yes    | What the grid says is passed as `labels`; English by default.                                                                                                                            |
+| Feature                  | Sheet  | What is there, what is missing                                                                                                                                                                                                                            |
+| ------------------------ | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Drawing only what shows  | Yes    | Only the rows and the columns in view, and of those only cells with something in them.                                                                                                                                                                    |
+| Selecting                | Partly | A cell or one range: pointer, drag, Shift click, arrows, Shift arrows. Missing: whole rows and columns, several ranges.                                                                                                                                   |
+| Moving by key            | Partly | Arrows, Tab, Page Up and Down, Home, Ctrl Home, Ctrl A (the used part). Missing: End, Ctrl with an arrow.                                                                                                                                                 |
+| Typing into a cell       | Yes    | Typing opens the cell; Enter or F2 opens it with what is in it; Enter, Tab, Escape close it. Double click too.                                                                                                                                            |
+| Working a cell's kind    | Yes    | A button in a kind's view takes a press itself, and the keys stay with the grid. Enter opens a dropdown's list at its cell (above it where there is no room below); arrows, Enter, Escape work it. Delete empties, and on empty cells takes the kind off. |
+| Input methods            | Partly | One entry field holds the focus the whole time, so composed and dictated text arrives like typed text. Not tried.                                                                                                                                         |
+| Formula bar              | Yes    | In the example: the selection's name and what is typed in the cell.                                                                                                                                                                                       |
+| Undo, redo               | Yes    | Only your own changes; one action is one step.                                                                                                                                                                                                            |
+| Copy, cut, paste         | Partly | As text through the system clipboard (what the cells show, tab separated). Inside one sheet, formulas, styles and kinds come along. Missing: formats to and from other programs, paste special.                                                           |
+| Fill handle              | No     | No dragging a cell's corner to fill.                                                                                                                                                                                                                      |
+| Right-click menu         | No     |                                                                                                                                                                                                                                                           |
+| Touch                    | Partly | The grid scrolls, a tap selects and two taps open a cell (the grid counts them itself); a tap ticks a box and opens and picks from a list. In Chrome's emulation of a touch screen (the kinds not in Firefox's). Not tried on a phone.                    |
+| Screen readers           | Partly | A grid with row and column counts; the entry field says the selected cell and what it shows. Not audited.                                                                                                                                                 |
+| Words in other languages | Yes    | What the grid says is passed as `labels`; English by default.                                                                                                                                                                                             |
 
 ## Files
 
-| Feature        | Sheet | What is there, what is missing                                                                               |
-| -------------- | ----- | ------------------------------------------------------------------------------------------------------------ |
-| A sheet file   | Yes   | Plain JSON by address, with formulas, styles and column widths; a file read back gives the same sheet.       |
-| CSV out        | Yes   | The values as worked out. Text another program would run as a formula gets a leading apostrophe.             |
-| CSV and TSV in | Yes   | Comma, semicolon or tab, found from the file; quotes; a semicolon file's decimal commas are read as numbers. |
-| Excel files    | No    | No `.xlsx`, no `.ods`.                                                                                       |
-| Print, PDF     | No    |                                                                                                              |
+| Feature        | Sheet | What is there, what is missing                                                                                |
+| -------------- | ----- | ------------------------------------------------------------------------------------------------------------- |
+| A sheet file   | Yes   | Plain JSON by address, with formulas, styles, kinds and column widths; a file read back gives the same sheet. |
+| CSV out        | Yes   | The values as worked out. Text another program would run as a formula gets a leading apostrophe.              |
+| CSV and TSV in | Yes   | Comma, semicolon or tab, found from the file; quotes; a semicolon file's decimal commas are read as numbers.  |
+| Excel files    | No    | No `.xlsx`, no `.ods`.                                                                                        |
+| Print, PDF     | No    |                                                                                                               |
 
 ## More than one person, and agents
 
-| Feature              | Sheet | What is there, what is missing                                                                                             |
-| -------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------- |
-| Changes cell by cell | Yes   | Every change is a diff of records with its source (`user`, `remote`); two writers of different cells both keep their work. |
-| A sync               | No    | The library sends nothing anywhere. An app listens to the store and puts in what arrives; the README shows how.            |
-| Conflicts            | No    | That is the sync's to decide. With records per cell, the usual rule is last write wins per cell.                           |
-| The others' cells    | Yes   | The grid draws each peer's range, cell and name flag in their colour. Where they are is the app's to know.                 |
-| Comments, history    | No    |                                                                                                                            |
-| Edits from code      | Yes   | `applySheetOps`: clear, write, format and widths by address, from unchecked JSON, refused with a code when wrong.          |
-| Reading from code    | Yes   | `readSheet` gives what is typed and what it shows; `sheetErrors` lists the cells that show an error.                       |
-| Working it from code | Yes   | `Editor` is part of the engine: selecting, typing, every key, copy and paste and undo run in a script or a test, no grid.  |
+| Feature              | Sheet  | What is there, what is missing                                                                                                                                                          |
+| -------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Changes cell by cell | Yes    | Every change is a diff of records with its source (`user`, `remote`); two writers of different cells both keep their work.                                                              |
+| A sync               | No     | The library sends nothing anywhere. An app listens to the store and puts in what arrives; the README shows how.                                                                         |
+| Conflicts            | No     | That is the sync's to decide. With records per cell, the usual rule is last write wins per cell.                                                                                        |
+| The others' cells    | Yes    | The grid draws each peer's range, cell and name flag in their colour. Where they are is the app's to know.                                                                              |
+| Comments, history    | No     |                                                                                                                                                                                         |
+| Edits from code      | Partly | `applySheetOps`: clear, write, format and widths by address, from unchecked JSON, refused with a code when wrong. It cannot set a cell's kind; `Sheet.setKind` and `Editor.setKind` do. |
+| Reading from code    | Yes    | `readSheet` gives what is typed and what it shows; `sheetErrors` lists the cells that show an error.                                                                                    |
+| Working it from code | Yes    | `Editor` is part of the engine: selecting, typing, every key, copy and paste and undo run in a script or a test, no grid.                                                               |
 
 ## How it was checked
 
-In Node (`pnpm test`), 145 tests:
+In Node (`pnpm test`), 172 tests:
 
 - **The formula engine**: 63 tests, written against what Google Sheets does: operators and
   their order, coercions, every function, errors, circles, a chain down all 100,000 rows,
   copying. Every function over a range is worked out twice on sheets made by chance, reading
   every cell it names and reading only the used part, and gives the same.
-- **The sheet, files, CSV, number formats, edits from code**: 42 tests, among them two sheets
+- **The sheet, files, CSV, number formats, edits from code**: 47 tests, among them two sheets
   kept in step through the store's diffs, undo that takes back only one's own changes, and
   that a file's rows become the same records, with the same refusals, as writing them to an
   empty sheet, and that whoever follows a sheet's values hears of a cell typed outside the
-  part that was used.
-- **The editor**: 28 tests drive it as the grid and a toolbar do, on the source with no Svelte
+  part that was used. For kinds: a kind kept as data on the record, every way its name and
+  settings are refused (`kind_invalid`), the trip into a file and back, CSV unchanged by a
+  kind, a kind synced between an app that has it and one that has not, and a range's name
+  moved like a formula's references.
+- **The editor**: 45 tests drive it as the grid and a toolbar do, on the source with no Svelte
   and no browser: typing and keeping an entry, the selection, every key, the reader's
   language, formats, copy, cut and paste, undo steps, a document loaded whole, the cells of
   the columns in view, and that a reader of the sheet follows one signal however many cells
-  it looked at.
+  it looked at. Seventeen of them are the kinds: a kind set and taken off as one step, the
+  three refusals (`kind_unknown`, `kind_invalid`, `value_invalid`), a value kept and marked,
+  Space on boxes, a list worked by keys and everything that closes it, Delete twice, kinds
+  through copy, cut and paste, a formula reading a cell of a kind, the values of a range, the
+  sparkline's line, a kind written in the test file, and a kind the editor does not know.
 - **What the editor reads**: 4 tests. The editor keeps what it reads up to date change by
   change. After each of 2,400 steps taken by chance (typing, emptying, cutting, pasting,
-  styles, widths, undo and redo, a script's block, someone else's change, a document loaded)
-  it reads the same as an editor handed the same records fresh, and the same as the store
-  read record by record. Typing into a sheet of 36,000 cells takes no snapshot of the store.
+  styles, widths, kinds set and taken off, values written through a kind, Space and Enter,
+  undo and redo, a script's block, someone else's change, someone else's kind (known, not
+  known, and with settings its kind refuses), a document loaded) it reads the same as an
+  editor handed the same records fresh, and the same as the store read record by record.
+  Typing into a sheet of 36,000 cells takes no snapshot of the store, and neither does
+  working cells through their kinds.
 - **The package as it ships**: 5 tests read the built package the way an app does: the list of
   what the engine exports, a sheet and an editor worked from `dist` without Svelte, and that
   the engine imports nothing from outside but the store.
-- **The grid's markup**: 3 tests render `Grid` to HTML on the server and read it.
+- **A kind from outside**: 2 tests write a kind against the built package and its public names
+  only: its class worked in Node, and its view drawn by the grid from the plugin the editor
+  was given.
+- **The grid's markup**: 6 tests render `Grid` to HTML on the server and read it: the sheet,
+  the words, the others, the library's own kinds with their views, a list open at its cell and
+  a marked cell, a kind without a view and a kind nobody brought.
 
-In a browser (`pnpm test:browser`), 23 tests work the built example in Chrome, with a pointer
-and keys, and save pictures of what they saw to `pictures/`. The same 23 pass in Firefox, where
-they run only when asked for (`pnpm test:browsers`). A change redrawn is checked here too: the
-editor's values are signals, and only a browser shows that the grid follows them:
+In a browser (`pnpm test:browser`), 32 tests work the built example in Chrome, with a pointer
+and keys, and save pictures of what they saw to `pictures/`. 23 of them passed in Firefox
+before the kinds of cells were built; the nine for kinds, and the others since, were run in
+Chrome only (`pnpm test:browsers` runs them in Firefox when asked for). A change redrawn is
+checked here too: the editor's values are signals, and only a browser shows that the grid
+follows them:
 
 - **The page**: the grid fills the page under the tools and never makes the page scroll; a
   cell, the ring and the open cell's field have the measures the grid counts with; light and
@@ -180,10 +202,24 @@ editor's values are signals, and only a browser shows that the grid follows them
   downloads the sheet and a CSV; the sheet is kept in the browser over a reload; the links to
   the documentation and to the code stand at the far end of the tools, each names itself, and
   a press on one leaves the keys with the grid.
+- **Kinds of cells**: a box, a list, the example's stars and a small graph drawn in their
+  cells, in light and dark; the graph follows the cells it reads. A press on a box ticks it,
+  two presses are two, a press beside it only selects; Space ticks the selection's boxes; the
+  keys stay with the grid. A list opens under its cell by its caret and by Enter, picks by
+  pointer and by keys, closes by Escape, by its caret, by a press elsewhere and when the keys
+  leave the grid; at the bottom of the view it opens above its cell, at the right edge it
+  stays inside, a long one scrolls in itself without moving the sheet. What a kind does not
+  hold shows as words with the mark. The toolbar names a cell's kind, sets one on a
+  selection, takes a dropdown's options and a graph's range, and marks a range it was
+  refused. A kind is copied, cut and pasted with its cell, a cell that shows nothing too;
+  Delete empties, then takes the kind off. A kind the page does not have shows as a plain
+  cell and stays in the file.
 - **Other people**: their cell, range and flag in their colour, out of the pointer's way.
 - **A phone's width** (the browser's emulation of a touch screen): the page fits, the tools
   scroll sideways and are larger, a tap selects, two taps open a cell. A tap on the cell beside
-  it first, or a second tap a moment later, do not.
+  it first, or a second tap a moment later, do not. A tap ticks a box, two taps tick and
+  untick it and open no cell; a tap on a caret opens the list on the screen, with rows 40 px
+  high, and a tap picks from it; a tap on a star gives that many.
 - **A grid with almost no room**: a cell wider or taller than the grid is shown from its
   start, and the sheet is not scrolled when it appears.
 - **A sheet of 12,000 cells** (1,000 rows by 12 columns, a twelfth of them formulas, and one
@@ -200,14 +236,16 @@ editor's values are signals, and only a browser shows that the grid follows them
   numbers and a jump to the last row are each drawn in the next frame, with fewer than 400
   cells in the page.
 
-The documentation site has 9 tests of its own in the same run, on the built pages: every page
+The documentation site has 10 tests of its own in the same run, on the built pages: every page
 opens with its title, and at a phone's width none is wider than the screen; the sheet on the
 home page does not take the keys when the page opens,
 and works when pressed (a number typed, the totals following, undo from the toolbar); light,
 dark and a phone's width with the pages behind Menu; every example on the scripting page runs
-the code it shows; the formulas page works its examples out and lists the engine's own
-functions; the reference has the editor, the sheet and the grid from the source; the demo
-opens beside the site; an address with no page says so. Three more tests read the built pages
+the code it shows; so does every example on the page about kinds, where the kind the page
+writes is drawn and worked on the page's own sheet; the formulas page works its examples out
+and lists the engine's own functions; the reference has the editor, the sheet, the class a
+kind extends and the grid from the source; the demo opens beside the site; an address with no
+page says so. Three more tests read the built pages
 as files, with no browser: every page says where to change it, and every link into the
 repository names a file that is there.
 
@@ -230,8 +268,16 @@ Not checked:
   cell of the range it names, a copy takes every cell of the selection. On all 660,000 cells
   of a sheet, in Node: a copy takes 1.5 seconds, a style 5, emptying it 4, and the undo of
   either 3. The last three are a write to the store per cell.
+- The kinds of cells in Firefox and WebKit: their tests were run in Chrome only.
+- A kind on a large range, in a browser. In Node, a kind set on a column of 100,000 cells
+  takes about half a second (measured with a style, which is the same write), and is 100,000
+  records. A dropdown's options are kept on every one of its cells, in memory once and in a
+  file each time.
+- A dropdown with hundreds of options on a screen: the list scrolls, and 30 were tried.
 - A real phone or tablet: the on-screen keyboard, a finger's drag, pinch zoom.
 - Input methods and dictation (the entry field is built for them; nobody composed text in it).
-- A screen reader, and an accessibility audit.
+- A screen reader, and an accessibility audit. The buttons in the library's own views (a box,
+  a caret) are for the pointer and hidden from a screen reader, which hears the cell through
+  the entry field; nobody listened to that.
 - The clipboard to and from another program (the tests copy and paste within one page).
 - Daily use: nobody has worked in a sheet with this for a day.
