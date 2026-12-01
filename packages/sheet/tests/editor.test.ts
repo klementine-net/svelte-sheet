@@ -2,15 +2,27 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
 	cellId,
+	CellUtil,
+	defaultPlugins,
+	DropdownCellUtil,
 	Editor,
 	MAX_COLS,
+	MAX_POINTS,
 	MAX_ROWS,
+	parseSheetFile,
 	setTracker,
 	SHEET_VERSION,
+	SheetError,
+	SparklineCellUtil,
+	toCsv,
+	toSheetFile,
 	type Atom,
 	type KeyInfo,
+	type KindCell,
+	type KindProps,
 	type Peer,
-	type SheetRecord
+	type SheetRecord,
+	type Value
 } from '../src/lib/core.ts';
 
 /*
@@ -603,4 +615,810 @@ test('words left of the columns in view come along, as they may run on into view
 		['A4=to the right'],
 		['A5=over an empty cell']
 	]);
+});
+
+// ── Kinds of cells ────────────────────────────────────────────────────────────────────────
+
+/** The code of the refusal `fn` throws, or what happened instead. */
+const refusal = (fn: () => unknown) => {
+	try {
+		fn();
+	} catch (e) {
+		return e instanceof SheetError ? e.code : `not a SheetError: ${String(e)}`;
+	}
+	return 'no error';
+};
+
+/** Selects a range by its two corners, as a drag does. */
+function span(editor: Editor, from: [number, number], to: [number, number]) {
+	editor.select({ row: from[0], col: from[1] });
+	editor.select({ row: to[0], col: to[1] }, true);
+}
+
+/** The drawn cell at a place, of the rows drawn. */
+const drawnAt = (editor: Editor, row: number, col: number) =>
+	editor
+		.drawn(row, row + 1)
+		.flatMap((line) => line.cells)
+		.find((cell) => cell.col === col);
+
+test('an editor has the library’s own kinds unless it is given others', () => {
+	const editor = screen();
+	assert.deepEqual([...editor.getUtils().keys()], ['checkbox', 'dropdown', 'sparkline']);
+	assert.equal(editor.plugins, defaultPlugins);
+	assert.equal(editor.hasUtil('dropdown'), true);
+	assert.ok(editor.util('dropdown') instanceof DropdownCellUtil);
+	assert.equal(editor.util('checkbox').editor, editor);
+	// A util that is not there is asked for by mistake: that throws, like any wrong call.
+	assert.equal(editor.hasUtil('rating'), false);
+	assert.throws(() => editor.util('rating'), /No cell util for "rating"/);
+	// An editor with no plugins knows no kind; one kind brought twice is a mistake in the app.
+	assert.equal(new Editor({ plugins: [] }).getUtils().size, 0);
+	assert.throws(
+		() => new Editor({ plugins: [...defaultPlugins, defaultPlugins[0]] }),
+		/Cell kind "checkbox" is registered twice/
+	);
+});
+
+test('a kind is set on the selection with its settings, as one step, and taken off again', () => {
+	const editor = screen({ B2: 'Open', B3: '7' });
+	span(editor, [1, 1], [3, 1]);
+	editor.setKind('dropdown', { options: ['Open', 'Done'] });
+	// Every cell of the selection has the kind, the one with nothing typed too.
+	for (const row of [1, 2, 3]) {
+		assert.deepEqual(editor.kindOf(row, 1), {
+			kind: 'dropdown',
+			props: { options: ['Open', 'Done'] }
+		});
+	}
+	assert.equal(editor.kindOf(4, 1), undefined);
+	// What was typed stays, and the record is the cell's own, with the kind beside the input.
+	assert.equal(editor.input(1, 1), 'Open');
+	assert.deepEqual(editor.store.get('cell:B4'), {
+		id: 'cell:B4',
+		type: 'cell',
+		input: '',
+		kind: 'dropdown',
+		props: { options: ['Open', 'Done'] }
+	});
+	// A style and a kind live side by side.
+	editor.setStyle({ bold: true });
+	assert.deepEqual(editor.styleOf(3, 1), { bold: true });
+	assert.equal(editor.kindOf(3, 1)?.kind, 'dropdown');
+	// One step each.
+	editor.undo();
+	editor.undo();
+	assert.equal(editor.kindOf(1, 1), undefined);
+	assert.equal(editor.store.get('cell:B4'), undefined);
+	assert.equal(editor.history.canUndo.peek(), false);
+	editor.redo();
+	// Another kind replaces the one there; a kind without settings has none on the record.
+	editor.setKind('checkbox');
+	assert.deepEqual(editor.kindOf(1, 1), { kind: 'checkbox' });
+	assert.deepEqual(editor.store.get('cell:B4'), {
+		id: 'cell:B4',
+		type: 'cell',
+		input: '',
+		kind: 'checkbox'
+	});
+	// Settings left out are the kind's own; the same kind again is no change and no step.
+	editor.setKind('dropdown');
+	assert.deepEqual(editor.kindOf(1, 1), { kind: 'dropdown', props: { options: [] } });
+	const before = editor.store.snapshot();
+	editor.setKind('dropdown');
+	assert.deepEqual(editor.store.snapshot(), before);
+	// Taken off: plain cells again. What is typed stays, a cell with nothing left is no record.
+	editor.setKind(null);
+	assert.equal(editor.kindOf(1, 1), undefined);
+	assert.deepEqual(editor.store.get('cell:B2'), { id: 'cell:B2', type: 'cell', input: 'Open' });
+	assert.equal(editor.store.get('cell:B4'), undefined);
+});
+
+test('a kind nobody brought, and settings a kind does not take, are refused with a code', () => {
+	const editor = screen({ A1: 'x' });
+	assert.equal(
+		refusal(() => editor.setKind('rating')),
+		'kind_unknown'
+	);
+	assert.equal(
+		refusal(() => editor.setKind('')),
+		'kind_unknown'
+	);
+	assert.equal(
+		refusal(() => editor.setKind('dropdown', { options: 'Open, Done' })),
+		'kind_invalid'
+	);
+	assert.equal(
+		refusal(() => editor.setKind('dropdown', { options: ['Open', ''] })),
+		'kind_invalid'
+	);
+	assert.equal(
+		refusal(() => editor.setKind('dropdown', { options: [{ label: 'Open' }] })),
+		'kind_invalid'
+	);
+	assert.equal(
+		refusal(() =>
+			editor.setKind('dropdown', { options: Array.from({ length: 501 }, (_, i) => i) })
+		),
+		'kind_invalid'
+	);
+	assert.equal(
+		refusal(() => editor.setKind('dropdown', { options: ['x'.repeat(201)] })),
+		'kind_invalid'
+	);
+	assert.equal(
+		refusal(() => editor.setKind('sparkline', { range: 'nowhere' })),
+		'kind_invalid'
+	);
+	assert.equal(
+		refusal(() => editor.setKind('sparkline', { range: 7 })),
+		'kind_invalid'
+	);
+	// Nothing was written, and nothing is there to undo.
+	assert.deepEqual(editor.store.snapshot(), [{ id: 'cell:A1', type: 'cell', input: 'x' }]);
+	assert.equal(editor.history.canUndo.peek(), false);
+	// What a kind keeps is what its util made of the settings: text, each option once.
+	editor.setKind('dropdown', { options: [1, 'Open', 1, 'Open', 2.5], more: 'left out' });
+	assert.deepEqual(editor.kindOf(0, 0)?.props, { options: ['1', 'Open', '2.5'] });
+	editor.setKind('sparkline', { range: 'b2:$e$2' });
+	assert.deepEqual(editor.kindOf(0, 0)?.props, { range: 'B2:$E$2' });
+});
+
+test('a value written through a kind is checked first, and several values are one step', () => {
+	const editor = screen({ A1: 'x' });
+	span(editor, [1, 0], [3, 0]);
+	editor.setKind('checkbox');
+	editor.setValue({ row: 1, col: 0 }, true);
+	assert.equal(editor.input(1, 0), 'TRUE');
+	editor.setValue({ row: 1, col: 0 }, null);
+	assert.equal(editor.input(1, 0), '');
+	// The kind stayed through both.
+	assert.equal(editor.kindOf(1, 0)?.kind, 'checkbox');
+	// What the kind does not hold is refused, and the cell is as it was.
+	assert.equal(
+		refusal(() => editor.setValue({ row: 1, col: 0 }, 'yes')),
+		'value_invalid'
+	);
+	assert.equal(
+		refusal(() => editor.setValue({ row: 1, col: 0 }, 1)),
+		'value_invalid'
+	);
+	assert.equal(editor.input(1, 0), '');
+	// A formula is taken: what it works out to is judged where the cell is drawn.
+	editor.setValue({ row: 1, col: 0 }, '=1=1');
+	assert.equal(editor.value(1, 0), true);
+	// A plain cell takes any value a cell holds, typed.
+	editor.setValue({ row: 0, col: 0 }, 12.5);
+	assert.equal(editor.input(0, 0), '12.5');
+	// What is no value, and a place that is no cell, are refused as ever.
+	assert.equal(
+		refusal(() => editor.setValue({ row: 0, col: 0 }, {} as never)),
+		'cell_invalid'
+	);
+	assert.equal(
+		refusal(() => editor.setValue({ row: -1, col: 0 }, 1)),
+		'cell_invalid'
+	);
+	// Several at once: all of them are checked before one is written, and they undo together.
+	assert.equal(
+		refusal(() =>
+			editor.setValues([
+				{ row: 2, col: 0, value: true },
+				{ row: 3, col: 0, value: 'no' }
+			])
+		),
+		'value_invalid'
+	);
+	assert.equal(editor.input(2, 0), '');
+	editor.setValues([
+		{ row: 2, col: 0, value: true },
+		{ row: 3, col: 0, value: false }
+	]);
+	assert.deepEqual([editor.input(2, 0), editor.input(3, 0)], ['TRUE', 'FALSE']);
+	editor.undo();
+	assert.deepEqual([editor.input(2, 0), editor.input(3, 0)], ['', '']);
+	// Nothing to write is nothing to undo.
+	editor.setValues([]);
+	editor.undo();
+	assert.equal(editor.input(0, 0), 'x');
+});
+
+test('what is typed into a cell of a kind is kept, and marked when the kind does not hold it', () => {
+	const editor = screen();
+	editor.setKind('checkbox');
+	assert.deepEqual(drawnAt(editor, 0, 0), {
+		row: 0,
+		col: 0,
+		input: '',
+		value: null,
+		shown: { text: '', align: 'left', kind: 'blank' },
+		style: undefined,
+		kind: 'checkbox',
+		props: {}
+	});
+	assert.equal(editor.invalid(0, 0), false);
+	// Typing is typing: the entry opens and is kept, whatever it reads.
+	type(editor, 'maybe');
+	assert.equal(editor.input(0, 0), 'maybe');
+	assert.equal(editor.invalid(0, 0), true);
+	const marked = drawnAt(editor, 0, 0)!;
+	assert.deepEqual([marked.kind, marked.invalid, marked.props], ['checkbox', true, undefined]);
+	assert.equal(marked.shown.text, 'maybe');
+	// A cell it holds again is drawn by the kind again.
+	type(editor, 'true');
+	assert.equal(editor.invalid(0, 0), false);
+	assert.deepEqual(drawnAt(editor, 0, 0)?.props, {});
+	// A formula is judged by what it works out to, also after the cells it reads change.
+	type(editor, '=B1>1');
+	assert.equal(editor.invalid(0, 0), false);
+	type(editor, '=B1');
+	assert.equal(editor.invalid(0, 0), false, 'a blank is no tick, and no mistake');
+	editor.sheet.setInput(0, 1, '5');
+	assert.equal(editor.invalid(0, 0), true);
+	// An error is not a value the kind holds.
+	type(editor, '=1/0');
+	assert.equal(drawnAt(editor, 0, 0)?.invalid, true);
+	// A plain cell is never marked.
+	assert.equal(editor.invalid(0, 1), false);
+	assert.equal(drawnAt(editor, 0, 1)?.kind, undefined);
+});
+
+test('the checkbox: Space ticks and unticks every box in the selection', () => {
+	const editor = screen({ A1: 'x', B2: 'TRUE' });
+	span(editor, [0, 1], [3, 1]);
+	editor.setKind('checkbox');
+	editor.select({ row: 0, col: 1 });
+	assert.equal(press(editor, ' '), true);
+	assert.equal(editor.input(0, 1), 'TRUE');
+	press(editor, ' ');
+	assert.equal(editor.input(0, 1), 'FALSE');
+	// A selection goes by the cell that takes the typing: all its boxes get what that one gets.
+	span(editor, [1, 1], [3, 0]);
+	press(editor, ' ');
+	assert.deepEqual(
+		[editor.input(1, 1), editor.input(2, 1), editor.input(3, 1)],
+		['FALSE', 'FALSE', 'FALSE']
+	);
+	// Not a box, not touched.
+	assert.equal(editor.input(1, 0), '');
+	// From a plain cell the space is text on its way into the entry, boxes selected or not.
+	span(editor, [0, 0], [3, 1]);
+	assert.equal(press(editor, ' '), false);
+	assert.equal(editor.input(0, 1), 'FALSE');
+	span(editor, [0, 1], [3, 1]);
+	press(editor, ' ');
+	assert.deepEqual(
+		[0, 1, 2, 3].map((row) => editor.input(row, 1)),
+		['TRUE', 'TRUE', 'TRUE', 'TRUE']
+	);
+	// One press, one step.
+	editor.undo();
+	assert.deepEqual(
+		[0, 1, 2, 3].map((row) => editor.input(row, 1)),
+		['FALSE', 'FALSE', 'FALSE', 'FALSE']
+	);
+	// With Ctrl or ⌘ held, Space is not the box's.
+	assert.equal(press(editor, { key: ' ', mod: true }), false);
+	// A box that holds something else is ticked by Space all the same.
+	editor.select({ row: 0, col: 1 });
+	type(editor, 'maybe');
+	editor.select({ row: 0, col: 1 });
+	press(editor, ' ');
+	assert.equal(editor.input(0, 1), 'TRUE');
+	// Enter opens the entry, as on any cell: a checkbox has nothing to pick from.
+	press(editor, 'Enter');
+	assert.equal(editor.editing.peek()?.text, 'TRUE');
+	assert.equal(editor.picking.peek(), null);
+});
+
+test('the dropdown: Enter opens its list, the arrows mark, Enter picks, Escape closes', () => {
+	const editor = screen({ A1: 'x' });
+	editor.select({ row: 1, col: 1 });
+	editor.setKind('dropdown', { options: ['Open', 'Sent', 'Arrived'] });
+	const list = editor.util<DropdownCellUtil>('dropdown');
+	const cell = () => editor.kindCell(1, 1) as KindCell<{ options: string[] }>;
+	assert.equal(editor.picking.peek(), null);
+	assert.equal(press(editor, 'Enter'), true);
+	assert.deepEqual(editor.picking.peek(), { row: 1, col: 1 });
+	assert.equal(editor.editing.peek(), null);
+	// Nothing is marked in a list that opens on an empty cell; the arrows go from there.
+	assert.equal(list.at(cell()), -1);
+	press(editor, 'ArrowDown', 'ArrowDown');
+	assert.equal(list.at(cell()), 1);
+	press(editor, 'ArrowUp', 'ArrowUp', 'ArrowUp');
+	assert.equal(list.at(cell()), 0, 'the first option is the top');
+	press(editor, 'End');
+	assert.equal(list.at(cell()), 2);
+	press(editor, 'ArrowDown');
+	assert.equal(list.at(cell()), 2, 'the last option is the bottom');
+	press(editor, 'Home', 'ArrowDown', 'Enter');
+	assert.equal(editor.input(1, 1), 'Sent');
+	assert.equal(editor.picking.peek(), null);
+	assert.deepEqual(editor.anchor.peek(), { row: 1, col: 1 }, 'the selection stays on the cell');
+	// The list opens again at the cell's value. Escape closes it and changes nothing.
+	press(editor, 'Enter');
+	assert.equal(list.at(cell()), 1);
+	press(editor, 'ArrowDown');
+	assert.equal(press(editor, 'Escape'), true);
+	assert.equal(editor.picking.peek(), null);
+	assert.equal(editor.input(1, 1), 'Sent');
+	// Picking was one step.
+	editor.undo();
+	assert.equal(editor.input(1, 1), '');
+	// Enter with nothing marked closes the list and writes nothing.
+	press(editor, 'Enter', 'Enter');
+	assert.equal(editor.picking.peek(), null);
+	assert.equal(editor.input(1, 1), '');
+	assert.equal(editor.history.canUndo.peek(), true, 'only the kind is there to undo');
+	// F2 opens the entry instead; so does typing, which closes an open list.
+	press(editor, 'F2');
+	assert.equal(editor.editing.peek()?.text, '');
+	editor.cancel();
+	press(editor, 'Enter');
+	editor.type('Lo');
+	assert.equal(editor.picking.peek(), null);
+	assert.equal(editor.editing.peek()?.text, 'Lo');
+	editor.type('Lost');
+	press(editor, 'Enter');
+	// What is typed is kept, on the list or not; off the list it is marked.
+	assert.equal(editor.input(1, 1), 'Lost');
+	assert.equal(editor.invalid(1, 1), true);
+	// Another cell selected closes the list; so do a stretched selection, undo and a kind set.
+	editor.select({ row: 1, col: 1 });
+	for (const close of [
+		() => editor.select({ row: 0, col: 0 }),
+		() => editor.select({ row: 2, col: 1 }, true),
+		() => editor.move(0, 1),
+		() => editor.selectAll(),
+		() => editor.undo(),
+		() => editor.setKind('dropdown', { options: ['Open'] }),
+		() => editor.stopPicking(),
+		// Last: with nothing typed in the cell, emptying it takes its kind off.
+		() => editor.clearSelection()
+	]) {
+		editor.select({ row: 1, col: 1 });
+		assert.equal(editor.startPicking(), true);
+		close();
+		assert.equal(editor.picking.peek(), null);
+	}
+	// The same cell selected again leaves the list open: a press on its caret can close it.
+	editor.select({ row: 1, col: 1 });
+	editor.setKind('dropdown', { options: ['Open'] });
+	editor.startPicking();
+	editor.select({ row: 1, col: 1 });
+	assert.deepEqual(editor.picking.peek(), { row: 1, col: 1 });
+	// A key the list has no use for does what it does on a closed cell, and the list closes.
+	press(editor, 'Tab');
+	assert.equal(editor.picking.peek(), null);
+	assert.deepEqual(editor.anchor.peek(), { row: 1, col: 2 });
+	// A plain cell has nothing to pick from: Enter opens its entry.
+	assert.equal(editor.startPicking(), false);
+	press(editor, 'Enter');
+	assert.equal(editor.editing.peek()?.from, 'cell');
+	editor.cancel();
+	// An entry being typed is kept when a list opens.
+	editor.select({ row: 0, col: 0 });
+	editor.startEditing('cell', 'typed');
+	editor.anchor.set({ row: 1, col: 1 });
+	editor.startPicking();
+	assert.equal(editor.input(0, 0), 'typed');
+});
+
+test('a dropdown takes numbers and truth values by the name on its list', () => {
+	const editor = screen();
+	editor.setKind('dropdown', { options: ['1', '2.5', 'TRUE', 'Open'] });
+	for (const [typed, held] of [
+		['1', true],
+		['2.5', true],
+		['2.50', true],
+		['true', true],
+		['Open', true],
+		['open', false],
+		['3', false],
+		['', true]
+	] as const) {
+		editor.sheet.setInput(0, 0, typed);
+		assert.equal(editor.invalid(0, 0), !held, `"${typed}"`);
+	}
+	// Picked from the list, a number is a number to a formula.
+	editor.util<DropdownCellUtil>('dropdown').pick(editor.kindCell(0, 0) as never, '2.5');
+	editor.sheet.setInput(0, 1, '=A1*2');
+	assert.equal(editor.value(0, 1), 5);
+});
+
+test('Delete empties what is typed and keeps the kind; with nothing typed, it takes the kind off', () => {
+	const editor = screen({ A1: 'TRUE', A2: 'x', B1: 'plain' });
+	span(editor, [0, 0], [2, 0]);
+	editor.setKind('checkbox');
+	editor.setStyle({ bold: true });
+	span(editor, [0, 0], [2, 1]);
+	press(editor, 'Delete');
+	// The first Delete: what was typed is gone, everywhere; the boxes are still boxes.
+	assert.deepEqual([editor.input(0, 0), editor.input(1, 0), editor.input(0, 1)], ['', '', '']);
+	assert.deepEqual(
+		[0, 1, 2].map((row) => editor.kindOf(row, 0)?.kind),
+		['checkbox', 'checkbox', 'checkbox']
+	);
+	assert.equal(editor.empty, false, 'a box nobody ticked is on the sheet');
+	// The second: nothing is typed there any more, so the kinds go. The style stays.
+	press(editor, 'Backspace');
+	assert.deepEqual(
+		[0, 1, 2].map((row) => editor.kindOf(row, 0)),
+		[undefined, undefined, undefined]
+	);
+	assert.deepEqual(editor.styleOf(0, 0), { bold: true });
+	assert.equal(editor.empty, true);
+	// A third has nothing left to do, and is no step.
+	const steps = () => {
+		let n = 0;
+		while (editor.history.canUndo.peek()) {
+			editor.undo();
+			n++;
+		}
+		return n;
+	};
+	press(editor, 'Delete');
+	// The kind, the style, and the two Deletes that changed something.
+	assert.equal(steps(), 4);
+	assert.equal(editor.input(0, 0), 'TRUE');
+	assert.equal(editor.kindOf(0, 0), undefined);
+});
+
+test('copy and paste bring a cell’s kind along; text from elsewhere leaves the kind where it is', () => {
+	const editor = screen({ A1: 'TRUE', B1: 'Open', A3: '1', B3: '4', C3: '2' });
+	editor.select({ row: 0, col: 0 });
+	editor.setKind('checkbox');
+	editor.select({ row: 0, col: 1 });
+	editor.setKind('dropdown', { options: ['Open', 'Done'] });
+	editor.setStyle({ italic: true });
+	editor.select({ row: 2, col: 3 });
+	editor.setKind('sparkline', { range: 'A3:C3' });
+	// A copy is what the cells show; the kinds travel with a paste inside the sheet.
+	span(editor, [0, 0], [0, 1]);
+	assert.equal(editor.copy(), 'TRUE\tOpen');
+	editor.select({ row: 5, col: 0 });
+	editor.paste('TRUE\tOpen');
+	assert.deepEqual(editor.kindOf(5, 0), { kind: 'checkbox' });
+	assert.deepEqual(editor.kindOf(5, 1), { kind: 'dropdown', props: { options: ['Open', 'Done'] } });
+	assert.deepEqual(editor.styleOf(5, 1), { italic: true });
+	assert.equal(editor.input(5, 0), 'TRUE');
+	// One step.
+	editor.undo();
+	assert.equal(editor.kindOf(5, 0), undefined);
+	// A kind whose settings name cells moves them along, as a formula's references move.
+	editor.select({ row: 2, col: 3 });
+	const graph = editor.copy();
+	editor.select({ row: 4, col: 4 });
+	editor.paste(graph);
+	assert.deepEqual(editor.kindOf(4, 4), { kind: 'sparkline', props: { range: 'B5:D5' } });
+	// Pasted where the range would leave the sheet, it stays the range it was.
+	editor.select({ row: 0, col: 2 });
+	editor.paste(graph);
+	assert.deepEqual(editor.kindOf(0, 2)?.props, { range: 'A3:C3' });
+	// Pasted where it was copied, nothing moves.
+	editor.select({ row: 2, col: 3 });
+	editor.paste(graph);
+	assert.deepEqual(editor.kindOf(2, 3)?.props, { range: 'A3:C3' });
+	// A cut takes the kind with it, and the paste brings it back somewhere else.
+	editor.select({ row: 0, col: 1 });
+	const cut = editor.cut();
+	assert.equal(editor.kindOf(0, 1), undefined);
+	assert.equal(editor.store.get('cell:B1'), undefined);
+	editor.select({ row: 8, col: 8 });
+	editor.paste(cut);
+	assert.equal(editor.kindOf(8, 8)?.kind, 'dropdown');
+	// Text from another program is typed into the cells: the kind stays, and judges it.
+	editor.select({ row: 8, col: 8 });
+	editor.paste('Done');
+	assert.equal(editor.kindOf(8, 8)?.kind, 'dropdown');
+	assert.equal(editor.invalid(8, 8), false);
+	editor.paste('Sold');
+	assert.equal(editor.input(8, 8), 'Sold');
+	assert.equal(editor.invalid(8, 8), true);
+	// A cell that shows nothing is no text on the clipboard, and is pasted as the cell it is:
+	// a box nobody ticked, a rating not given yet.
+	editor.select({ row: 10, col: 0 });
+	editor.setKind('checkbox');
+	assert.equal(editor.copy(), '');
+	editor.select({ row: 11, col: 3 });
+	editor.paste('');
+	assert.deepEqual(editor.kindOf(11, 3), { kind: 'checkbox' });
+	// With nothing copied here, no text is nothing to paste, and no step.
+	const other = screen({ A1: 'x' });
+	other.paste('');
+	assert.equal(other.history.canUndo.peek(), false);
+	// A plain cell pasted over a cell of a kind makes it plain: the paste is the cell.
+	editor.select({ row: 2, col: 0 });
+	const plain = editor.copy();
+	editor.select({ row: 0, col: 0 });
+	editor.paste(plain);
+	assert.equal(editor.kindOf(0, 0), undefined);
+	assert.equal(editor.input(0, 0), '1');
+});
+
+test('a formula, a copy and a CSV file get a cell’s value, whatever its kind', () => {
+	const editor = screen({ A1: 'TRUE', A2: 'FALSE', A4: 'TRUE', B1: '4', B2: '2', C1: 'Open' });
+	span(editor, [0, 0], [3, 0]);
+	editor.setKind('checkbox');
+	span(editor, [0, 1], [3, 1]);
+	editor.setKind('sparkline', { range: 'B1:B2' });
+	editor.select({ row: 0, col: 2 });
+	editor.setKind('dropdown', { options: ['Open'] });
+	editor.sheet.setInputs(0, 4, [
+		['=COUNTIF(A1:A4, TRUE)', '=COUNTIF(A1:A4, FALSE)', '=SUM(B1:B4)'],
+		['=IF(A3, "ticked", "not")', '=NOT(A3)', '=C1&"!"']
+	]);
+	// A ticked box is TRUE to a formula. A box nobody ticked is blank: no to a question, and
+	// not counted as FALSE.
+	assert.deepEqual([editor.value(0, 4), editor.value(0, 5), editor.value(0, 6)], [2, 1, 6]);
+	assert.deepEqual(
+		[editor.value(1, 4), editor.value(1, 5), editor.value(1, 6)],
+		['not', true, 'Open!']
+	);
+	// The values did not change when the kinds were set, and do not when they are taken off.
+	span(editor, [0, 0], [3, 2]);
+	assert.equal(editor.copy(), 'TRUE\t4\tOpen\nFALSE\t2\t\n\t\t\nTRUE\t\t');
+	const csv = toCsv(editor.sheet);
+	assert.match(csv, /^TRUE,4,Open,,2,1,6\r\nFALSE,2,,,not,TRUE,Open!\r\n/);
+	editor.setKind(null);
+	assert.equal(toCsv(editor.sheet), csv);
+	assert.equal(editor.value(0, 4), 2);
+});
+
+test('the values of a range are read where the sheet is used, by name or as a range', () => {
+	const editor = screen({ A1: '1', B1: '=A1*2', A2: 'word', B2: 'TRUE', C3: '=1/0' });
+	assert.deepEqual(editor.values('A1:B2'), [
+		[1, 2],
+		['word', true]
+	]);
+	assert.deepEqual(editor.values({ top: 0, left: 0, bottom: 0, right: 0 }), [[1]]);
+	assert.deepEqual(editor.values('c3'), [[{ error: '#DIV/0!' }]]);
+	// A range that names more than is used gives what is used: a whole column costs what is
+	// filled, and nothing that is not there is made up.
+	assert.deepEqual(editor.values('B1:B100000'), [[2], [true], [null]]);
+	assert.deepEqual(editor.values('E5:F9'), []);
+	assert.deepEqual(screen().values('A1:C3'), []);
+	assert.equal(
+		refusal(() => editor.values('A1:')),
+		'range_invalid'
+	);
+	assert.equal(
+		refusal(() => editor.values('nowhere')),
+		'range_invalid'
+	);
+	// The values follow the sheet.
+	editor.sheet.setInput(0, 0, '10');
+	assert.deepEqual(editor.values('A1:B1'), [[10, 20]]);
+});
+
+test('the sparkline draws the numbers of its range as a line', () => {
+	const editor = screen({ A1: '120', B1: '300', C1: 'n/a', D1: '500', E1: '200', A3: '7' });
+	const graph = editor.util<SparklineCellUtil>('sparkline');
+	// Only the numbers count; the largest is at the top (y is 0 there), left to right.
+	assert.deepEqual(graph.numbers({ range: 'A1:E1' }), [120, 300, 500, 200]);
+	assert.equal(graph.points({ range: 'A1:E1' }), '0,100 33.33,52.63 66.67,0 100,78.95');
+	// One number, and numbers that are all the same, are a level line in the middle.
+	assert.equal(graph.points({ range: 'A3' }), '0,50 100,50');
+	editor.sheet.setInput(2, 1, '7');
+	assert.equal(graph.points({ range: 'A3:B3' }), '0,50 100,50');
+	// No number, and no range yet: nothing to draw.
+	assert.equal(graph.points({ range: 'C1' }), '');
+	assert.equal(graph.points({ range: '' }), '');
+	// A range down a column reads row by row.
+	editor.sheet.setInputs(4, 0, [['1'], ['3'], ['2']]);
+	assert.deepEqual(graph.numbers({ range: 'A5:A7' }), [1, 3, 2]);
+	// Many numbers are drawn as averages, so a long column is still one short line.
+	const many = Array.from({ length: MAX_POINTS * 5 }, (_, i) => [String(i)]);
+	editor.sheet.setInputs(10, 2, many);
+	const points = graph.points({ range: `C11:C${10 + many.length}` }).split(' ');
+	assert.equal(points.length, MAX_POINTS);
+	assert.equal(points[0], '0,100');
+	assert.equal(points.at(-1), '100,0');
+	// A cell of the kind is drawn with its settings, whatever is typed in it.
+	editor.select({ row: 0, col: 5 });
+	editor.setKind('sparkline', { range: 'A1:E1' });
+	type(editor, 'a caption');
+	assert.deepEqual(drawnAt(editor, 0, 5)?.props, { range: 'A1:E1' });
+	assert.equal(editor.invalid(0, 5), false);
+	// A sparkline without settings has no range, and draws nothing.
+	editor.select({ row: 1, col: 5 });
+	editor.setKind('sparkline');
+	assert.deepEqual(editor.kindOf(1, 5), { kind: 'sparkline', props: { range: '' } });
+});
+
+test('a cell of a kind is drawn with nothing typed, and words do not run over it', () => {
+	const editor = screen({ A1: 'words that would run on' });
+	editor.select({ row: 0, col: 2 });
+	editor.setKind('checkbox');
+	editor.select({ row: 3, col: 30 });
+	editor.setKind('checkbox');
+	// An unticked box is something to draw, and the sheet reaches as far as the last one.
+	assert.deepEqual(part(editor, 0, 10), [['A1=words that would run on', 'C1=']]);
+	assert.equal(editor.cols, 33);
+	assert.equal(editor.rows, 60);
+	editor.selectAll();
+	assert.deepEqual(editor.range, { top: 0, left: 0, bottom: 3, right: 30 });
+	// Seen from further right: the words end at the box, which is left of the view too.
+	assert.deepEqual(part(editor, 4, 10), []);
+	// Without the box, they reach into view.
+	editor.select({ row: 0, col: 2 });
+	editor.setKind(null);
+	assert.deepEqual(part(editor, 4, 10), [['A1=words that would run on']]);
+	// Words in a cell of a kind that holds them stay in their cell: the kind's view draws them.
+	editor.select({ row: 0, col: 0 });
+	editor.setKind('dropdown', { options: ['words that would run on'] });
+	assert.deepEqual(part(editor, 4, 10), []);
+	// Marked words stay in their cell too, and are drawn as words.
+	editor.setKind('dropdown', { options: ['other'] });
+	assert.equal(drawnAt(editor, 0, 0)?.invalid, true);
+	assert.deepEqual(part(editor, 4, 10), [['A1=words that would run on']]);
+});
+
+/** A kind as an app writes one: a rating of up to `max` stars, with a key of its own. */
+class RatingCellUtil extends CellUtil<{ max: number }> {
+	static override kind = 'rating';
+	override defaultProps() {
+		return { max: 5 };
+	}
+	override checkProps({ max = 5 }: KindProps) {
+		if (typeof max !== 'number' || !Number.isInteger(max) || max < 1) {
+			throw new Error('A rating has at least one star.');
+		}
+		return { max };
+	}
+	override accepts(value: Value, { max }: { max: number }) {
+		return (
+			value === null ||
+			(typeof value === 'number' && Number.isInteger(value) && value <= max && value >= 0)
+		);
+	}
+	/** `+` gives a star more, up to the most. */
+	override key(cell: KindCell<{ max: number }>, { key }: KeyInfo) {
+		if (key !== '+') return false;
+		const stars = typeof cell.value === 'number' ? cell.value : 0;
+		this.editor.setValue(cell, Math.min(cell.props.max, stars + 1));
+		return true;
+	}
+}
+const ratingPlugin = { name: 'rating', cells: [RatingCellUtil] };
+
+test('an app’s own kind works like the library’s: settings, values, keys, undo', () => {
+	const editor = new Editor({ plugins: [...defaultPlugins, ratingPlugin], locale: 'en' });
+	assert.deepEqual([...editor.getUtils().keys()], ['checkbox', 'dropdown', 'sparkline', 'rating']);
+	span(editor, [0, 0], [1, 0]);
+	editor.setKind('rating');
+	assert.deepEqual(editor.kindOf(0, 0), { kind: 'rating', props: { max: 5 } });
+	editor.setKind('rating', { max: 3 });
+	editor.select({ row: 0, col: 0 });
+	// The kind's own key, on the selected cell.
+	press(editor, '+', '+');
+	assert.equal(editor.value(0, 0), 2);
+	press(editor, '+', '+', '+');
+	assert.equal(editor.value(0, 0), 3);
+	assert.equal(
+		refusal(() => editor.setValue({ row: 0, col: 0 }, 4)),
+		'value_invalid'
+	);
+	assert.equal(
+		refusal(() => editor.setValue({ row: 0, col: 0 }, 1.5)),
+		'value_invalid'
+	);
+	// The cell as the kind's view gets it.
+	assert.deepEqual(editor.kindCell(0, 0), {
+		kind: 'rating',
+		row: 0,
+		col: 0,
+		input: '3',
+		value: 3,
+		props: { max: 3 },
+		style: undefined
+	});
+	// What its `checkProps` throws is a refusal with a code, whatever it threw.
+	assert.equal(
+		refusal(() => editor.setKind('rating', { max: 0 })),
+		'kind_invalid'
+	);
+	try {
+		editor.setKind('rating', { max: 'many' });
+		assert.fail('settings the kind does not take were kept');
+	} catch (e) {
+		assert.ok(e instanceof SheetError);
+		assert.match(
+			e.message,
+			/The kind "rating" does not take these settings: A rating has at least one star\./
+		);
+	}
+	// A key the kind leaves is the editor's as ever.
+	press(editor, 'ArrowDown');
+	assert.deepEqual(editor.anchor.peek(), { row: 1, col: 0 });
+	editor.undo();
+	assert.equal(editor.value(0, 0), 2);
+});
+
+test('a kind this editor does not know is a plain cell that keeps its kind', () => {
+	const records: SheetRecord[] = [
+		{ id: 'cell:A1', type: 'cell', input: '4', kind: 'rating', props: { max: 5 } },
+		{ id: 'cell:B1', type: 'cell', input: '', kind: 'rating' },
+		{ id: 'cell:C1', type: 'cell', input: 'x' }
+	];
+	const editor = new Editor({ records, locale: 'en' });
+	// It shows its value, as a plain cell does; a kind with nothing typed shows nothing.
+	assert.deepEqual(part(editor, 0, 5), [['A1=4', 'C1=x']]);
+	assert.deepEqual(drawnAt(editor, 0, 0), {
+		row: 0,
+		col: 0,
+		input: '4',
+		value: 4,
+		shown: { text: '4', align: 'right', kind: 'number' },
+		style: undefined
+	});
+	assert.equal(editor.kindCell(0, 0), undefined);
+	assert.equal(editor.invalid(0, 0), false, 'what this app cannot judge, it does not mark');
+	// Its record says what it is, and that is what `kindOf` reads.
+	assert.deepEqual(editor.kindOf(0, 0), { kind: 'rating', props: { max: 5 } });
+	// Typing, a style, a value from a control: the kind and its settings stay.
+	type(editor, '99');
+	editor.setStyle({ bold: true });
+	editor.setValue({ row: 0, col: 0 }, 'anything');
+	assert.deepEqual(editor.store.get('cell:A1'), {
+		id: 'cell:A1',
+		type: 'cell',
+		input: 'anything',
+		style: { bold: true },
+		kind: 'rating',
+		props: { max: 5 }
+	});
+	// No key is the kind's, and Enter opens the entry.
+	assert.equal(press(editor, ' '), false);
+	press(editor, 'Enter');
+	assert.equal(editor.editing.peek()?.text, 'anything');
+	editor.cancel();
+	// Copied and pasted, it is the same kind elsewhere; into a file and back, too.
+	const text = editor.copy();
+	editor.select({ row: 3, col: 3 });
+	editor.paste(text);
+	assert.deepEqual(editor.kindOf(3, 3), { kind: 'rating', props: { max: 5 } });
+	const file = toSheetFile('Reviews', editor.getDocument().records);
+	assert.deepEqual(file.cells.B1, { input: '', kind: 'rating' });
+	const again = new Editor({ records: parseSheetFile(JSON.stringify(file)).records, locale: 'en' });
+	assert.deepEqual(again.getDocument().records.sort(byId), editor.getDocument().records.sort(byId));
+	// An editor that has the kind draws the same records with it.
+	const knowing = new Editor({
+		records: editor.getDocument().records,
+		plugins: [ratingPlugin],
+		locale: 'en'
+	});
+	assert.equal(drawnAt(knowing, 0, 1)?.kind, 'rating');
+	assert.equal(drawnAt(knowing, 0, 0)?.invalid, true);
+	// Settings a kind does not take make a plain cell too, and are kept as they are.
+	const odd = new Editor({
+		records: [{ id: 'cell:A1', type: 'cell', input: '2', kind: 'rating', props: { max: -1 } }],
+		plugins: [ratingPlugin],
+		locale: 'en'
+	});
+	assert.equal(drawnAt(odd, 0, 0)?.kind, undefined);
+	assert.equal(odd.kindCell(0, 0), undefined);
+	assert.equal(odd.invalid(0, 0), false);
+	type(odd, '3');
+	assert.deepEqual(odd.kindOf(0, 0), { kind: 'rating', props: { max: -1 } });
+	// Delete takes an unknown kind off like any other, once nothing is typed.
+	editor.select({ row: 0, col: 1 });
+	press(editor, 'Delete');
+	assert.equal(editor.store.get('cell:B1'), undefined);
+});
+
+const byId = (a: SheetRecord, b: SheetRecord) => (a.id < b.id ? -1 : 1);
+
+test('a document loaded closes what a kind has open, and its kinds are read at once', () => {
+	const editor = screen();
+	editor.setKind('dropdown', { options: ['Open'] });
+	editor.startPicking();
+	editor.loadDocument([
+		{ id: 'cell:A1', type: 'cell', input: 'TRUE', kind: 'checkbox' },
+		{ id: 'cell:A2', type: 'cell', input: 'Open', kind: 'dropdown', props: { options: ['Open'] } }
+	]);
+	assert.equal(editor.picking.peek(), null);
+	assert.equal(drawnAt(editor, 0, 0)?.kind, 'checkbox');
+	assert.deepEqual(drawnAt(editor, 1, 0)?.props, { options: ['Open'] });
+	assert.equal(editor.getDocument().version, 1);
 });

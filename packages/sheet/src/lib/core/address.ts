@@ -92,3 +92,24 @@ export function rangeName(range: Range): string {
 	const last = cellName({ row: range.bottom, col: range.right });
 	return first === last ? first : `${first}:${last}`;
 }
+
+/**
+ * A range's name moved by (dRow, dCol), as copy and paste moves a formula's references: an end
+ * moves unless it is anchored with `$`, which it keeps. Undefined when the name names no range,
+ * or the range would leave the sheet.
+ */
+export function shiftRange(name: string, dRow: number, dCol: number): string | undefined {
+	const ends = name.split(':');
+	if (ends.length > 2) return undefined;
+	const moved: string[] = [];
+	for (const end of ends) {
+		const match = /^(\$?)([A-Za-z]+)(\$?)([0-9]+)$/.exec(end);
+		const at = match ? parseCell(end) : undefined;
+		if (!match || !at) return undefined;
+		const row = match[3] ? at.row : at.row + dRow;
+		const col = match[1] ? at.col : at.col + dCol;
+		if (row < 0 || col < 0 || row >= MAX_ROWS || col >= MAX_COLS) return undefined;
+		moved.push(`${match[1]}${colName(col)}${match[3]}${row + 1}`);
+	}
+	return moved.join(':');
+}

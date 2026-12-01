@@ -7,6 +7,7 @@ import {
 	MAX_COLS,
 	MAX_ROWS,
 	parseCell,
+	rangeName,
 	type Range
 } from './address.ts';
 import { createEvaluator, type Value } from './formula.ts';
@@ -16,6 +17,11 @@ import { createEvaluator, type Value } from './formula.ts';
  * by place (B3); a cell keeps what was typed into it (`input`: text, a number, or a formula
  * starting with `=`) and how it is shown (`style`). Only cells that hold something are records;
  * an empty cell is no record at all. A column that is not the usual width has a record too.
+ *
+ * A cell may have a kind (`kind`, with the kind's settings in `props`): a checkbox, a dropdown,
+ * one of an app's own. A kind says which values the cell takes, how it is drawn and what opens
+ * to change it (cell-util.ts). It never changes what the cell holds: that is its `input`, with
+ * a kind or without. The sheet keeps a kind as data and knows no kind by name.
  *
  * Numbers are kept in one form whatever the reader's language: a decimal point, no thousands
  * separators (`1234.5`). The screen shows and takes them the reader's way (display.ts).
@@ -53,7 +59,25 @@ export type CellStyle = {
 	decimals?: number;
 };
 
-export type CellRecord = { id: string; type: 'cell'; input: string; style?: CellStyle };
+/** A kind's settings on a cell: plain data, whatever the kind keeps there. */
+export type KindProps = { readonly [key: string]: unknown };
+
+/** A cell's kind as the record holds it: the kind's name, and its settings when it has any. */
+export type CellKind = { kind: string; props?: KindProps };
+
+/** How many characters a kind's settings hold at most, written as JSON. */
+export const MAX_KIND_PROPS = 20_000;
+
+export type CellRecord = {
+	id: string;
+	type: 'cell';
+	input: string;
+	style?: CellStyle;
+	/** The cell's kind (`checkbox`, `dropdown`, an app's own). A plain cell has none. */
+	kind?: string;
+	/** The kind's settings on this cell. */
+	props?: KindProps;
+};
 export type ColRecord = { id: string; type: 'col'; width: number };
 export type SheetRecord = CellRecord | ColRecord;
 
@@ -108,6 +132,49 @@ export function checkStyle(value: unknown, where: string): CellStyle | undefined
 	return Object.keys(style).length > 0 ? style : undefined;
 }
 
+/** A kind's name: it starts with a letter and has 64 characters at most. */
+const KIND_NAME = /^[A-Za-z][\w.:-]{0,63}$/;
+
+/**
+ * A cell's kind as a record holds it, checked: a name, and settings that are plain data.
+ * Undefined for a cell without one. What comes back is a copy with nothing in it that is not
+ * data. Whether a kind takes these settings is the kind's own to say (`CellUtil.checkProps`):
+ * this knows no kind by name. Throws `kind_invalid`.
+ */
+export function checkKind(kind: unknown, props: unknown, where: string): CellKind | undefined {
+	if (kind === undefined || kind === null) {
+		if (props !== undefined && props !== null) {
+			throw new SheetError(
+				'kind_invalid',
+				`${where}: \`props\` are a kind's settings, and the cell has no \`kind\`.`
+			);
+		}
+		return undefined;
+	}
+	if (typeof kind !== 'string' || !KIND_NAME.test(kind)) {
+		throw new SheetError(
+			'kind_invalid',
+			`${where}: a kind's name starts with a letter and goes on with letters, digits, "." ":" "_" or "-", 64 characters at most.`
+		);
+	}
+	if (props === undefined || props === null) return { kind };
+	let text: string | undefined;
+	try {
+		text = isObject(props) ? JSON.stringify(props) : undefined;
+	} catch {
+		// Something that cannot be written down (a circle, a BigInt) is no data.
+		text = undefined;
+	}
+	if (text === undefined || text.length > MAX_KIND_PROPS) {
+		throw new SheetError(
+			'kind_invalid',
+			`${where}: a kind's settings (\`props\`) must be an object of plain data, up to ${MAX_KIND_PROPS} characters as JSON.`
+		);
+	}
+	const plain = JSON.parse(text) as KindProps;
+	return Object.keys(plain).length > 0 ? { kind, props: plain } : { kind };
+}
+
 /** What is typed into a cell, checked: text of a length a cell holds. */
 export function checkInput(value: unknown, where: string): string {
 	if (typeof value !== 'string' || value.length > MAX_CELL_TEXT) {
@@ -119,7 +186,10 @@ export function checkInput(value: unknown, where: string): string {
 	return value;
 }
 
-/** One record of a sheet, checked. Throws `cell_invalid` with the reason. */
+/**
+ * One record of a sheet, checked. Throws `cell_invalid` with the reason, and `kind_invalid`
+ * for a kind's name or settings that are not data a record holds.
+ */
 export function checkRecord(value: unknown): SheetRecord {
 	if (!isObject(value) || typeof value.id !== 'string') {
 		throw new SheetError('cell_invalid', 'A sheet record must be an object with an id.');
@@ -132,7 +202,8 @@ export function checkRecord(value: unknown): SheetRecord {
 		}
 		const input = checkInput(value.input, where);
 		const style = checkStyle(value.style, where);
-		return { id: value.id, type: 'cell', input, ...(style ? { style } : {}) };
+		const kind = checkKind(value.kind, value.props, where);
+		return { id: value.id, type: 'cell', input, ...(style ? { style } : {}), ...kind };
 	}
 	if (value.type === 'col') {
 		const col = value.id.startsWith('col:') ? colIndex(value.id.slice(4)) : undefined;
@@ -162,6 +233,9 @@ export type StylePatch = { [K in keyof CellStyle]?: CellStyle[K] | null };
 const sameStyle = (a: CellStyle | undefined, b: CellStyle | undefined) =>
 	JSON.stringify(a ?? {}, Object.keys(a ?? {}).sort()) ===
 	JSON.stringify(b ?? {}, Object.keys(b ?? {}).sort());
+
+const sameProps = (a: KindProps | undefined, b: KindProps | undefined) =>
+	a === b || JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
 
 /** How many cells a range may have to be looked up cell by cell. */
 const SMALL_RANGE = 10_000;
@@ -199,8 +273,11 @@ export function byRow(
 	return rows;
 }
 
-/** One cell of a block being pasted: what is typed in it and how it is shown. */
-export type PasteCell = { input: string; style?: CellStyle };
+/** One cell of a block being pasted: what is typed in it, how it is shown, and its kind. */
+export type PasteCell = { input: string; style?: CellStyle; kind?: string; props?: KindProps };
+
+/** What a cell's record holds besides its place. */
+type CellContent = { input: string; style?: CellStyle; kind?: string; props?: KindProps };
 
 export class Sheet {
 	readonly store: Store<SheetRecord>;
@@ -230,6 +307,13 @@ export class Sheet {
 
 	style(row: number, col: number): CellStyle | undefined {
 		return this.cell(row, col)?.style;
+	}
+
+	/** The cell's kind and its settings, or undefined for a plain cell. */
+	kind(row: number, col: number): CellKind | undefined {
+		const cell = this.cell(row, col);
+		if (cell?.kind === undefined) return undefined;
+		return cell.props ? { kind: cell.kind, props: cell.props } : { kind: cell.kind };
 	}
 
 	/** The column's width in px. */
@@ -276,24 +360,44 @@ export class Sheet {
 
 	// ── Writing ─────────────────────────────────────────────────────────────────────────────
 
-	/** A cell as it should be now. A cell with nothing typed and no style is no record. */
-	#set(row: number, col: number, input: string, style: CellStyle | undefined) {
+	/** A cell as it should be now. A cell with nothing typed, no style and no kind is no record. */
+	#set(row: number, col: number, { input, style, kind, props }: CellContent) {
 		inBounds(row, col);
 		const id = cellId(row, col);
 		const existing = this.cell(row, col);
 		const clean = style && Object.keys(style).length > 0 ? style : undefined;
-		if (input === '' && !clean) {
+		const settings =
+			kind !== undefined && props && Object.keys(props).length > 0 ? props : undefined;
+		if (input === '' && !clean && kind === undefined) {
 			if (existing) this.store.remove([id]);
 			return;
 		}
 		// The same again is no change: nothing to send, nothing to undo.
-		if (existing && existing.input === input && sameStyle(existing.style, clean)) return;
-		this.store.put([{ id, type: 'cell', input, ...(clean ? { style: clean } : {}) }]);
+		if (
+			existing &&
+			existing.input === input &&
+			existing.kind === kind &&
+			sameStyle(existing.style, clean) &&
+			sameProps(existing.props, settings)
+		) {
+			return;
+		}
+		this.store.put([
+			{
+				id,
+				type: 'cell',
+				input,
+				...(clean ? { style: clean } : {}),
+				...(kind !== undefined ? { kind } : {}),
+				...(settings ? { props: settings } : {})
+			}
+		]);
 	}
 
-	/** Types `input` into a cell; its style stays. */
+	/** Types `input` into a cell; its style and its kind stay. */
 	setInput(row: number, col: number, input: string) {
-		this.#set(row, col, checkInput(input, cellName({ row, col })), this.style(row, col));
+		const cell = this.cell(row, col);
+		this.#set(row, col, { ...cell, input: checkInput(input, cellName({ row, col })) });
 	}
 
 	/**
@@ -318,17 +422,17 @@ export class Sheet {
 		});
 	}
 
-	/** Empties what is typed in the range; styles stay (what the Delete key does). */
+	/** Empties what is typed in the range; styles and kinds stay (what the Delete key does). */
 	clearInputs(range: Range) {
 		this.store.transact(() => {
 			for (const cell of this.#within(range)) {
 				const pos = parseCell(cell.id.slice(5))!;
-				this.#set(pos.row, pos.col, '', cell.style);
+				this.#set(pos.row, pos.col, { ...cell, input: '' });
 			}
 		});
 	}
 
-	/** Empties the range: what is typed and how it is shown. */
+	/** Empties the range: what is typed, how it is shown, and the cells' kinds. */
 	clear(range: Range) {
 		const ids = this.#within(range).map((cell) => cell.id);
 		if (ids.length > 0) this.store.remove(ids);
@@ -341,12 +445,46 @@ export class Sheet {
 		this.store.transact(() => {
 			for (let row = range.top; row <= range.bottom; row++) {
 				for (let col = range.left; col <= range.right; col++) {
-					const style: Record<string, unknown> = { ...this.style(row, col) };
+					const cell = this.cell(row, col);
+					const style: Record<string, unknown> = { ...cell?.style };
 					for (const [key, value] of Object.entries(patch)) {
 						if (value === null || value === undefined) delete style[key];
 						else style[key] = value;
 					}
-					this.#set(row, col, this.input(row, col), checkStyle(style, cellName({ row, col })));
+					this.#set(row, col, {
+						...cell,
+						input: cell?.input ?? '',
+						style: checkStyle(style, cellName({ row, col }))
+					});
+				}
+			}
+		});
+	}
+
+	/**
+	 * Makes every cell of the range a cell of `kind`, with these settings; `null` makes them
+	 * plain cells again. What is typed and how it is shown stays; a cell with nothing typed
+	 * keeps the kind too. The settings are kept as given: whether the kind takes them is the
+	 * kind's to say, and the editor asks it (`Editor.setKind`).
+	 */
+	setKind(range: Range, kind: string | null, props?: KindProps) {
+		inBounds(range.top, range.left);
+		inBounds(range.bottom, range.right);
+		const next = kind === null ? undefined : checkKind(kind, props, rangeName(range));
+		this.store.transact(() => {
+			if (!next) {
+				// Only a cell that is a record can have a kind to lose.
+				for (const cell of this.#within(range)) {
+					if (cell.kind === undefined) continue;
+					const pos = parseCell(cell.id.slice(5))!;
+					this.#set(pos.row, pos.col, { input: cell.input, style: cell.style });
+				}
+				return;
+			}
+			for (let row = range.top; row <= range.bottom; row++) {
+				for (let col = range.left; col <= range.right; col++) {
+					const cell = this.cell(row, col);
+					this.#set(row, col, { input: cell?.input ?? '', style: cell?.style, ...next });
 				}
 			}
 		});
@@ -369,11 +507,26 @@ export class Sheet {
 	 * not fit on the sheet is left out.
 	 */
 	paste(top: number, left: number, block: readonly (readonly PasteCell[])[]) {
+		// A kind's settings are checked as data once for each object: a block copied from a
+		// column of dropdowns shares one.
+		const checked = new Map<KindProps | undefined, Map<string, CellKind>>();
+		const kindOf = (cell: PasteCell): CellKind | undefined => {
+			if (cell.kind === undefined) return undefined;
+			let known = checked.get(cell.props);
+			if (!known) checked.set(cell.props, (known = new Map()));
+			let kind = known.get(cell.kind);
+			if (!kind) known.set(cell.kind, (kind = checkKind(cell.kind, cell.props, 'Paste')!));
+			return kind;
+		};
 		this.store.transact(() => {
 			block.forEach((row, r) =>
 				row.forEach((cell, c) => {
 					if (top + r >= MAX_ROWS || left + c >= MAX_COLS) return;
-					this.#set(top + r, left + c, checkInput(cell.input, 'Paste'), cell.style);
+					this.#set(top + r, left + c, {
+						input: checkInput(cell.input, 'Paste'),
+						style: cell.style,
+						...kindOf(cell)
+					});
 				})
 			);
 		});

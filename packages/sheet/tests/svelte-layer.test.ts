@@ -26,8 +26,12 @@ function screen(cells: Record<string, string> = {}, locale: string | (() => stri
 
 // ── The grid, rendered ────────────────────────────────────────────────────────────────────
 
+/** The grid as HTML, without the marks Svelte leaves for itself between the pieces. */
 const html = (props: Record<string, unknown>) =>
-	render(Grid, { props: props as { editor: InstanceType<typeof Editor> } }).body;
+	render(Grid, { props: props as { editor: InstanceType<typeof Editor> } }).body.replace(
+		/<!--.*?-->/g,
+		''
+	);
 
 test('the grid renders the sheet: letters, numbers, cells, the selection', () => {
 	const editor = screen({
@@ -127,4 +131,125 @@ test('the others in the sheet are drawn in their colour, with their flag', () =>
 	const grown = html({ editor });
 	assert.match(grown, /--ks-peer-wash: var\(--violet-wash\)/);
 	assert.match(grown, />Far away</);
+});
+
+// ── Kinds of cells ────────────────────────────────────────────────────────────────────────
+
+test('the grid draws the library’s own kinds: a box, a list with its caret, a small graph', () => {
+	const editor = screen({ A1: 'TRUE', A2: '', B1: 'Open', C1: '1', D1: '3', E1: '2' });
+	editor.select({ row: 0, col: 0 });
+	editor.select({ row: 1, col: 0 }, true);
+	editor.setKind('checkbox');
+	editor.select({ row: 0, col: 1 });
+	editor.setKind('dropdown', { options: ['Open', 'Done'] });
+	editor.setStyle({ align: 'right', bold: true });
+	editor.select({ row: 0, col: 5 });
+	editor.setKind('sparkline', { range: 'C1:E1' });
+	// An editor made without plugins has the kinds, and the grid their views.
+	const body = html({ editor });
+	const cells = [...body.matchAll(/<div class="(ks-cell[^"]*)"([^>]*)>/g)].map((m) => ({
+		view: m[1].includes('ks-view'),
+		kind: /data-cell="([^"]*)"/.exec(m[2])?.[1]
+	}));
+	assert.deepEqual(cells, [
+		{ view: true, kind: 'checkbox' },
+		{ view: true, kind: 'dropdown' },
+		{ view: false, kind: undefined },
+		{ view: false, kind: undefined },
+		{ view: false, kind: undefined },
+		{ view: true, kind: 'sparkline' },
+		{ view: true, kind: 'checkbox' }
+	]);
+	// The boxes: one ticked, one not, and neither takes the focus from the entry field.
+	assert.equal(body.match(/class="ks-check"/g)?.length, 2);
+	assert.equal(body.match(/class="ks-check"[^>]*data-on="true"/g)?.length, 1);
+	assert.equal(body.match(/class="ks-check"[^>]*tabindex="-1"/g)?.length, 2);
+	// The list shows its value, and is aligned as its cell says (a view has no alignment of
+	// its own: nothing on it unless the cell is aligned).
+	assert.match(body, /data-align="right" data-bold="true" data-cell="dropdown"/);
+	assert.match(body, /<span class="ks-drop-value">Open<\/span>/);
+	assert.match(body, /class="ks-drop-caret"/);
+	assert.doesNotMatch(body, /class="ks-cell ks-view"[^>]*data-align="left"/);
+	// The graph: the three numbers of its range.
+	assert.match(body, /<svg class="ks-spark"[^>]*><polyline points="0,100 50,0 100,50"/);
+	// Nothing is open, so no list is on the page.
+	assert.doesNotMatch(body, /ks-picker/);
+	assert.doesNotMatch(body, /data-invalid/);
+});
+
+test('a list opens at its cell, and a cell its kind does not hold is words with a mark', () => {
+	const editor = screen({ B2: 'Done' });
+	editor.select({ row: 1, col: 1 });
+	editor.setKind('dropdown', { options: ['Open', 'Done', 'Lost & found'] });
+	editor.startPicking();
+	const open = html({ editor });
+	const picker = /<div class="ks-picker"([^>]*)>(.*?)<\/div><\/div>/s.exec(open);
+	assert.ok(picker, 'the list is on the page');
+	assert.match(picker[1], /data-cell="dropdown"/);
+	// Under its cell (row 2 ends at 60 px), from the cell's left edge, at least as wide.
+	assert.match(picker[1], /left: 112px/);
+	assert.match(picker[1], /top: 60px/);
+	assert.match(picker[1], /min-width: 112px/);
+	assert.match(picker[2], /role="listbox"/);
+	assert.deepEqual(
+		[
+			...picker[2].matchAll(/role="option"[^>]*aria-selected="(true|false)"[^>]*>\s*([^<]*?)\s*</g)
+		].map((m) => [m[2], m[1]]),
+		[
+			['Open', 'false'],
+			['Done', 'true'],
+			['Lost &amp; found', 'false']
+		]
+	);
+	// The arrows are the editor's: the mark moves, and the list says so.
+	editor.key({ key: 'ArrowDown' });
+	assert.match(html({ editor }), /aria-selected="true"[^>]*>\s*Lost &amp; found/);
+	editor.key({ key: 'Escape' });
+	assert.doesNotMatch(html({ editor }), /ks-picker/);
+	// A dropdown without options says so, in the app's words when it has any.
+	editor.setKind('dropdown');
+	editor.startPicking();
+	assert.match(html({ editor }), /<p class="ks-list-empty">No options<\/p>/);
+	assert.match(
+		html({ editor, labels: { noOptions: 'Keine Auswahl' } }),
+		/<p class="ks-list-empty">Keine Auswahl<\/p>/
+	);
+	editor.stopPicking();
+	// Off the list: the cell is drawn as a plain cell with the mark, and the entry field says so.
+	const marked = html({ editor });
+	assert.match(
+		marked,
+		/<div class="ks-cell"[^>]*data-cell="dropdown" data-invalid="true"[^>]*>\s*Done\s*<\/div>/
+	);
+	assert.doesNotMatch(marked, /ks-drop-value/);
+	assert.match(marked, /aria-label="B2: Done, which this cell does not take"/);
+	assert.match(
+		html({
+			editor,
+			labels: { invalidCell: (cell: string, value: string) => `${cell}: ${value}?` }
+		}),
+		/aria-label="B2: Done\?"/
+	);
+});
+
+test('a kind without a view, and a kind nobody brought, are drawn as plain cells', async () => {
+	const { CellUtil } = await import('@klementine/svelte-sheet');
+	class TagCellUtil extends CellUtil {
+		static override kind = 'tag';
+	}
+	const records: SheetRecord[] = [
+		{ id: 'cell:A1', type: 'cell', input: 'urgent', kind: 'tag' },
+		{ id: 'cell:B1', type: 'cell', input: '4', kind: 'mystery', props: { any: 'thing' } }
+	];
+	const editor = new Editor({
+		records,
+		plugins: [{ name: 'tag', cells: [TagCellUtil] }],
+		locale: 'en'
+	});
+	const body = html({ editor });
+	// The kind that is known says its name on the cell; with no view to draw it, its words do.
+	assert.match(body, /<div class="ks-cell"[^>]*data-cell="tag"[^>]*>\s*urgent\s*<\/div>/);
+	assert.doesNotMatch(body, /ks-view/);
+	assert.doesNotMatch(body, /mystery/);
+	assert.match(body, /data-kind="number"[^>]*>\s*4\s*<\/div>/);
 });

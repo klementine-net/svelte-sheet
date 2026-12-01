@@ -1,0 +1,111 @@
+/*
+ * A CellUtil is everything the engine needs to know about one kind of cell: the settings a
+ * cell of that kind has, which values it holds, what a key does on it, whether something of
+ * its own opens at the cell. It holds no cell; the editor hands it the cell each time. How a
+ * cell of the kind looks is not here: the renderer pairs each kind with a view (see
+ * svelte/plugin.ts), so the engine runs without a UI.
+ *
+ * A kind never changes what a cell holds. The cell's value is what is typed into it, worked
+ * out, with a kind or without: a ticked checkbox is TRUE, a rating is its number, a dropdown
+ * its word. So a formula, a copy and a CSV file get the same from a cell of any kind, and an
+ * app that does not know a kind still shows a right sheet.
+ *
+ * A new kind of cell is a subclass, registered through a plugin. The library's own kinds
+ * (cells/) are written the same way.
+ */
+
+import type { Value } from './formula.ts';
+import type { CellStyle, KindProps } from './model.ts';
+import type { Editor, KeyInfo } from './editor.ts';
+
+/**
+ * A cell as its kind sees it: where it is, what is typed into it, what that works out to, the
+ * kind's settings on it (as the util checked them) and how it is shown.
+ */
+export type KindCell<Props = KindProps> = {
+	/** The kind's name. */
+	kind: string;
+	row: number;
+	col: number;
+	input: string;
+	value: Value;
+	props: Props;
+	style: CellStyle | undefined;
+};
+
+export interface CellUtilConstructor {
+	// `any` so a util's own settings type is a CellUtil without a cast.
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	new (editor: Editor): CellUtil<any>;
+	kind: string;
+}
+
+/** What a plugin brings to the engine: kinds of cells. */
+export interface SheetPlugin {
+	name: string;
+	cells?: CellUtilConstructor[];
+}
+
+// A kind without settings has none to name; `object` lets a kind's own type stand in.
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export abstract class CellUtil<Props extends object = {}> {
+	/** The `kind` of the cells this util owns, as their records say it. */
+	static kind: string;
+
+	readonly editor: Editor;
+
+	constructor(editor: Editor) {
+		this.editor = editor;
+	}
+
+	/** The settings of a new cell of this kind. A kind without settings leaves this out. */
+	defaultProps(): Props {
+		return {} as Props;
+	}
+
+	/**
+	 * A cell's settings, checked: what comes back is what the cell keeps and what the kind's
+	 * view gets. `props` are data that arrived (from a script, a file, another app): take from
+	 * them only what the kind holds, and throw for what it cannot. As written here, whatever is
+	 * given is laid over the defaults.
+	 */
+	checkProps(props: KindProps): Props {
+		return { ...this.defaultProps(), ...props } as Props;
+	}
+
+	/**
+	 * Whether a cell of this kind holds `value`. A cell whose value its kind does not hold is
+	 * drawn as a plain cell with a mark, and the kind's view is not asked to draw it. A blank
+	 * cell is `null`.
+	 */
+	accepts(_value: Value, _props: Props): boolean {
+		return true;
+	}
+
+	/**
+	 * Whether something of the kind's own opens at the cell to change it (a list to pick from).
+	 * Enter on the cell then opens that in place of the entry: the editor sets `editor.picking`
+	 * to the cell, the renderer shows the kind's picker there, and the keys go to `key`.
+	 */
+	canPick(_cell: KindCell<Props>): boolean {
+		return false;
+	}
+
+	/**
+	 * A key was pressed on a cell of this kind: the selected cell, closed, or the cell whose
+	 * picker is open (`editor.picking`). True when it was the kind's; false leaves it to the
+	 * editor.
+	 */
+	key(_cell: KindCell<Props>, _info: KeyInfo): boolean {
+		return false;
+	}
+
+	/**
+	 * The settings of a copy of the cell that lands `dRow` rows down and `dCol` columns right.
+	 * For a kind whose settings name other cells: it moves them along, as a formula's
+	 * references move. Any other kind leaves this out.
+	 */
+	shift(props: Props, _dRow: number, _dCol: number): Props {
+		return props;
+	}
+}

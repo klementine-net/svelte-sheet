@@ -15,6 +15,7 @@ export {
 	parseCell,
 	parseRange,
 	rangeName,
+	shiftRange,
 	type Pos,
 	type Range
 } from './core/address.ts';
@@ -53,25 +54,54 @@ export {
 	byRow,
 	cellId,
 	checkInput,
+	checkKind,
 	checkRecord,
 	checkStyle,
 	colId,
 	DEFAULT_WIDTH,
 	MAX_CELL_TEXT,
+	MAX_KIND_PROPS,
 	MAX_WIDTH,
 	MIN_WIDTH,
 	NUMBER_FORMATS,
 	Sheet,
 	SHEET_VERSION,
 	type Align,
+	type CellKind,
 	type CellRecord,
 	type CellStyle,
 	type ColRecord,
+	type KindProps,
 	type NumberFormat,
 	type PasteCell,
 	type SheetRecord,
 	type StylePatch
 } from './core/model.ts';
+
+// A kind of cell: what the engine knows of it, and the plugin that brings it.
+export {
+	CellUtil,
+	type CellUtilConstructor,
+	type KindCell,
+	type SheetPlugin
+} from './core/cell-util.ts';
+
+// The library's own kinds, each a plugin. From the main entry they come with their views.
+export { CheckboxCellUtil, checkboxPlugin, isTicked } from './cells/checkbox.ts';
+export {
+	DropdownCellUtil,
+	dropdownPlugin,
+	MAX_OPTION_TEXT,
+	MAX_OPTIONS,
+	type DropdownProps
+} from './cells/dropdown.ts';
+export {
+	MAX_POINTS,
+	SparklineCellUtil,
+	sparklinePlugin,
+	type SparklineProps
+} from './cells/sparkline.ts';
+export { defaultPlugins } from './cells/index.ts';
 
 // How a value reads on the screen, and how what is typed becomes a cell's input.
 export { formatNumber, fromEditText, show, toEditText, type Shown } from './core/display.ts';

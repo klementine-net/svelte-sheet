@@ -4,15 +4,18 @@ import {
 	applySheetOps,
 	cellId,
 	cellName,
+	checkKind,
 	checkRecord,
 	colIndex,
 	colName,
 	createEvaluator,
 	DEFAULT_WIDTH,
+	Editor,
 	fromEditText,
 	fromInput,
 	isError,
 	MAX_CELL_TEXT,
+	MAX_KIND_PROPS,
 	parseCell,
 	parseCsv,
 	parseInput,
@@ -28,6 +31,7 @@ import {
 	setTracker,
 	sheetErrors,
 	shiftFormula,
+	shiftRange,
 	show,
 	toCsv,
 	toEditText,
@@ -808,6 +812,22 @@ test('what one person types, the other sees, cell by cell', () => {
 	a.clear({ top: 0, left: 0, bottom: 3, right: 1 });
 	assert.equal(b.cells().length, 0);
 	assert.equal(b.width(0), 200);
+	// A cell's kind is on its record, so it travels like what is typed: one message for the
+	// range, checked on arrival like any record, and gone with the cells.
+	a.setKind({ top: 0, left: 0, bottom: 2, right: 0 }, 'dropdown', { options: ['Open', 'Done'] });
+	assert.equal(sent(), 7);
+	assert.deepEqual(b.kind(2, 0), { kind: 'dropdown', props: { options: ['Open', 'Done'] } });
+	b.setInput(2, 0, 'Done');
+	assert.deepEqual(a.cell(2, 0), {
+		id: 'cell:A3',
+		type: 'cell',
+		input: 'Done',
+		kind: 'dropdown',
+		props: { options: ['Open', 'Done'] }
+	});
+	b.setKind({ top: 0, left: 0, bottom: 2, right: 0 }, null);
+	assert.equal(a.kind(2, 0), undefined);
+	assert.equal(a.cells().length, 1);
 });
 
 test('undo takes back only what this person did', () => {
@@ -945,4 +965,259 @@ test("whoever follows a sheet's values hears of a cell typed outside the part th
 	sheet.setInput(9, 0, '100');
 	assert.ok(heard > 0, 'the reader is told of that too');
 	assert.equal(sheet.evaluator().value(0, 2), 111 + 47);
+});
+
+// ── A cell's kind, as the sheet keeps it ──────────────────────────────────────────────────
+
+test('a sheet keeps a kind as data: a name, settings, and nothing it has to understand', () => {
+	const sheet = new Sheet();
+	const range = { top: 0, left: 0, bottom: 1, right: 0 };
+	sheet.setInput(0, 0, '4');
+	// The sheet knows no kind by name: any name a record holds is kept, with its settings.
+	sheet.setKind(range, 'my-app:rating', { max: 5, labels: ['low', 'high'] });
+	assert.deepEqual(sheet.kind(0, 0), {
+		kind: 'my-app:rating',
+		props: { max: 5, labels: ['low', 'high'] }
+	});
+	assert.deepEqual(sheet.kind(1, 0), sheet.kind(0, 0));
+	assert.equal(sheet.kind(2, 0), undefined);
+	assert.equal(sheet.input(0, 0), '4');
+	// A cell with a kind and nothing typed is a record; the used part is still what is typed.
+	assert.deepEqual(sheet.cell(1, 0), {
+		id: 'cell:A2',
+		type: 'cell',
+		input: '',
+		kind: 'my-app:rating',
+		props: { max: 5, labels: ['low', 'high'] }
+	});
+	assert.deepEqual(sheet.used(), { top: 0, left: 0, bottom: 0, right: 0 });
+	// Typing, emptying and a style leave the kind; the same again is no change.
+	sheet.setInput(1, 0, '2');
+	sheet.setStyle(range, { bold: true });
+	sheet.clearInputs(range);
+	assert.equal(sheet.kind(1, 0)?.kind, 'my-app:rating');
+	let changes = 0;
+	const stop = sheet.store.listen(() => changes++);
+	sheet.setKind(range, 'my-app:rating', { max: 5, labels: ['low', 'high'] });
+	assert.equal(changes, 0);
+	stop();
+	// Settings that are empty are no settings; a kind taken off leaves the style, and a cell
+	// with nothing left is no record.
+	sheet.setKind(range, 'checkbox', {});
+	assert.deepEqual(sheet.kind(0, 0), { kind: 'checkbox' });
+	sheet.setStyle({ top: 1, left: 0, bottom: 1, right: 0 }, { bold: null });
+	sheet.setKind(range, null);
+	assert.deepEqual(sheet.cells(), [
+		{ id: 'cell:A1', type: 'cell', input: '', style: { bold: true } }
+	]);
+	// Emptying a range takes kinds with it; so does a paste of plain cells.
+	sheet.setKind(range, 'checkbox');
+	sheet.clear(range);
+	assert.equal(sheet.cells().length, 0);
+	sheet.setKind(range, 'checkbox');
+	sheet.paste(0, 0, [
+		[{ input: 'plain' }],
+		[{ input: '', kind: 'dropdown', props: { options: ['a'] } }]
+	]);
+	assert.equal(sheet.kind(0, 0), undefined);
+	assert.deepEqual(sheet.kind(1, 0), { kind: 'dropdown', props: { options: ['a'] } });
+	// A range that is not on the sheet is refused, as for a style.
+	assert.equal(
+		code(() => sheet.setKind({ top: 0, left: 0, bottom: 0, right: 702 }, 'checkbox')),
+		'cell_invalid'
+	);
+});
+
+test('a kind’s name and settings are checked as data, and refused with their own code', () => {
+	const kind = (name: unknown, props?: unknown) => code(() => checkKind(name, props, 'test'));
+	assert.deepEqual(checkKind('rating', { max: 5 }, 'test'), { kind: 'rating', props: { max: 5 } });
+	assert.deepEqual(checkKind('Rating_2.x:y-z', undefined, 'test'), { kind: 'Rating_2.x:y-z' });
+	assert.deepEqual(checkKind('rating', {}, 'test'), { kind: 'rating' });
+	assert.deepEqual(checkKind('rating', null, 'test'), { kind: 'rating' });
+	assert.equal(checkKind(undefined, undefined, 'test'), undefined);
+	assert.equal(checkKind(null, null, 'test'), undefined);
+	// A name is a few plain characters, starting with a letter.
+	for (const name of ['', ' rating', 'two words', '1st', 'a/b', 'x'.repeat(65), 5, true, {}, []]) {
+		assert.equal(kind(name), 'kind_invalid', JSON.stringify(name));
+	}
+	assert.equal(kind('x'.repeat(64)), 'no error');
+	// Settings without a kind, and settings that are not an object of plain data.
+	assert.equal(kind(undefined, { max: 5 }), 'kind_invalid');
+	assert.equal(kind('rating', [1, 2]), 'kind_invalid');
+	assert.equal(kind('rating', 'max: 5'), 'kind_invalid');
+	assert.equal(kind('rating', 5), 'kind_invalid');
+	const circle: Record<string, unknown> = {};
+	circle.self = circle;
+	assert.equal(kind('rating', circle), 'kind_invalid');
+	assert.equal(kind('rating', { big: 10n }), 'kind_invalid');
+	assert.equal(kind('rating', { text: 'x'.repeat(MAX_KIND_PROPS) }), 'kind_invalid');
+	assert.equal(kind('rating', { text: 'x'.repeat(MAX_KIND_PROPS - 20) }), 'no error');
+	// What is kept is a copy with nothing in it that is not data.
+	const given = {
+		max: 5,
+		when: new Date(0),
+		draw: () => 1,
+		nested: { skip: undefined, keep: [1, 'a', null] }
+	};
+	const kept = checkKind('rating', given, 'test')!;
+	assert.deepEqual(kept.props, {
+		max: 5,
+		when: '1970-01-01T00:00:00.000Z',
+		nested: { keep: [1, 'a', null] }
+	});
+	assert.notEqual(kept.props, given);
+	// A record is checked the same way, whatever else is right about it.
+	const record = { id: 'cell:B2', type: 'cell', input: '3' };
+	assert.deepEqual(checkRecord({ ...record, kind: 'rating', props: { max: 5 } }), {
+		...record,
+		kind: 'rating',
+		props: { max: 5 }
+	});
+	assert.deepEqual(checkRecord({ ...record, kind: 'rating', props: {} }), {
+		...record,
+		kind: 'rating'
+	});
+	assert.deepEqual(
+		checkRecord({ ...record, style: { bold: true }, kind: 'checkbox', more: 'left out' }),
+		{ ...record, style: { bold: true }, kind: 'checkbox' }
+	);
+	assert.equal(
+		code(() => checkRecord({ ...record, kind: 'two words' })),
+		'kind_invalid'
+	);
+	assert.equal(
+		code(() => checkRecord({ ...record, props: { max: 5 } })),
+		'kind_invalid'
+	);
+	assert.equal(
+		code(() => checkRecord({ ...record, kind: 'rating', props: [] })),
+		'kind_invalid'
+	);
+	// The sheet's own writes are checked too.
+	const sheet = new Sheet();
+	const cell = { top: 0, left: 0, bottom: 0, right: 0 };
+	assert.equal(
+		code(() => sheet.setKind(cell, 'two words')),
+		'kind_invalid'
+	);
+	assert.equal(
+		code(() => sheet.setKind(cell, 'rating', circle)),
+		'kind_invalid'
+	);
+	assert.equal(
+		code(() => sheet.paste(0, 0, [[{ input: '', kind: 'rating', props: circle }]])),
+		'kind_invalid'
+	);
+	assert.equal(sheet.cells().length, 0);
+});
+
+test('a cell’s kind goes into the file and comes back; a reader without kinds still has the values', () => {
+	const sheet = new Sheet();
+	sheet.setInputs(0, 0, [
+		['TRUE', 'Open', '4'],
+		['', '', '']
+	]);
+	sheet.setKind({ top: 0, left: 0, bottom: 1, right: 0 }, 'checkbox');
+	sheet.setKind({ top: 0, left: 1, bottom: 1, right: 1 }, 'dropdown', {
+		options: ['Open', 'Done']
+	});
+	sheet.setKind({ top: 0, left: 2, bottom: 0, right: 2 }, 'rating', { max: 5 });
+	sheet.setStyle({ top: 0, left: 2, bottom: 0, right: 2 }, { bold: true });
+	const file = toSheetFile('Tasks', sheet.store.snapshot());
+	assert.equal(file.version, 1);
+	assert.deepEqual(file.cells, {
+		A1: { input: true, kind: 'checkbox' },
+		B1: { input: 'Open', kind: 'dropdown', props: { options: ['Open', 'Done'] } },
+		C1: { input: 4, style: { bold: true }, kind: 'rating', props: { max: 5 } },
+		A2: { input: '', kind: 'checkbox' },
+		B2: { input: '', kind: 'dropdown', props: { options: ['Open', 'Done'] } }
+	});
+	const back = parseSheetFile(JSON.stringify(file));
+	const byId = (a: SheetRecord, b: SheetRecord) => (a.id < b.id ? -1 : 1);
+	assert.deepEqual([...back.records].sort(byId), sheet.store.snapshot().sort(byId));
+	assert.deepEqual(toSheetFile('Tasks', back.records), file);
+	// A reader that takes `input` and leaves the rest has every value: that is all an older
+	// version reads of such a file.
+	const values = Object.fromEntries(
+		Object.entries(file.cells).map(([name, cell]) => [
+			name,
+			typeof cell === 'object' ? cell.input : cell
+		])
+	);
+	assert.deepEqual(values, { A1: true, B1: 'Open', C1: 4, A2: '', B2: '' });
+	// A kind in a file that is no data a record holds is refused, with the kind's code.
+	const broken = (cell: unknown) =>
+		code(() =>
+			parseSheetFile({ format: 'svelte-sheet', title: 'x', version: 1, cells: { A1: cell } })
+		);
+	assert.equal(broken({ input: 1, kind: 'two words' }), 'kind_invalid');
+	assert.equal(broken({ input: 1, kind: 'rating', props: 'max' }), 'kind_invalid');
+	assert.equal(broken({ input: 1, props: { max: 5 } }), 'kind_invalid');
+	assert.equal(broken({ input: 1, kind: 'rating', props: { max: 5 } }), 'no error');
+	// CSV is the values, as worked out: a kind adds nothing to it and takes nothing away.
+	assert.equal(toCsv(sheet), 'TRUE,Open,4\r\n');
+	// An agent's read gives the same values, and its errors list is as before.
+	assert.deepEqual(readSheet(sheet).values, [[true, 'Open', 4]]);
+	assert.deepEqual(sheetErrors(sheet), []);
+});
+
+test('a kind arrives in an editor that has it and in one that has not, and both keep it', () => {
+	// Two apps on one sheet: one knows the checkbox, the other knows no kind at all.
+	const knowing = new Editor({ locale: 'en' });
+	const plain = new Editor({ locale: 'en', plugins: [] });
+	const send = (from: Editor, to: Editor) =>
+		from.store.listen((diff, source) => {
+			if (source !== 'user') return;
+			const put = [...Object.values(diff.added), ...Object.values(diff.updated).map((u) => u[1])];
+			to.store.transact(() => {
+				to.store.remove(Object.keys(diff.removed), 'remote');
+				to.store.put(
+					put.map((record) => checkRecord(JSON.parse(JSON.stringify(record)))),
+					'remote'
+				);
+			}, 'remote');
+		});
+	send(knowing, plain);
+	send(plain, knowing);
+	knowing.setKind('checkbox');
+	knowing.key({ key: ' ' });
+	// The app without the kind shows the value, and types over it without losing the kind.
+	assert.equal(plain.shown(0, 0).text, 'TRUE');
+	assert.equal(plain.drawn(0, 1)[0].cells[0].kind, undefined);
+	plain.startEditing('cell', 'false');
+	plain.commit();
+	assert.deepEqual(knowing.store.get('cell:A1'), {
+		id: 'cell:A1',
+		type: 'cell',
+		input: 'false',
+		kind: 'checkbox'
+	});
+	assert.equal(knowing.drawn(0, 1)[0].cells[0].kind, 'checkbox');
+	assert.equal(knowing.invalid(0, 0), false);
+	// What it types that the kind does not hold is marked where the kind is known.
+	plain.startEditing('cell', 'later');
+	plain.commit();
+	assert.equal(knowing.invalid(0, 0), true);
+	assert.equal(plain.invalid(0, 0), false);
+});
+
+test('a range’s name moves like a formula’s references', () => {
+	assert.equal(shiftRange('B2:E2', 1, 0), 'B3:E3');
+	assert.equal(shiftRange('b2:e2', 0, 2), 'D2:G2');
+	assert.equal(shiftRange('B2', 3, 1), 'C5');
+	// An anchored end stays, and keeps its dollar signs.
+	assert.equal(shiftRange('$B$2:E2', 4, 4), '$B$2:I6');
+	assert.equal(shiftRange('$B2:E$2', 1, 1), '$B3:F$2');
+	assert.equal(shiftRange('B2:E2', 0, 0), 'B2:E2');
+	// Off the sheet, or no range at all: nothing.
+	assert.equal(shiftRange('B2:E2', -2, 0), undefined);
+	assert.equal(shiftRange('B2:E2', 0, -2), undefined);
+	assert.equal(shiftRange('A1:ZZ1', 0, 1), undefined);
+	assert.equal(shiftRange('A1:A100000', 1, 0), undefined);
+	assert.equal(shiftRange('nowhere', 1, 1), undefined);
+	assert.equal(shiftRange('A1:B2:C3', 1, 1), undefined);
+	assert.equal(shiftRange('', 1, 1), undefined);
+	// The same move a formula makes.
+	assert.equal(shiftFormula('=SUM(B2:$E$2)', 2, 1), '=SUM(C4:$E$2)');
+	assert.equal(shiftRange('B2:$E$2', 2, 1), 'C4:$E$2');
 });

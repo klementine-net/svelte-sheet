@@ -10,8 +10,18 @@
  * - `range_invalid`: a range's name does not name a range on the sheet.
  * - `file_invalid`: a file is not a sheet file, not valid JSON, from a newer version, or too
  *   large.
+ * - `kind_unknown`: a cell was to get a kind that no plugin of this editor brought.
+ * - `kind_invalid`: a kind's name or settings are not ones a record holds, or the kind itself
+ *   does not take those settings.
+ * - `value_invalid`: a value was written through a cell's kind, and the kind does not hold it.
  */
-export type SheetErrorCode = 'cell_invalid' | 'range_invalid' | 'file_invalid';
+export type SheetErrorCode =
+	| 'cell_invalid'
+	| 'range_invalid'
+	| 'file_invalid'
+	| 'kind_unknown'
+	| 'kind_invalid'
+	| 'value_invalid';
 
 /** A sheet could not be read or changed as asked. */
 export class SheetError extends Error {

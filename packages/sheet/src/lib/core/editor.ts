@@ -10,19 +10,36 @@
  * version, so a reader is told once per change, however many cells it looked at. The cells
  * themselves are read from an index kept beside the store (reading.ts), which takes in each
  * change as the store announces it: a change costs what it changed, not the size of the sheet.
+ *
+ * Kinds of cells come with plugins (cell-util.ts): the editor keeps one util per kind and asks
+ * it, and never names a kind itself.
  */
 
-import { MAX_COLS, MAX_ROWS, rangeName, type Pos, type Range } from './address.ts';
+import {
+	cellName,
+	MAX_COLS,
+	MAX_ROWS,
+	parseRange,
+	rangeName,
+	type Pos,
+	type Range
+} from './address.ts';
+import { defaultPlugins } from '../cells/index.ts';
+import type { CellUtil, KindCell, SheetPlugin } from './cell-util.ts';
 import { fromEditText, show, toEditText, type Shown } from './display.ts';
-import { parseDelimited } from './file.ts';
-import { createEvaluator, isFormula, shiftFormula, type Value } from './formula.ts';
+import { SheetError } from './errors.ts';
+import { parseDelimited, toInput, type CellValue } from './file.ts';
+import { createEvaluator, isFormula, parseInput, shiftFormula, type Value } from './formula.ts';
 import {
 	DEFAULT_WIDTH,
+	inBounds,
 	MAX_CELL_TEXT,
 	Sheet,
 	SHEET_VERSION,
+	type CellKind,
 	type CellRecord,
 	type CellStyle,
+	type KindProps,
 	type PasteCell,
 	type SheetRecord,
 	type StylePatch
@@ -39,8 +56,28 @@ export const HEAD_WIDTH = 46;
 const MIN_ROWS = 60;
 const MIN_COLS = 26;
 
-/** A cell with something to show. */
-export type DrawnCell = { row: number; col: number; shown: Shown; style: CellStyle | undefined };
+/**
+ * A cell with something to show: where it is, what is typed into it, what that works out to,
+ * and how it reads. A cell of a kind this editor knows, whose value the kind holds, has `kind`
+ * and `props` (the kind's settings as its util checked them): it is a `KindCell`, and a
+ * renderer hands it to the kind's view as it is. One whose kind does not hold its value has
+ * `kind` and `invalid`: it is drawn as a plain cell, with a mark. A cell of a kind that no
+ * plugin here brought has neither, and is a plain cell.
+ */
+export type DrawnCell = {
+	row: number;
+	col: number;
+	input: string;
+	value: Value;
+	shown: Shown;
+	style: CellStyle | undefined;
+	kind?: string;
+	props?: KindProps;
+	invalid?: true;
+};
+
+/** A util as the editor keeps it: of whatever kind, with whatever settings. */
+type AnyUtil = CellUtil<object>;
 
 /**
  * An entry being typed: where it goes, the words so far, the words the cell showed when it was
@@ -109,6 +146,13 @@ export type EditorOptions = {
 	 * open. The browser's language when left out, English where there is no browser.
 	 */
 	locale?: string | (() => string);
+	/**
+	 * The kinds of cells this editor knows, each brought by a plugin. The library's own
+	 * (`defaultPlugins`: checkbox, dropdown, sparkline) when left out; to add your own, pass
+	 * `[...defaultPlugins, yours]`. A cell of a kind that is not among them is a plain cell
+	 * here, and keeps its kind.
+	 */
+	plugins?: readonly SheetPlugin[];
 };
 
 /**
@@ -138,6 +182,13 @@ export class Editor {
 	readonly editing = atom<Entry | null>(null);
 	/** The other people in the sheet right now, for a grid to draw. The app sets them. */
 	readonly peers = atom<readonly Peer[]>([]);
+	/**
+	 * The cell whose kind has something of its own open to pick from (a dropdown's list), or
+	 * null. A renderer shows the kind's picker at that cell.
+	 */
+	readonly picking = atom<Pos | null>(null);
+	/** The plugins this editor was made with: its kinds of cells, and what a renderer reads of them. */
+	readonly plugins: readonly SheetPlugin[];
 
 	/** Goes up with every change to the sheet: the one signal a reader of the sheet follows. */
 	#version = atom(0);
@@ -148,6 +199,15 @@ export class Editor {
 	/** What was copied last, to paste formulas and styles within the sheet. */
 	#clip: { text: string; from: Pos; block: PasteCell[][] } | null = null;
 	#locale: () => string;
+	/** One util per kind, in the order the plugins brought them. */
+	#utils = new Map<string, AnyUtil>();
+	/**
+	 * What a kind made of a cell's settings, by the record's own `props`: a kind checks settings
+	 * once, not at every draw. `props: null` is settings the kind refused.
+	 */
+	#checked = new WeakMap<object, { kind: string; props: KindProps | null }>();
+	/** The same for cells of a kind that have no settings of their own, by the kind's name. */
+	#bare = new Map<string, KindProps | null>();
 
 	constructor(options: EditorOptions = {}) {
 		this.sheet = new Sheet(options.records);
@@ -160,6 +220,15 @@ export class Editor {
 			this.#reading.apply(diff);
 			this.#version.update((version) => version + 1);
 		});
+		this.plugins = options.plugins ?? defaultPlugins;
+		for (const plugin of this.plugins) {
+			for (const Util of plugin.cells ?? []) {
+				if (this.#utils.has(Util.kind)) {
+					throw new Error(`Cell kind "${Util.kind}" is registered twice`);
+				}
+				this.#utils.set(Util.kind, new Util(this));
+			}
+		}
 	}
 
 	// ── Reading ─────────────────────────────────────────────────────────────────────────────
@@ -205,6 +274,152 @@ export class Editor {
 		return this.#cell(row, col)?.style;
 	}
 
+	/**
+	 * A cell's kind and its settings as its record holds them, or undefined for a plain cell.
+	 * Whether a plugin here knows the kind makes no difference to this.
+	 */
+	kindOf(row: number, col: number): CellKind | undefined {
+		const cell = this.#cell(row, col);
+		if (cell?.kind === undefined) return undefined;
+		return cell.props ? { kind: cell.kind, props: cell.props } : { kind: cell.kind };
+	}
+
+	/**
+	 * A cell as its kind sees it. Undefined for a plain cell, for a kind no plugin here
+	 * brought, and for settings the kind does not take: all of those are plain cells here.
+	 */
+	kindCell(row: number, col: number): KindCell | undefined {
+		return this.#kindCell(this.#cell(row, col), row, col);
+	}
+
+	/**
+	 * True when the cell has a kind that does not hold its value: such a cell is drawn as a
+	 * plain cell with a mark. False for a plain cell and for a kind no plugin here brought.
+	 */
+	invalid(row: number, col: number): boolean {
+		const kind = this.#kind(this.#cell(row, col));
+		return !!kind && !kind.util.accepts(this.value(row, col), kind.props);
+	}
+
+	/**
+	 * The values of a range, row by row: for a kind's view that draws other cells (a small
+	 * graph), or a control that sums up the selection. The range is given as such or by name
+	 * (`B2:E2`). Only the part of it where the sheet is used is read: what lies outside is blank
+	 * and left out, so a range down a whole column costs what is filled.
+	 */
+	values(range: Range | string): Value[][] {
+		const asked = typeof range === 'string' ? parseRange(range) : range;
+		if (!asked) {
+			throw new SheetError(
+				'range_invalid',
+				`"${String(range)}" is not a range on the sheet (like "A1:C10" or "B2").`
+			);
+		}
+		const used = this.#read().used;
+		const rows: Value[][] = [];
+		if (!used) return rows;
+		const right = Math.min(asked.right, used.right);
+		for (
+			let row = Math.max(asked.top, used.top);
+			row <= Math.min(asked.bottom, used.bottom);
+			row++
+		) {
+			const values: Value[] = [];
+			for (let col = Math.max(asked.left, used.left); col <= right; col++) {
+				values.push(this.value(row, col));
+			}
+			rows.push(values);
+		}
+		return rows;
+	}
+
+	// ── Kinds ───────────────────────────────────────────────────────────────────────────────
+
+	/** The util that owns cells of `kind`. Throws when no plugin brought it (see `hasUtil`). */
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	util<U extends CellUtil<any> = CellUtil>(kind: string): U {
+		const util = this.#utils.get(kind);
+		if (!util) throw new Error(`No cell util for "${kind}". Is its plugin registered?`);
+		return util as unknown as U;
+	}
+
+	/** Every kind this editor knows with its util, in the order the plugins brought them. */
+	getUtils(): ReadonlyMap<string, CellUtil> {
+		return this.#utils;
+	}
+
+	hasUtil(kind: string): boolean {
+		return this.#utils.has(kind);
+	}
+
+	/**
+	 * A record's kind as this editor knows it: its util, and the cell's settings as the util
+	 * checked them. Undefined for a plain cell, a kind no plugin brought, and settings the kind
+	 * refuses.
+	 */
+	#kind(
+		record: { kind?: string; props?: KindProps } | undefined
+	): { util: AnyUtil; props: KindProps } | undefined {
+		if (record?.kind === undefined) return undefined;
+		const util = this.#utils.get(record.kind);
+		if (!util) return undefined;
+		const known = record.props ? this.#checked.get(record.props) : undefined;
+		let props = record.props
+			? known?.kind === record.kind
+				? known.props
+				: undefined
+			: this.#bare.get(record.kind);
+		if (props === undefined) {
+			try {
+				props = util.checkProps(record.props ?? {}) as KindProps;
+			} catch {
+				// Settings the kind does not take: the cell is a plain one here.
+				props = null;
+			}
+			if (record.props) this.#checked.set(record.props, { kind: record.kind, props });
+			else this.#bare.set(record.kind, props);
+		}
+		return props ? { util, props } : undefined;
+	}
+
+	#kindCell(record: CellRecord | undefined, row: number, col: number): KindCell | undefined {
+		const kind = this.#kind(record);
+		if (!record || !kind) return undefined;
+		return {
+			kind: record.kind!,
+			row,
+			col,
+			input: record.input,
+			value: this.value(row, col),
+			props: kind.props,
+			style: record.style
+		};
+	}
+
+	/** The cell at a place as its kind sees it, with its util: read for an action, without tracking. */
+	#kindAt({ row, col }: Pos): { cell: KindCell; util: AnyUtil } | undefined {
+		const cell = this.#kindCell(this.#reading.cell(row, col), row, col);
+		return cell && { cell, util: this.#utils.get(cell.kind)! };
+	}
+
+	/** The cell records inside a range that have something in them, row by row. */
+	*#cellsIn(range: Range): Iterable<CellRecord> {
+		const used = this.#reading.used;
+		if (!used) return;
+		const bottom = Math.min(range.bottom, used.bottom);
+		for (let row = Math.max(range.top, used.top); row <= bottom; row++) {
+			const found = this.#reading.row(row);
+			if (!found) continue;
+			for (
+				let i = place(found.cols, range.left);
+				i < found.cols.length && found.cols[i] <= range.right;
+				i++
+			) {
+				yield found.cells[i];
+			}
+		}
+	}
+
 	/** A column's width in px. */
 	width(col: number): number {
 		return this.#read().width(col) ?? DEFAULT_WIDTH;
@@ -216,7 +431,7 @@ export class Editor {
 		return show(this.value(row, col), cell?.input ?? '', cell?.style, this.locale);
 	}
 
-	/** True when nothing is typed anywhere. */
+	/** True when nothing is typed anywhere and no cell has a kind. */
 	get empty(): boolean {
 		return this.#read().used === null;
 	}
@@ -281,22 +496,35 @@ export class Editor {
 			const at = (i: number): DrawnCell => {
 				const cell = found.cells[i];
 				const col = found.cols[i];
-				const shown = show(this.value(row, col), cell.input, cell.style, locale);
-				return { row, col, shown, style: cell.style };
+				const value = this.value(row, col);
+				const shown = show(value, cell.input, cell.style, locale);
+				const drawn: DrawnCell = { row, col, input: cell.input, value, shown, style: cell.style };
+				const kind = this.#kind(cell);
+				if (kind) {
+					drawn.kind = cell.kind;
+					if (kind.util.accepts(value, kind.props)) drawn.props = kind.props;
+					else drawn.invalid = true;
+				}
+				return drawn;
 			};
+			// A cell of a kind shows something even with nothing typed: an unticked box, a graph.
+			const shows = (cell: DrawnCell) => cell.shown.text !== '' || cell.kind !== undefined;
 			const cells: DrawnCell[] = [];
 			const first = left > 0 ? place(found.cols, left) : 0;
-			// The nearest cell to the left that shows something: its words may run on into view.
-			// Whatever is further left ends at that cell.
+			// The nearest cell to the left that shows something: its words may run on into view
+			// (a kind's view never does: it stays in its cell). Whatever is further left ends at
+			// that cell.
 			for (let i = first - 1; i >= 0; i--) {
 				const cell = at(i);
-				if (cell.shown.text === '') continue;
-				if (cell.shown.kind === 'text' && cell.shown.align === 'left') cells.push(cell);
+				if (!shows(cell)) continue;
+				if (cell.shown.kind === 'text' && cell.shown.align === 'left' && !cell.props) {
+					cells.push(cell);
+				}
 				break;
 			}
 			for (let i = first; i < found.cols.length && found.cols[i] < right; i++) {
 				const cell = at(i);
-				if (cell.shown.text !== '') cells.push(cell);
+				if (shows(cell)) cells.push(cell);
 			}
 			if (cells.length > 0) rows.push({ row, cells });
 		}
@@ -326,6 +554,7 @@ export class Editor {
 		}, source);
 		this.history.clear();
 		this.#clip = null;
+		this.stopPicking();
 		this.select({ row: 0, col: 0 });
 	}
 
@@ -334,6 +563,9 @@ export class Editor {
 	/** Selects a cell; with `extend`, stretches the selection from the anchor to it. */
 	select(pos: Pos, extend = false) {
 		const to = clamp(pos);
+		// What a kind has open belongs to its cell: it closes when the selection goes elsewhere.
+		const open = this.picking.peek();
+		if (open && (extend || open.row !== to.row || open.col !== to.col)) this.picking.set(null);
 		if (!extend) this.anchor.set(to);
 		this.focus.set(to);
 	}
@@ -346,6 +578,7 @@ export class Editor {
 
 	/** Selects everything that is used. */
 	selectAll() {
+		this.stopPicking();
 		const used = this.#reading.used;
 		this.anchor.set({ row: 0, col: 0 });
 		this.focus.set(used ? { row: used.bottom, col: used.right } : { row: 0, col: 0 });
@@ -359,6 +592,7 @@ export class Editor {
 	 */
 	startEditing(from: Entry['from'], replaceWith?: string) {
 		if (this.editing.peek()) return;
+		this.stopPicking();
 		const { row, col } = this.anchor.peek();
 		this.focus.set(this.anchor.peek());
 		const opened = toEditText(this.sheet.input(row, col), this.locale);
@@ -398,6 +632,26 @@ export class Editor {
 	}
 
 	/**
+	 * Opens what the selected cell's kind has to pick from (a dropdown's list): `picking` is
+	 * that cell until something is picked, another cell is selected, or `stopPicking`. True
+	 * when the kind has something to open. An entry being typed is kept first.
+	 */
+	startPicking(): boolean {
+		const at = this.anchor.peek();
+		const found = this.#kindAt(at);
+		if (!found || !found.util.canPick(found.cell)) return false;
+		this.commit();
+		this.focus.set(at);
+		this.picking.set(at);
+		return true;
+	}
+
+	/** Closes what a kind has open, and leaves the cell as it is. */
+	stopPicking() {
+		if (this.picking.peek()) this.picking.set(null);
+	}
+
+	/**
 	 * A key was pressed on the grid. True when it was the editor's, so the renderer keeps it
 	 * from doing anything else; false when it is text on its way into the entry, or a key the
 	 * editor has no use for.
@@ -409,8 +663,15 @@ export class Editor {
 	 * used, with Z, Shift+Z or Y undoes and redoes, with B and I sets bold and italic. While an
 	 * entry is open: Enter keeps it and goes down (with Shift, up), Tab keeps it and goes right
 	 * (with Shift, left), Escape drops it.
+	 *
+	 * A cell of a kind gets the key first (`CellUtil.key`: Space on a checkbox). Enter opens
+	 * what its kind has to pick from, where it has something, in place of the entry; F2 and
+	 * typing still open the entry. While a kind has something open, the keys are the kind's;
+	 * Escape closes it, and any other key the kind leaves does what it does on a closed cell.
+	 * Delete and Backspace on a selection with nothing typed in it take the cells' kinds off.
 	 */
-	key({ key, shift = false, mod = false, page }: KeyInfo): boolean {
+	key(info: KeyInfo): boolean {
+		const { key, shift = false, mod = false, page } = info;
 		if (this.editing.peek()) {
 			if (key === 'Enter') {
 				this.commit();
@@ -422,6 +683,15 @@ export class Editor {
 			else return false;
 			return true;
 		}
+		const open = this.picking.peek();
+		const found = this.#kindAt(open ?? this.anchor.peek());
+		if (found?.util.key(found.cell, info)) return true;
+		if (open) {
+			if (key === 'Escape') {
+				this.stopPicking();
+				return true;
+			}
+		} else if (key === 'Enter' && this.startPicking()) return true;
 		const letter = mod ? key.toLowerCase() : '';
 		if (key === 'ArrowUp') this.move(-1, 0, shift);
 		else if (key === 'ArrowDown') this.move(1, 0, shift);
@@ -459,9 +729,90 @@ export class Editor {
 		return rangeOf(this.anchor.peek(), this.focus.peek());
 	}
 
-	/** Empties what is typed in the selection; how the cells are shown stays. */
+	/**
+	 * Empties what is typed in the selection; how the cells are shown stays, and so do their
+	 * kinds. On a selection with nothing typed in it, it takes the cells' kinds off instead: a
+	 * second Delete removes the checkboxes the first one unticked.
+	 */
 	clearSelection() {
-		this.#act(() => this.sheet.clearInputs(this.#range()));
+		this.stopPicking();
+		const range = this.#range();
+		let typed = false;
+		let kinds = false;
+		for (const cell of this.#cellsIn(range)) {
+			if (cell.input !== '') typed = true;
+			if (cell.kind !== undefined) kinds = true;
+			if (typed) break;
+		}
+		this.#act(() => {
+			if (typed || !kinds) this.sheet.clearInputs(range);
+			else this.sheet.setKind(range, null);
+		});
+	}
+
+	/**
+	 * Makes the selected cells cells of `kind`, with these settings (the kind's own where left
+	 * out); `null` makes them plain cells again. What is typed in them stays. Throws
+	 * `kind_unknown` for a kind no plugin of this editor brought, and `kind_invalid` for
+	 * settings the kind does not take.
+	 */
+	setKind(kind: string | null, props?: KindProps) {
+		let checked: KindProps | undefined;
+		if (kind !== null) {
+			const util = this.#utils.get(kind);
+			if (!util) {
+				throw new SheetError(
+					'kind_unknown',
+					`No plugin of this editor brings the kind "${kind}". It has: ${[...this.#utils.keys()].join(', ') || 'none'}.`
+				);
+			}
+			try {
+				checked = util.checkProps(props ?? {}) as KindProps;
+			} catch (error) {
+				if (error instanceof SheetError) throw error;
+				throw new SheetError(
+					'kind_invalid',
+					`The kind "${kind}" does not take these settings: ${error instanceof Error ? error.message : String(error)}`
+				);
+			}
+		}
+		this.stopPicking();
+		this.#act(() => this.sheet.setKind(this.#range(), kind, checked));
+	}
+
+	/**
+	 * Writes a value into a cell, as one step: what a kind's view or picker calls when a person
+	 * picks something. The value is typed (a number, text, true or false, a formula as text,
+	 * null for an empty cell). A cell of a kind takes only what its kind holds: anything else
+	 * throws `value_invalid` and nothing is written. A formula is not judged here: what it
+	 * works out to is judged where the cell is drawn.
+	 */
+	setValue(pos: Pos, value: CellValue) {
+		this.setValues([{ row: pos.row, col: pos.col, value }]);
+	}
+
+	/** Writes values into several cells, as one step. All of them are checked before any is written. */
+	setValues(cells: readonly (Pos & { value: CellValue })[]) {
+		const inputs = cells.map(({ row, col, value }) => {
+			inBounds(row, col);
+			const name = cellName({ row, col });
+			const input = toInput(value, name);
+			const record = this.#reading.cell(row, col);
+			const kind = this.#kind(record);
+			if (kind && !isFormula(input) && !kind.util.accepts(parseInput(input), kind.props)) {
+				throw new SheetError(
+					'value_invalid',
+					`${name}: a cell of the kind "${record!.kind}" does not hold ${JSON.stringify(value)}.`
+				);
+			}
+			return { row, col, input };
+		});
+		if (inputs.length === 0) return;
+		this.#act(() =>
+			this.store.transact(() => {
+				for (const { row, col, input } of inputs) this.sheet.setInput(row, col, input);
+			})
+		);
 	}
 
 	/** Changes how the selected cells are shown. */
@@ -495,20 +846,22 @@ export class Editor {
 	/** Takes back this user's last step. An entry being typed is dropped. */
 	undo() {
 		this.cancel();
+		this.stopPicking();
 		this.history.undo();
 	}
 
 	redo() {
 		this.cancel();
+		this.stopPicking();
 		this.history.redo();
 	}
 
 	// ── Copying ─────────────────────────────────────────────────────────────────────────────
 
 	/**
-	 * The selection as text for the clipboard: what the cells show, tab separated. What is typed
-	 * and how it is shown is remembered too, so a paste within the sheet brings formulas and
-	 * styles along.
+	 * The selection as text for the clipboard: what the cells show, tab separated. What is typed,
+	 * how it is shown and the cells' kinds are remembered too, so a paste within the sheet
+	 * brings formulas, styles and kinds along.
 	 */
 	copy(): string {
 		const { top, left, bottom, right } = this.#range();
@@ -518,7 +871,13 @@ export class Editor {
 			const cells: PasteCell[] = [];
 			const texts: string[] = [];
 			for (let col = left; col <= right; col++) {
-				cells.push({ input: this.sheet.input(row, col), style: this.sheet.style(row, col) });
+				const cell = this.sheet.cell(row, col);
+				cells.push({
+					input: cell?.input ?? '',
+					style: cell?.style,
+					kind: cell?.kind,
+					props: cell?.props
+				});
 				texts.push(this.shown(row, col).text.replace(/[\t\r\n]+/g, ' '));
 			}
 			block.push(cells);
@@ -538,8 +897,10 @@ export class Editor {
 
 	/**
 	 * Puts clipboard text down at the selection's top-left corner. Text that is what was copied
-	 * here last is pasted as cells (formulas moved along, styles kept); anything else is typed
-	 * in, tab by tab and line by line.
+	 * here last is pasted as cells (formulas moved along, styles and kinds kept, a kind's
+	 * settings moved by the kind where they name cells); anything else is typed in, tab by tab
+	 * and line by line, and the cells keep their kinds. No text at all is what a copied cell
+	 * that shows nothing gives (a box nobody ticked): it is pasted as that cell.
 	 */
 	paste(text: string) {
 		const range = this.#range();
@@ -550,11 +911,16 @@ export class Editor {
 		if (clip && clip.text === text) {
 			const dRow = at.row - clip.from.row;
 			const dCol = at.col - clip.from.col;
+			const moved = dRow !== 0 || dCol !== 0;
 			const block = clip.block.map((row) =>
-				row.map((cell) => ({
-					...cell,
-					input: isFormula(cell.input) ? shiftFormula(cell.input, dRow, dCol) : cell.input
-				}))
+				row.map((cell) => {
+					const kind = moved ? this.#kind(cell) : undefined;
+					return {
+						...cell,
+						input: isFormula(cell.input) ? shiftFormula(cell.input, dRow, dCol) : cell.input,
+						props: kind ? (kind.util.shift(kind.props, dRow, dCol) as KindProps) : cell.props
+					};
+				})
 			);
 			this.#act(() => this.sheet.paste(at.row, at.col, block));
 			height = block.length;

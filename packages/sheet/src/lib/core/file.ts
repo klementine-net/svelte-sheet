@@ -4,11 +4,13 @@ import { isError, isFormula, parseInput } from './formula.ts';
 import {
 	cellId,
 	checkInput,
+	checkKind,
 	checkRecord,
 	checkStyle,
 	colId,
 	SHEET_VERSION,
 	type CellStyle,
+	type KindProps,
 	type Sheet,
 	type SheetRecord
 } from './model.ts';
@@ -25,15 +27,19 @@ import {
  *     "cells": {
  *       "A1": "Channel",
  *       "B2": 21000,
- *       "C2": { "input": "=B2*1.1", "style": { "format": "eur", "bold": true } }
+ *       "C2": { "input": "=B2*1.1", "style": { "format": "eur", "bold": true } },
+ *       "D2": { "input": true, "kind": "checkbox" },
+ *       "E2": { "input": "Open", "kind": "dropdown", "props": { "options": ["Open", "Done"] } }
  *     },
  *     "columns": { "A": { "width": 180 } }
  *   }
  *
  * `cells` holds only the cells with something in them, by address, row by row. A value is what
  * was typed: a number, TRUE or FALSE, text, or a formula as text starting with `=`. A cell with
- * a style is written as `{ "input", "style" }`. Numbers use a decimal point. Downloading a
- * sheet and pushing the file back gives the same sheet.
+ * a style or a kind is written as an object: `{ "input", "style" }`, and `"kind"` with the
+ * kind's settings in `"props"`. Numbers use a decimal point. Downloading a sheet and pushing
+ * the file back gives the same sheet. A reader that knows no kinds can leave `kind` and `props`
+ * out: the cell's value is its `input` either way.
  *
  * `format` says whose file it is. An app that has its own name for its sheet files passes it to
  * `toSheetFile` and `parseSheetFile`; the rest of the file is the same.
@@ -48,7 +54,8 @@ export const SHEET_FORMAT = 'svelte-sheet';
 export type CellValue = string | number | boolean | null;
 
 export type FileCell =
-	Exclude<CellValue, null> | { input: Exclude<CellValue, null>; style: CellStyle };
+	| Exclude<CellValue, null>
+	| { input: Exclude<CellValue, null>; style?: CellStyle; kind?: string; props?: KindProps };
 
 export type SheetFile = {
 	format: string;
@@ -116,7 +123,15 @@ export function toSheetFile(
 	const file: SheetFile = { format, title, version: SHEET_VERSION, cells: {} };
 	for (const { record, pos } of cells) {
 		const value = fromInput(record.input) ?? '';
-		file.cells[cellName(pos)] = record.style ? { input: value, style: record.style } : value;
+		file.cells[cellName(pos)] =
+			record.style || record.kind !== undefined
+				? {
+						input: value,
+						...(record.style ? { style: record.style } : {}),
+						...(record.kind !== undefined ? { kind: record.kind } : {}),
+						...(record.props ? { props: record.props } : {})
+					}
+				: value;
 	}
 	const columns = records
 		.flatMap((record) => {
@@ -131,7 +146,8 @@ export function toSheetFile(
 }
 
 /**
- * Reads a sheet file (the object, or its JSON text). Throws `file_invalid` or `cell_invalid`.
+ * Reads a sheet file (the object, or its JSON text). Throws `file_invalid`, `cell_invalid`, or
+ * `kind_invalid` for a cell's kind that is not data a record holds.
  * `formats` are the names a file may give as its `format`: `SHEET_FORMAT` alone unless the app
  * reads files under names of its own.
  */
@@ -176,12 +192,14 @@ export function parseSheetFile(
 		const styled = isObject(cell);
 		const inputText = toInput(styled ? cell.input : cell, name);
 		const style = styled ? checkStyle(cell.style, name) : undefined;
-		if (inputText === '' && !style) continue;
+		const kind = styled ? checkKind(cell.kind, cell.props, name) : undefined;
+		if (inputText === '' && !style && !kind) continue;
 		records.push({
 			id: cellId(pos.row, pos.col),
 			type: 'cell',
 			input: inputText,
-			...(style ? { style } : {})
+			...(style ? { style } : {}),
+			...kind
 		});
 	}
 	if (file.columns !== undefined) {

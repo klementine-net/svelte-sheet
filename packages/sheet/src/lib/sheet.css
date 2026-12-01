@@ -46,6 +46,8 @@
 	--ks-line: var(--ks-light, rgb(36 35 29 / 0.1)) var(--ks-dark, rgb(255 248 235 / 0.09));
 	--ks-line-strong: var(--ks-light, rgb(36 35 29 / 0.18)) var(--ks-dark, rgb(255 248 235 / 0.16));
 	--ks-select: var(--ks-ink);
+	/* The mark on a cell whose kind does not hold its value. */
+	--ks-mark: var(--ks-ink);
 	--ks-float:
 		0 0 0 1px var(--ks-line-strong),
 		0 2px 6px -2px var(--ks-light, rgb(36 35 29 / 0.1)) var(--ks-dark, rgb(0 0 0 / 0.4)),
@@ -176,8 +178,9 @@
 	background: var(--ks-ground);
 	overflow: hidden;
 }
-/* Words run on over the empty cells to their right, as on paper; numbers stay in their cell. */
-.ks-cell[data-kind='text'][data-align='left'] {
+/* Words run on over the empty cells to their right, as on paper; numbers stay in their cell,
+   and so does a kind's view and a cell that carries a mark. */
+.ks-cell[data-kind='text'][data-align='left']:not(.ks-view, [data-invalid]) {
 	overflow: visible;
 	width: max-content;
 	min-width: var(--ks-w);
@@ -196,6 +199,185 @@
 }
 .ks-cell[data-kind='error'] {
 	color: var(--ks-ink-quiet);
+}
+
+/* A cell whose kind does not hold its value: its words as in a plain cell, a mark in its corner. */
+.ks-cell[data-invalid]::after {
+	content: '';
+	position: absolute;
+	top: 0;
+	right: 0;
+	border: 4px solid transparent;
+	border-top-color: var(--ks-mark);
+	border-right-color: var(--ks-mark);
+}
+
+/* A cell of a kind: the kind's view fills it and stays in it, at the cell's start unless the
+   cell is aligned otherwise. */
+.ks-cell.ks-view {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+.ks-cell.ks-view[data-align='center'] {
+	justify-content: center;
+}
+.ks-cell.ks-view[data-align='right'] {
+	justify-content: flex-end;
+}
+/* What takes a press of its own in a view: a button, and what is marked to. */
+.ks-view :is(button, [data-ks-press]) {
+	pointer-events: auto;
+	cursor: pointer;
+}
+/* The library's own buttons, inside the grid: nothing of a browser's button but the press. */
+.ks-check,
+.ks-drop-caret,
+.ks-option {
+	appearance: none;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+}
+
+/* The checkbox: a box in the middle of its cell; the whole height of the cell takes the press. */
+.ks-cell.ks-view[data-cell='checkbox']:not([data-align]) {
+	justify-content: center;
+}
+.ks-cell.ks-view[data-cell='checkbox'] {
+	padding: 0 2px;
+}
+.ks-check {
+	display: grid;
+	place-items: center;
+	width: var(--ks-row);
+	height: 100%;
+	flex: none;
+}
+.ks-check-box {
+	display: grid;
+	place-items: center;
+	width: 16px;
+	height: 16px;
+	border: 1.5px solid var(--ks-ink-quiet);
+	border-radius: 3px;
+}
+.ks-check-box svg {
+	width: 12px;
+	height: 12px;
+	fill: none;
+	stroke: var(--ks-ground);
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	visibility: hidden;
+}
+.ks-check[data-on] .ks-check-box {
+	border-color: var(--ks-ink);
+	background: var(--ks-ink);
+}
+.ks-check[data-on] svg {
+	visibility: visible;
+}
+
+/* The dropdown: the cell's value, cut off where it does not fit, and a caret at the cell's end. */
+.ks-cell.ks-view[data-cell='dropdown'] {
+	padding-right: 0;
+}
+.ks-drop-value {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.ks-drop-caret {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 24px;
+	height: 100%;
+	color: var(--ks-ink-quiet);
+}
+.ks-drop-caret:hover {
+	color: var(--ks-ink);
+}
+.ks-drop-caret svg {
+	width: 12px;
+	height: 12px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.5;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+/* The sparkline: a line across the cell, in the cell's ink, whatever the cell's width. */
+.ks-spark {
+	flex: 1 1 auto;
+	min-width: 0;
+	height: 100%;
+	padding: 6px 0;
+	overflow: visible;
+}
+.ks-spark polyline {
+	fill: none;
+	stroke: var(--ks-ink);
+	stroke-width: 1.5;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	vector-effect: non-scaling-stroke;
+}
+
+/* What a kind opens at its cell: it floats over the cells like the cell open for typing, and
+   scrolls in itself when it is taller than its room. */
+.ks-picker {
+	position: absolute;
+	z-index: 1;
+	overflow: auto;
+	overscroll-behavior: contain;
+	background: var(--ks-ground);
+	box-shadow: var(--ks-float);
+	cursor: default;
+	touch-action: pan-y;
+}
+/* A dropdown's options, each a row of the grid's height. */
+.ks-list {
+	display: flex;
+	flex-direction: column;
+	padding: 4px 0;
+}
+.ks-option {
+	flex: none;
+	height: var(--ks-row);
+	padding: 0 12px;
+	overflow: hidden;
+	text-align: left;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.ks-option:hover {
+	background: var(--ks-head);
+}
+.ks-option[aria-selected='true'] {
+	background: var(--ks-head-on);
+}
+.ks-list-empty {
+	margin: 0;
+	padding: 0 12px;
+	line-height: var(--ks-row);
+	color: var(--ks-ink-quiet);
+	white-space: nowrap;
+}
+/* A finger needs more of a row than a pointer does. */
+@media (pointer: coarse) {
+	.ks-option {
+		height: 40px;
+	}
 }
 
 /* The selection: the range washed, the cell that takes what is typed ringed. */

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, tick, untrack } from 'svelte';
+	import { onMount, setContext, tick, untrack } from 'svelte';
 	import './reactive.ts';
 	import {
 		cellName,
@@ -11,10 +11,12 @@
 		MIN_WIDTH,
 		ROW_HEIGHT,
 		type Editor,
+		type KindCell,
 		type Pos,
 		type Range
 	} from '../core.ts';
-	import { defaultLabels, type GridLabels } from './labels.ts';
+	import { defaultLabels, LABELS, type GridLabels } from './labels.ts';
+	import { defaultPlugins, type CellView, type SheetSveltePlugin } from './plugin.ts';
 
 	/**
 	 * Grid: the surface an editor's sheet is shown and worked on. Column letters across the top,
@@ -37,6 +39,12 @@
 	 * ⌘/Ctrl+C, X, V copy, cut and paste, ⌘/Ctrl+Z and Shift+Z (or Y) undo and redo, ⌘/Ctrl+B
 	 * and I set bold and italic. While it is open: Enter keeps the entry and goes down, Tab
 	 * keeps it and goes right, Escape drops it.
+	 *
+	 * A cell of a kind (a checkbox, a dropdown, an app's own) is drawn by the kind's view, which
+	 * the editor's plugins bring; a button in a view takes a press itself, and the focus stays
+	 * with the entry field all the same. What a kind opens to pick from (`editor.picking`) is
+	 * placed at its cell: under it, or above it where there is no room below. A cell whose kind
+	 * does not hold its value is drawn as a plain cell with a mark in its corner.
 	 *
 	 * The others in the sheet (`editor.peers`) show where they are in their colour: their range
 	 * washed, their cell ringed, their name on a flag that shows when they move and fades after
@@ -72,6 +80,23 @@
 	const UNMEASURED_COLS = 30;
 
 	const words = $derived({ ...defaultLabels, ...labels });
+	// The views the grid draws say their words from here too.
+	setContext(LABELS, () => words);
+
+	/**
+	 * What the editor's plugins bring for the screen: a view for each kind, and a picker for
+	 * those that have one. The library's own kinds have theirs whichever way the editor got
+	 * them (an editor made without plugins has the engine's, which bring no views).
+	 */
+	const screen = $derived.by(() => {
+		const views: Record<string, CellView> = {};
+		const pickers: Record<string, CellView> = {};
+		for (const plugin of [...defaultPlugins, ...(editor.plugins as readonly SheetSveltePlugin[])]) {
+			Object.assign(views, plugin.views);
+			Object.assign(pickers, plugin.pickers);
+		}
+		return { views, pickers };
+	});
 
 	let scroller = $state<HTMLElement | null>(null);
 	let body = $state<HTMLElement | null>(null);
@@ -170,6 +195,49 @@
 	);
 	const anchorName = $derived(cellName(anchor));
 	const anchorText = $derived(editor.shown(anchor.row, anchor.col).text);
+	const anchorLabel = $derived(
+		!anchorText
+			? words.emptyCell(anchorName)
+			: editor.invalid(anchor.row, anchor.col)
+				? words.invalidCell(anchorName, anchorText)
+				: words.cell(anchorName, anchorText)
+	);
+
+	/** How tall what a kind opens may be, and how little room under a cell sends it above. */
+	const PICKER_HEIGHT = 264;
+	const PICKER_ROOM = 150;
+	let pickerWidth = $state(0);
+	/**
+	 * What a kind has open at its cell, and where: under the cell, or above it where there is
+	 * little room below and more above; moved left where it would leave the view.
+	 */
+	const picker = $derived.by(() => {
+		const at = editor.picking.get();
+		const cell = at && editor.kindCell(at.row, at.col);
+		const View = cell && screen.pickers[cell.kind];
+		if (!at || !cell || !View) return null;
+		const place = box({ top: at.row, bottom: at.row, left: at.col, right: at.col });
+		const below = scrollTop + viewHeight - HEAD_HEIGHT - (place.top + ROW_HEIGHT);
+		const above = place.top - scrollTop;
+		const up = viewHeight > 0 && below < PICKER_ROOM && above > below;
+		const room = viewHeight > 0 ? (up ? above : below) : PICKER_HEIGHT;
+		const viewRight = scrollLeft + viewWidth - HEAD_WIDTH;
+		const left =
+			viewWidth > 0 && place.left + pickerWidth > viewRight
+				? Math.max(scrollLeft, viewRight - pickerWidth)
+				: place.left;
+		return {
+			cell,
+			View,
+			up,
+			left,
+			top: up ? undefined : place.top + ROW_HEIGHT,
+			bottom: up ? totalHeight - place.top : undefined,
+			minWidth: place.width,
+			maxWidth: viewWidth > 0 ? viewWidth - HEAD_WIDTH : undefined,
+			maxHeight: Math.max(ROW_HEIGHT * 2, Math.min(PICKER_HEIGHT, room - 4))
+		};
+	});
 
 	/** Gives the grid the keys (after an entry in a bar above, or when a menu has closed). */
 	export function focus() {
@@ -209,13 +277,26 @@
 		return { row: Math.min(rows - 1, Math.max(0, Math.floor(y / ROW_HEIGHT))), col: colAt(x) };
 	}
 
+	/** What a press landed on, when it is a kind's own to take: its open picker, a button in its view. */
+	const PICKER = '.ks-picker';
+	const PRESSED = '.ks-view :is(button, [data-ks-press])';
+	const within = (event: Event, selector: string) =>
+		event.target instanceof Element && event.target.closest(selector) !== null;
+
 	// A press selects a cell (with Shift, up to it); dragging stretches the selection.
 	let dragging = false;
 	function onpointerdown(event: PointerEvent) {
 		if (event.button !== 0) return;
 		// A press in the open cell is for its caret.
 		if (event.target === entry) return;
+		// A press in what a kind has open is the kind's.
+		if (within(event, PICKER)) return;
 		editor.commit();
+		// A button in a kind's view takes the press itself, and nothing is dragged: with the
+		// pointer held by the grid, the button would never hear of it. Its cell is selected when
+		// the press is done (`pressed`), not now: selecting brings a cell into view, and a cell
+		// half out of view would move away from under the pointer before the press is over.
+		if (within(event, PRESSED)) return;
 		editor.select(posAt(event), event.shiftKey);
 		dragging = true;
 		body?.setPointerCapture(event.pointerId);
@@ -230,6 +311,16 @@
 		// A finger that lifted has tapped; one that went on to scroll (a cancel) has not.
 		touched = event.type === 'pointerup' && event.pointerType === 'touch';
 		if (!touched) tapped = null;
+	}
+
+	/**
+	 * A press on a button in a kind's view is done: its cell is selected first, so the button
+	 * acts on the selected cell, and the keys are the grid's.
+	 */
+	function pressed(event: MouseEvent) {
+		if (!within(event, PRESSED)) return;
+		editor.select(posAt(event));
+		focus();
 	}
 
 	/** A cell that was opened with what is in it gets the caret after it. */
@@ -257,6 +348,8 @@
 		tapped = null;
 		// A tap in the open cell is for its caret.
 		if (event.target === entry) return;
+		// A tap on a kind's button, or in what it has open, is the kind's.
+		if (within(event, PICKER) || within(event, PRESSED)) return;
 		const pos = posAt(event);
 		const again =
 			before !== null &&
@@ -304,8 +397,9 @@
 	}
 	function onpaste(event: ClipboardEvent) {
 		if (open) return;
-		const text = event.clipboardData?.getData('text/plain') ?? '';
-		if (text) editor.paste(text);
+		// Also when there is no text: a copied cell that shows nothing (a box nobody ticked, a
+		// small graph) is no text on the clipboard, and is still the cell that was copied.
+		editor.paste(event.clipboardData?.getData('text/plain') ?? '');
 		event.preventDefault();
 	}
 
@@ -401,12 +495,16 @@
 			{onpointermove}
 			{onpointerup}
 			onpointercancel={onpointerup}
+			onclickcapture={pressed}
 			{onclick}
 			onmousedown={(event) => {
 				// The focus stays on the entry field; a press in the open cell is the field's own.
 				if (event.target !== entry) event.preventDefault();
 			}}
-			ondblclick={openCell}
+			ondblclick={(event) => {
+				// Two presses on a kind's button are two presses, not a wish to type.
+				if (!within(event, PICKER) && !within(event, PRESSED)) openCell();
+			}}
 		>
 			{#each columns as col (col)}
 				<div class="ks-vline" style:left="{colX[col + 1] - 1}px"></div>
@@ -419,18 +517,24 @@
 					style:top="{line.row * ROW_HEIGHT}px"
 				>
 					{#each line.cells as cell (cell.col)}
+						<!-- A cell whose kind holds its value is drawn by the kind's view; any other
+						     cell, and a kind without a view, as its words. -->
+						{@const View = cell.kind && cell.props ? screen.views[cell.kind] : undefined}
 						<div
 							class="ks-cell"
+							class:ks-view={View}
 							role="gridcell"
 							aria-colindex={cell.col + 1}
 							data-kind={cell.shown.kind}
-							data-align={cell.shown.align}
+							data-align={View ? cell.style?.align : cell.shown.align}
 							data-bold={cell.style?.bold}
 							data-italic={cell.style?.italic}
+							data-cell={cell.kind}
+							data-invalid={cell.invalid}
 							style:left="{colX[cell.col]}px"
 							style:--ks-w="{colX[cell.col + 1] - colX[cell.col] - 1}px"
 						>
-							{cell.shown.text}
+							{#if View}<View cell={cell as KindCell} {editor} />{:else}{cell.shown.text}{/if}
 						</div>
 					{/each}
 				</div>
@@ -488,6 +592,23 @@
 					style:width="{anchorBox.width}px"
 				></div>
 			</div>
+			<!-- What a kind has open at its cell: a dropdown's list. -->
+			{#if picker}
+				<div
+					class="ks-picker"
+					data-cell={picker.cell.kind}
+					data-above={picker.up || undefined}
+					bind:clientWidth={pickerWidth}
+					style:left="{picker.left}px"
+					style:top={picker.top === undefined ? undefined : `${picker.top}px`}
+					style:bottom={picker.bottom === undefined ? undefined : `${picker.bottom}px`}
+					style:min-width="{picker.minWidth}px"
+					style:max-width={picker.maxWidth === undefined ? undefined : `${picker.maxWidth}px`}
+					style:max-height="{picker.maxHeight}px"
+				>
+					<picker.View cell={picker.cell} {editor} />
+				</div>
+			{/if}
 			<!-- The entry field: laid over the selected cell, in the cell's own measure, and
 			     invisible until the cell is open. Closed, it asks for no on-screen keyboard. -->
 			<input
@@ -495,7 +616,7 @@
 				class:ks-open={open}
 				bind:this={entry}
 				value={open && editing ? editing.text : ''}
-				aria-label={anchorText ? words.cell(anchorName, anchorText) : words.emptyCell(anchorName)}
+				aria-label={anchorLabel}
 				inputmode={open ? undefined : 'none'}
 				maxlength={MAX_CELL_TEXT}
 				spellcheck="false"
@@ -515,6 +636,8 @@
 				{onpaste}
 				onblur={() => {
 					if (open) editor.commit();
+					// What a kind has open goes with the keys.
+					editor.stopPicking();
 				}}
 			/>
 		</div>

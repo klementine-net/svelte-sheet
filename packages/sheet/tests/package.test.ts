@@ -31,6 +31,7 @@ const CORE = [
 	'parseCell',
 	'parseRange',
 	'rangeName',
+	'shiftRange',
 	// formulas
 	'createEvaluator',
 	'FUNCTIONS',
@@ -51,16 +52,31 @@ const CORE = [
 	'byRow',
 	'cellId',
 	'checkInput',
+	'checkKind',
 	'checkRecord',
 	'checkStyle',
 	'colId',
 	'DEFAULT_WIDTH',
 	'MAX_CELL_TEXT',
+	'MAX_KIND_PROPS',
 	'MAX_WIDTH',
 	'MIN_WIDTH',
 	'NUMBER_FORMATS',
 	'Sheet',
 	'SHEET_VERSION',
+	// kinds of cells: the seam, and the library's own on it
+	'CellUtil',
+	'CheckboxCellUtil',
+	'checkboxPlugin',
+	'defaultPlugins',
+	'DropdownCellUtil',
+	'dropdownPlugin',
+	'isTicked',
+	'MAX_OPTION_TEXT',
+	'MAX_OPTIONS',
+	'MAX_POINTS',
+	'SparklineCellUtil',
+	'sparklinePlugin',
 	// on the screen
 	'formatNumber',
 	'fromEditText',
@@ -91,7 +107,15 @@ const CORE = [
 ];
 
 /** What the main entry adds to the engine: the Svelte layer. */
-const SVELTE = ['Grid', 'defaultLabels'];
+const SVELTE = [
+	'Grid',
+	'defaultLabels',
+	// The library's own kinds again, here with their views.
+	'checkboxPlugin',
+	'defaultPlugins',
+	'dropdownPlugin',
+	'sparklinePlugin'
+];
 
 test('the core entry exports the engine, by these names and no others', () => {
 	assert.deepEqual(Object.keys(core).sort(), [...CORE].sort());
@@ -154,6 +178,12 @@ test('the main entry is the engine and the Svelte layer', () => {
 	for (const name of SVELTE) {
 		assert.match(source, new RegExp(`\\b${name}\\b`), `${name} is not exported`);
 	}
+	// The plugins with views are exported by name, from the Svelte layer: the engine's of the
+	// same names, which bring no views, would otherwise show through `export *`.
+	assert.match(
+		source,
+		/export \{[^}]*\bdefaultPlugins\b[^}]*\} from ['"]\.\/svelte\/plugin\.js['"]/
+	);
 });
 
 test('the core never brings Svelte or the canvas along', () => {
@@ -161,9 +191,20 @@ test('the core never brings Svelte or the canvas along', () => {
 	// entry would load Svelte. Nothing else is imported from outside the package.
 	const files = [
 		'core.js',
-		...['address', 'display', 'editor', 'errors', 'file', 'formula', 'model', 'ops', 'store'].map(
-			(name) => `core/${name}.js`
-		)
+		...[
+			'address',
+			'cell-util',
+			'display',
+			'editor',
+			'errors',
+			'file',
+			'formula',
+			'model',
+			'ops',
+			'reading',
+			'store'
+		].map((name) => `core/${name}.js`),
+		...['checkbox', 'dropdown', 'index', 'sparkline'].map((name) => `cells/${name}.js`)
 	];
 	const outside = new Set<string>();
 	for (const file of files) {

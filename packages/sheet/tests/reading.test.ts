@@ -1,6 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cellId, colId, DEFAULT_WIDTH, Editor, type SheetRecord } from '../src/lib/core.ts';
+import {
+	cellId,
+	colId,
+	DEFAULT_WIDTH,
+	Editor,
+	parseCell,
+	SheetError,
+	type SheetRecord
+} from '../src/lib/core.ts';
 
 /*
  * What the editor reads of its sheet is kept up to date change by change (core/reading.ts),
@@ -21,7 +29,10 @@ function read(editor: Editor) {
 				editor.input(row, col),
 				editor.styleOf(row, col) ?? null,
 				editor.value(row, col),
-				editor.shown(row, col)
+				editor.kindOf(row, col) ?? null,
+				editor.shown(row, col),
+				editor.kindCell(row, col) ?? null,
+				editor.invalid(row, col)
 			]);
 		}
 	}
@@ -50,25 +61,36 @@ function fresh(editor: Editor): Editor {
 function readSheet(editor: Editor) {
 	const { sheet } = editor;
 	const values = sheet.evaluator();
-	const used = sheet.used();
+	// The part of the sheet with something in it: something typed, or a cell of a kind.
+	const filled = sheet
+		.cells()
+		.filter((cell) => cell.input !== '' || cell.kind !== undefined)
+		.map((cell) => parseCell(cell.id.slice(5))!);
+	const bottom = Math.max(0, ...filled.map((pos) => pos.row));
+	const right = Math.max(0, ...filled.map((pos) => pos.col));
 	const cells: unknown[] = [];
 	for (let row = 0; row < ROWS + 3; row++) {
 		for (let col = 0; col < COLS + 3; col++) {
-			cells.push([sheet.input(row, col), sheet.style(row, col) ?? null, values.value(row, col)]);
+			cells.push([
+				sheet.input(row, col),
+				sheet.style(row, col) ?? null,
+				values.value(row, col),
+				sheet.kind(row, col) ?? null
+			]);
 		}
 	}
 	const far = (edge: number, selected: number[]) => Math.max(edge, ...selected.map((n) => n + 2));
 	const at = [editor.anchor.peek(), editor.focus.peek()];
 	return {
 		rows: far(
-			Math.max(60, (used?.bottom ?? 0) + 21),
+			Math.max(60, bottom + 21),
 			at.map((pos) => pos.row)
 		),
 		cols: far(
-			Math.max(26, (used?.right ?? 0) + 3),
+			Math.max(26, right + 3),
 			at.map((pos) => pos.col)
 		),
-		empty: used === null,
+		empty: filled.length === 0,
 		widths: Array.from({ length: COLS + 3 }, (_, col) => sheet.width(col)),
 		cells
 	};
@@ -79,23 +101,41 @@ function same(editor: Editor, after: string) {
 	assert.deepEqual(mine, read(fresh(editor)), `after ${after}`);
 	const { drawn, cells, ...rest } = mine;
 	assert.deepEqual(
-		{ ...rest, cells: cells.map((cell) => (cell as unknown[]).slice(0, 3)) },
+		{ ...rest, cells: cells.map((cell) => (cell as unknown[]).slice(0, 4)) },
 		readSheet(editor),
 		`after ${after}, against the store`
 	);
-	// What is drawn is every cell that shows something, row by row, left to right.
+	// What is drawn is every cell that shows something, row by row, left to right: words, or
+	// a kind this editor knows (a box nobody ticked is drawn). A cell its kind does not hold
+	// is drawn as words, marked.
 	const shown = [];
 	for (let row = 0; row < ROWS + 3; row++) {
 		const line = [];
 		// A paste near the right edge of the part written to reaches past it.
 		for (let col = 0; col < COLS * 3; col++) {
 			const text = editor.shown(row, col).text;
-			if (text !== '') line.push({ row, col, text });
+			const kind = editor.sheet.kind(row, col);
+			let known: string | undefined;
+			if (kind && editor.hasUtil(kind.kind)) {
+				try {
+					editor.util(kind.kind).checkProps(kind.props ?? {});
+					known = kind.kind;
+				} catch {
+					// Settings its kind does not take: a plain cell here.
+				}
+			}
+			if (text === '' && !known) continue;
+			line.push({ row, col, text, kind: known, invalid: editor.invalid(row, col) });
 		}
 		if (line.length > 0) shown.push(line);
 	}
 	assert.deepEqual(
-		drawn.map((line) => line.cells.map(({ row, col, shown }) => ({ row, col, text: shown.text }))),
+		drawn.map((line) =>
+			line.cells.map(({ row, col, shown, kind, invalid, props }) => {
+				assert.equal(props !== undefined, kind !== undefined && !invalid, 'a view or a mark');
+				return { row, col, text: shown.text, kind, invalid: invalid === true };
+			})
+		),
 		shown,
 		`after ${after}, what is drawn`
 	);
@@ -117,6 +157,15 @@ function random(seed: number) {
 		chance: (p: number) => next() < p
 	};
 }
+
+/** A kind to set on cells, with its settings: the library's own, none, and one no plugin brings. */
+const KINDS: [string | null, Record<string, unknown>?][] = [
+	['checkbox'],
+	['dropdown', { options: ['1', 'word', 'TRUE'] }],
+	['sparkline', { range: 'A1:C4' }],
+	[null],
+	[null]
+];
 
 const INPUTS = [
 	'1',
@@ -171,6 +220,27 @@ test('an editor reads the same as one handed its records fresh, whatever was don
 				);
 			},
 			width: () => editor.setWidth(dice.below(COLS), dice.pick([null, 60, 180, 240])),
+			'a kind': () => {
+				range();
+				editor.setKind(...dice.pick(KINDS));
+			},
+			'a value through a kind': () => {
+				try {
+					editor.setValue(cell(), dice.pick([true, false, 1, 'word', null, '=A1']));
+				} catch (error) {
+					// The cell's kind does not hold it: refused, and nothing changed.
+					assert.ok(error instanceof SheetError && error.code === 'value_invalid');
+				}
+			},
+			'Space and Enter': () => {
+				range();
+				editor.key({ key: ' ' });
+				// Enter opens a dropdown's list; the arrows and Enter pick from it.
+				if (editor.key({ key: 'Enter' }) && editor.picking.peek()) {
+					editor.key({ key: 'ArrowDown' });
+					editor.key({ key: 'Enter' });
+				} else editor.cancel();
+			},
 			undo: () => editor.undo(),
 			redo: () => editor.redo(),
 			'a block from a script': () => {
@@ -192,6 +262,19 @@ test('an editor reads the same as one handed its records fresh, whatever was don
 					'remote'
 				);
 			},
+			'a kind from someone else': () => {
+				const at = cell();
+				// One this editor knows, one it does not, and one with settings its kind refuses.
+				const kind = dice.pick([
+					{ kind: 'checkbox' },
+					{ kind: 'mystery', props: { any: 'thing' } },
+					{ kind: 'dropdown', props: { options: 'not a list' } }
+				]);
+				editor.store.put(
+					[{ id: cellId(at.row, at.col), type: 'cell', input: dice.pick(INPUTS), ...kind }],
+					'remote'
+				);
+			},
 			'a removal from someone else': () => {
 				const at = cell();
 				editor.store.remove([cellId(at.row, at.col), colId(dice.below(COLS))], 'remote');
@@ -200,7 +283,13 @@ test('an editor reads the same as one handed its records fresh, whatever was don
 				const records: SheetRecord[] = [];
 				for (let n = dice.below(12); n > 0; n--) {
 					const at = cell();
-					records.push({ id: cellId(at.row, at.col), type: 'cell', input: dice.pick(INPUTS) });
+					const [kind, props] = dice.pick(KINDS);
+					records.push({
+						id: cellId(at.row, at.col),
+						type: 'cell',
+						input: dice.pick(INPUTS),
+						...(kind ? { kind, ...(props ? { props } : {}) } : {})
+					});
 				}
 				// The same cell twice is one cell: the later record.
 				editor.loadDocument([...new Map(records.map((record) => [record.id, record])).values()]);
@@ -241,6 +330,22 @@ test('the used part shrinks when the cells on its edge are emptied, and is gone 
 	same(editor, 'the rightmost cell emptied, its style kept');
 	editor.selectAll();
 	assert.deepEqual(editor.range, { top: 0, left: 0, bottom: 1, right: 1 });
+
+	// A cell of a kind is on the sheet with nothing typed in it: the used part reaches it, and
+	// lets go of it when the kind is taken off.
+	editor.select({ row: 70, col: 30 });
+	editor.setKind('checkbox');
+	assert.equal(editor.rows, 70 + 21);
+	assert.equal(editor.cols, 33);
+	same(editor, 'a box far out');
+	editor.selectAll();
+	assert.deepEqual(editor.range, { top: 0, left: 0, bottom: 70, right: 30 });
+	editor.select({ row: 70, col: 30 });
+	editor.setKind(null);
+	assert.equal(editor.rows, 72, 'only the selection holds the sheet out there now');
+	editor.select({ row: 0, col: 0 });
+	assert.equal(editor.rows, 60);
+	same(editor, 'the box taken off');
 
 	editor.store.remove(['cell:B2']);
 	assert.equal(editor.empty, true);
@@ -294,4 +399,27 @@ test('a change costs what it changed: typing into a large sheet does not read it
 		editor.drawn(0, 40);
 	}
 	assert.equal(snapshots, 0, 'no step of typing, reading and drawing takes the whole sheet');
+	// A cell's kind costs what it changed too: set, ticked, picked from, emptied, taken off,
+	// copied and pasted, with the cells drawn after each.
+	for (let n = 0; n < 20; n++) {
+		editor.select({ row: n, col: 5 });
+		editor.select({ row: n + 2, col: 6 }, true);
+		editor.setKind('checkbox');
+		editor.key({ key: ' ' });
+		editor.setValue({ row: n, col: 5 }, false);
+		editor.drawn(0, 40);
+		editor.setKind('dropdown', { options: ['a', 'b'] });
+		editor.key({ key: 'Enter' });
+		editor.key({ key: 'ArrowDown' });
+		editor.key({ key: 'Enter' });
+		assert.equal(editor.input(n, 5), 'a');
+		editor.paste(editor.copy());
+		editor.setKind('sparkline', { range: 'A1:A900' });
+		assert.equal(editor.values('A1:A900').length, 900);
+		editor.drawn(0, 40);
+		editor.key({ key: 'Delete' });
+		editor.key({ key: 'Delete' });
+		assert.equal(editor.kindOf(n, 5), undefined);
+	}
+	assert.equal(snapshots, 0, 'nor does any step of working a cell through its kind');
 });

@@ -7,6 +7,10 @@ import type { Diff } from './store.ts';
  * kept beside the store and brought up to date by the store's own diffs. A change costs what
  * it changed, however large the sheet is; nothing here reads the whole sheet again.
  *
+ * The part that is used holds every cell with something in it: something typed, or a kind (a
+ * checkbox nobody ticked is on the sheet all the same). A cell that only has a style is not
+ * in it.
+ *
  * It holds the store's records themselves, not copies. A record whose id is not the one the
  * sheet writes for a place (`cell:B3`, `col:B`) is left out: it is nowhere on a grid.
  */
@@ -26,6 +30,9 @@ function colOf(id: string): number | undefined {
 	return col !== undefined && colId(col) === id ? col : undefined;
 }
 
+/** True for a cell with something in it: something typed, or a kind of its own. */
+const filled = (cell: CellRecord) => cell.input !== '' || cell.kind !== undefined;
+
 /** Where `col` is in a row's columns, or where it would go: the first place not left of it. */
 export function place(cols: readonly number[], col: number): number {
 	let low = 0;
@@ -42,8 +49,8 @@ export class Reading {
 	#rows = new Map<number, { cols: number[]; cells: CellRecord[] }>();
 	#widths = new Map<number, number>();
 
-	/** How many cells have something typed into them. */
-	#typed = 0;
+	/** How many cells have something in them. */
+	#filled = 0;
 	// The smallest range that holds them. `#stale` when a cell on its edge went: it is then
 	// looked for again, once, when someone asks.
 	#top = 0;
@@ -95,10 +102,13 @@ export class Reading {
 		return this.#widths.get(col);
 	}
 
-	/** The smallest range that holds every cell with something typed into it; null when there is none. */
+	/**
+	 * The smallest range that holds every cell with something in it (typed, or of a kind); null
+	 * when there is none.
+	 */
 	get used(): Range | null {
 		if (this.#used !== undefined) return this.#used;
-		if (this.#typed === 0) return (this.#used = null);
+		if (this.#filled === 0) return (this.#used = null);
 		if (this.#stale) this.#measure();
 		return (this.#used = {
 			top: this.#top,
@@ -127,14 +137,14 @@ export class Reading {
 			const at = place(cols, pos.col);
 			if (cols[at] === pos.col) {
 				// Written twice: the later one is the cell.
-				if (cells[at].input !== '') this.#untyped(pos.row, pos.col);
+				if (filled(cells[at])) this.#emptied(pos.row, pos.col);
 				cells[at] = record;
 			} else {
 				cols.splice(at, 0, pos.col);
 				cells.splice(at, 0, record);
 			}
 		}
-		if (record.input !== '') this.#nowTyped(pos.row, pos.col);
+		if (filled(record)) this.#nowFilled(pos.row, pos.col);
 	}
 
 	#remove(record: SheetRecord) {
@@ -152,7 +162,7 @@ export class Reading {
 		found.cols.splice(at, 1);
 		found.cells.splice(at, 1);
 		if (found.cols.length === 0) this.#rows.delete(pos.row);
-		if (was.input !== '') this.#untyped(pos.row, pos.col);
+		if (filled(was)) this.#emptied(pos.row, pos.col);
 	}
 
 	#replace(to: CellRecord) {
@@ -167,16 +177,16 @@ export class Reading {
 		}
 		const was = found.cells[at];
 		found.cells[at] = to;
-		if (was.input !== '' && to.input === '') this.#untyped(pos.row, pos.col);
-		else if (was.input === '' && to.input !== '') this.#nowTyped(pos.row, pos.col);
+		if (filled(was) && !filled(to)) this.#emptied(pos.row, pos.col);
+		else if (!filled(was) && filled(to)) this.#nowFilled(pos.row, pos.col);
 	}
 
-	/** A cell has something typed into it that had nothing: the used part reaches it. */
-	#nowTyped(row: number, col: number) {
-		this.#typed++;
+	/** A cell has something in it that had nothing: the used part reaches it. */
+	#nowFilled(row: number, col: number) {
+		this.#filled++;
 		this.#used = undefined;
 		if (this.#stale) return;
-		if (this.#typed === 1) {
+		if (this.#filled === 1) {
 			this.#top = this.#bottom = row;
 			this.#left = this.#right = col;
 			return;
@@ -187,11 +197,11 @@ export class Reading {
 		if (col > this.#right) this.#right = col;
 	}
 
-	/** A cell lost what was typed into it. Only one on the edge can make the used part smaller. */
-	#untyped(row: number, col: number) {
-		this.#typed--;
+	/** A cell lost what was in it. Only one on the edge can make the used part smaller. */
+	#emptied(row: number, col: number) {
+		this.#filled--;
 		this.#used = undefined;
-		if (this.#typed === 0) this.#stale = false;
+		if (this.#filled === 0) this.#stale = false;
 		else if (
 			row === this.#top ||
 			row === this.#bottom ||
@@ -202,7 +212,7 @@ export class Reading {
 		}
 	}
 
-	/** Finds the used part again: each row's first and last cell with something typed. */
+	/** Finds the used part again: each row's first and last cell with something in it. */
 	#measure() {
 		let top = Infinity;
 		let left = Infinity;
@@ -210,10 +220,10 @@ export class Reading {
 		let right = -1;
 		for (const [row, { cols, cells }] of this.#rows) {
 			let first = 0;
-			while (first < cells.length && cells[first].input === '') first++;
+			while (first < cells.length && !filled(cells[first])) first++;
 			if (first === cells.length) continue;
 			let last = cells.length - 1;
-			while (cells[last].input === '') last--;
+			while (!filled(cells[last])) last--;
 			if (row < top) top = row;
 			if (row > bottom) bottom = row;
 			if (cols[first] < left) left = cols[first];
