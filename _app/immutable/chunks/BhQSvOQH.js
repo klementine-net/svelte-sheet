@@ -1,0 +1,1 @@
+import{At as e,kt as t}from"./BulD7rtO.js";var n=Symbol.for(`phosphor-svelte:ctx`);function r(){return e(n)?t(n):{}}var i=`https://github.com/klementine-net/svelte-sheet`;export{r as n,i as t};

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="color-scheme" content="light dark" />
+		<link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+		<link href="../_app/immutable/entry/start.3iPHW157.js" rel="modulepreload">
+		<link href="../_app/immutable/entry/payload.DSmR2FwN.js" rel="modulepreload">
+		<link href="../_app/immutable/chunks/DUTjbZNf.js" rel="modulepreload">
+		<link href="../_app/immutable/chunks/CDmpuZVE.js" rel="modulepreload">
+		<link href="../_app/immutable/chunks/CQvq_cjE.js" rel="modulepreload">
+		<link href="../_app/immutable/chunks/BulD7rtO.js" rel="modulepreload">
+		<link href="../_app/immutable/entry/app.iaRiy659.js" rel="modulepreload">
+		<link href="../_app/immutable/nodes/0.CHjAzCVS.js" rel="modulepreload">
+		<link href="../_app/immutable/chunks/BrvMbo8F.js" rel="modulepreload">
+		<link href="../_app/immutable/chunks/BhQSvOQH.js" rel="modulepreload">
+		<link href="../_app/immutable/chunks/t0-HLAH_.js" rel="modulepreload">
+		<link href="../_app/immutable/nodes/3.DQL_LU0k.js" rel="modulepreload">
+		<link href="../_app/immutable/chunks/C1L5EBZq.js" rel="modulepreload">
+		<link href="../_app/immutable/chunks/B_D3SYC0.js" rel="modulepreload">
+		<link href="../_app/immutable/chunks/ien3YpVL.js" rel="modulepreload">
+		<link href="../_app/immutable/chunks/xQx41qch.js" rel="modulepreload">
+		<!--1s3o5b9--><!--[0--><meta name="description" content="What svelte-sheet is, what it can do, and where it stands."/><!--]--><!----><title>Introduction · svelte-sheet</title>
+		<link href="../_app/immutable/assets/0.BGgM31ew.css" rel="stylesheet">
+		<link href="../_app/immutable/assets/early-notice.FPIXSAHO.css" rel="stylesheet">
+	<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "597da3a96c234d3ca16094a7722884af"}'></script></head>
+	<body data-sveltekit-preload-data="hover">
+		<div style="display: contents"><!--[--><!--[--><!--[0--><!--[--><header class="sticky top-0 z-20 h-(--site-header) bg-(--paper-veil) backdrop-blur-md supports-[not(backdrop-filter:blur(1px))]:bg-paper"><div class="mx-auto flex h-full max-w-(--site-max) items-center justify-between px-(--site-margin) md:px-8"><a href="../" class="text-[0.9375rem] leading-5 font-semibold tracking-[-0.01em]">svelte-sheet</a> <nav aria-label="Site" class="hidden items-center gap-7 md:flex"><a href="../docs/" class="text-[0.9375rem] leading-5 text-ink2 hover:text-ink aria-[current=page]:text-ink aria-[current=page]:font-semibold" aria-current="page">Docs</a> <a href="../demo/" class="text-[0.9375rem] leading-5 text-ink2 hover:text-ink aria-[current=page]:text-ink aria-[current=page]:font-semibold">Demo</a> <a href="https://github.com/klementine-net/svelte-sheet" class="text-[0.9375rem] leading-5 text-ink2 hover:text-ink aria-[current=page]:text-ink aria-[current=page]:font-semibold">GitHub</a></nav> <div class="md:hidden"><!--[--><!--[--><!--$s1--><!--[-1--><button class="button -mr-3" data-kind="quiet" id="bits-s1" aria-haspopup="dialog" aria-expanded="false" data-dialog-trigger="" data-state="closed"><svg xmlns="http://www.w3.org/2000/svg" role="img" width="1em" height="1em" fill="currentColor" viewBox="0 0 256 256" aria-hidden="true"><!--[-1--><!--]--><rect width="256" height="256" fill="none"></rect><!--[4--><path d="M224,128a8,8,0,0,1-8,8H40a8,8,0,0,1,0-16H216A8,8,0,0,1,224,128ZM40,72H216a8,8,0,0,0,0-16H40a8,8,0,0,0,0,16ZM216,184H40a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16Z"></path><!--]--></svg><!---->Menu<!----></button><!--]--><!--]--> <!--[--><!--[-1--><!--]--><!--]--><!----><!--]--></div></div></header><!----> <!--[0--><div class="mx-auto grid max-w-(--site-max) px-(--site-margin) pt-8 pb-24 md:grid-cols-[var(--site-sidebar)_minmax(0,1fr)] md:gap-(--site-gap) md:px-8 md:pt-12"><aside class="hidden md:block"><div class="sticky top-[calc(var(--site-header)+3rem)]"><nav aria-label="Documentation" class="flex flex-col gap-8"><!--[--><div><h2 class="mb-2 text-label text-ink3">Start</h2> <ul class="flex flex-col gap-0.5"><!--[--><li><a href="../docs/" aria-current="page" class="-mx-2 block rounded-sm px-2 py-1.5 text-[0.9375rem] leading-5 text-ink2 hover:text-ink aria-[current=page]:bg-recess aria-[current=page]:font-semibold aria-[current=page]:text-ink">Introduction</a></li><li><a href="../docs/start/" class="-mx-2 block rounded-sm px-2 py-1.5 text-[0.9375rem] leading-5 text-ink2 hover:text-ink aria-[current=page]:bg-recess aria-[current=page]:font-semibold aria-[current=page]:text-ink">Getting started</a></li><!--]--></ul></div><div><h2 class="mb-2 text-label text-ink3">Guides</h2> <ul class="flex flex-col gap-0.5"><!--[--><li><a href="../docs/concepts/" class="-mx-2 block rounded-sm px-2 py-1.5 text-[0.9375rem] leading-5 text-ink2 hover:text-ink aria-[current=page]:bg-recess aria-[current=page]:font-semibold aria-[current=page]:text-ink">How it is built</a></li><li><a href="../docs/scripting/" class="-mx-2 block rounded-sm px-2 py-1.5 text-[0.9375rem] leading-5 text-ink2 hover:text-ink aria-[current=page]:bg-recess aria-[current=page]:font-semibold aria-[current=page]:text-ink">Driving the editor</a></li><li><a href="../docs/formulas/" class="-mx-2 block rounded-sm px-2 py-1.5 text-[0.9375rem] leading-5 text-ink2 hover:text-ink aria-[current=page]:bg-recess aria-[current=page]:font-semibold aria-[current=page]:text-ink">Formulas</a></li><li><a href="../docs/kinds/" class="-mx-2 block rounded-sm px-2 py-1.5 text-[0.9375rem] leading-5 text-ink2 hover:text-ink aria-[current=page]:bg-recess aria-[current=page]:font-semibold aria-[current=page]:text-ink">Kinds of cells</a></li><li><a href="../docs/saving/" class="-mx-2 block rounded-sm px-2 py-1.5 text-[0.9375rem] leading-5 text-ink2 hover:text-ink aria-[current=page]:bg-recess aria-[current=page]:font-semibold aria-[current=page]:text-ink">Saving and syncing</a></li><li><a href="../docs/styling/" class="-mx-2 block rounded-sm px-2 py-1.5 text-[0.9375rem] leading-5 text-ink2 hover:text-ink aria-[current=page]:bg-recess aria-[current=page]:font-semibold aria-[current=page]:text-ink">Look and controls</a></li><!--]--></ul></div><div><h2 class="mb-2 text-label text-ink3">Reference</h2> <ul class="flex flex-col gap-0.5"><!--[--><li><a href="../docs/reference/" class="-mx-2 block rounded-sm px-2 py-1.5 text-[0.9375rem] leading-5 text-ink2 hover:text-ink aria-[current=page]:bg-recess aria-[current=page]:font-semibold aria-[current=page]:text-ink">API</a></li><li><a href="../docs/features/" class="-mx-2 block rounded-sm px-2 py-1.5 text-[0.9375rem] leading-5 text-ink2 hover:text-ink aria-[current=page]:bg-recess aria-[current=page]:font-semibold aria-[current=page]:text-ink">What is built</a></li><!--]--></ul></div><!--]--></nav><!----></div></aside> <main class="min-w-0"><!--[--><!--[-1--><!--[--><article class="prose min-w-0"><!--[0--><h1>Introduction</h1> <p class="!mt-3 text-title font-normal text-ink2">What svelte-sheet is, what it can do, and where it stands.</p><!--]--> <div class="doc-body"><p>svelte-sheet is a spreadsheet for Svelte: the engine of one, and a grid to put it on a page.
+You type into cells, write formulas that work out as you type, show numbers the reader’s way,
+undo, copy and paste, and open and save files. A cell can be a box to tick, a list to pick
+from or a small graph, and your app can write <a href="./kinds/">kinds of cells</a> of its own. A sheet’s
+cells are records in a store, so a sheet is saved and synced cell by cell, and a person and a
+script can work in the same one.</p> <p>The engine is plain TypeScript. It runs without Svelte and without a browser, so a server, a
+test or an AI agent’s tool reads and changes the same sheet the screen shows, with the same
+methods the grid uses.</p> <aside class="notice svelte-1iwqrpq" aria-labelledby="early-notice"><svg xmlns="http://www.w3.org/2000/svg" role="img" width="1em" height="1em" fill="currentColor" viewBox="0 0 256 256" aria-hidden="true" class="sign"><!--[-1--><!--]--><rect width="256" height="256" fill="none"></rect><!--[2--><path d="M236.8,188.09,149.35,36.22h0a24.76,24.76,0,0,0-42.7,0L19.2,188.09a23.51,23.51,0,0,0,0,23.72A24.35,24.35,0,0,0,40.55,224h174.9a24.35,24.35,0,0,0,21.33-12.19A23.51,23.51,0,0,0,236.8,188.09ZM120,104a8,8,0,0,1,16,0v40a8,8,0,0,1-16,0Zm8,88a12,12,0,1,1,12-12A12,12,0,0,1,128,192Z"></path><!--]--></svg><!----> <div><p id="early-notice" class="title svelte-1iwqrpq">Early development</p> <p class="svelte-1iwqrpq">svelte-sheet works, and it is young. Its API will change between releases without notice, and
+			parts of it are little tested: it has tests in Node and in Chrome, the grid's pass in Firefox
+			too, and it has not been through daily use, Safari or a real phone. Pin the version you
+			install, and check <a href="../docs/features/" class="svelte-1iwqrpq">what is built</a> before you rely on a part of it.</p></div></aside><!----> <h2>What it is made of</h2> <p>Two layers, structured like the <a href="https://tanstack.com" rel="nofollow">TanStack</a> libraries: a core in plain
+TypeScript that knows no framework, and a Svelte layer on top. A Svelte app imports one thing,
+and the core also comes on its own:</p> <div class="table-scroll"><table><thead><tr><th>Import</th><th>What it is</th></tr></thead><tbody><tr><td><code>@klementine/svelte-sheet</code></td><td>everything for a Svelte app: the grid, and the whole engine</td></tr><tr><td><code>@klementine/svelte-sheet/core</code></td><td>the engine alone: the sheet, the formulas, the files and the editor, in plain TypeScript with no UI framework</td></tr></tbody></table></div> <p><a href="./concepts/">How it is built</a> explains the engine in five ideas.</p> <h2>Where it stands</h2> <ul><li><strong>Tested in Node, in Chrome and in Firefox, nowhere else.</strong> The engine has its own tests,
+which need no browser, and the grid is worked in Chrome with a pointer and keys; the same
+tests pass in Firefox, where they run only when asked for. Nobody has tried it in Safari, on
+a real phone or with a screen reader. <a href="./features/">What is built</a> says
+which is which, line by line.</li> <li><strong>Built with AI.</strong> The code, the tests and these pages are written by AI coding agents
+(Claude Code), directed by the project’s maintainers. The pages are not finished: not all of
+them have been reviewed by a person yet.</li> <li><strong>The UI is yours.</strong> The library provides the engine and the grid, in plain CSS. The toolbar,
+the formula bar and the menus you build in your own design: on the editor, or by adapting the
+ones in the spreadsheet example. <a href="./start/">Getting started</a> shows both.</li> <li><strong>A small spreadsheet.</strong> 33 functions, 100,000 rows by 702 columns, one sheet per file. No
+dates, no charts, no sorting, no inserting rows.</li> <li><strong>No sync in the box.</strong> Every change is announced as a diff of records with where it came
+from, and the library sends nothing anywhere. A sync is a listener you write; <a href="./saving/">Saving and syncing</a> shows the seam.</li></ul> <h2>Credits</h2> <p>The cells are kept in the record store of <a href="https://www.npmjs.com/package/@klementine/svelte-draw" rel="nofollow">svelte-draw</a>, an infinite canvas for
+Svelte, and the undo history and the editor’s signals are that library’s too. The formula
+language is the one people know from Google Sheets, which is the reference for how a formula
+behaves. The demo’s controls use <a href="https://bits-ui.com" rel="nofollow">bits-ui</a> and <a href="https://phosphoricons.com" rel="nofollow">Phosphor</a> icons. svelte-sheet is an independent project and is not
+affiliated with Google.</p> <h2>Licence</h2> <p><a href="https://github.com/klementine-net/svelte-sheet/blob/main/LICENSE" rel="nofollow">MIT</a>. Use it, change it, ship
+it; keep the copyright notice.</p><!----></div></article> <footer class="mt-16 max-w-(--site-column) border-t border-(--line) pt-6"><nav aria-label="Pages" class="grid grid-cols-2 gap-4"><!--[-1--><span></span><!--]--> <!--[0--><a href="../docs/start/" class="group flex flex-col items-end gap-1 text-right"><span class="flex items-center gap-1 text-label text-ink3">Next<svg xmlns="http://www.w3.org/2000/svg" role="img" width="1em" height="1em" fill="currentColor" viewBox="0 0 256 256" aria-hidden="true" class="size-3.5"><!--[-1--><!--]--><rect width="256" height="256" fill="none"></rect><!--[4--><path d="M221.66,133.66l-72,72a8,8,0,0,1-11.32-11.32L196.69,136H40a8,8,0,0,1,0-16H196.69L138.34,61.66a8,8,0,0,1,11.32-11.32l72,72A8,8,0,0,1,221.66,133.66Z"></path><!--]--></svg><!----></span> <span class="text-[0.9375rem] font-semibold group-hover:underline">Getting started</span></a><!--]--></nav> <!--[0--><p class="mt-8 text-label text-ink3"><a href="https://github.com/klementine-net/svelte-sheet/edit/main/site/src/routes/docs/+page.md" class="underline-offset-2 hover:underline">Edit this page on GitHub</a></p><!--]--></footer><!--]--><!--]--><!--]--><!----></main></div><!--]--><!--]--><!--]--><!--]--><!----> <!--[-1--><!--]--><!--]-->
+			
+			<script>
+				{
+					__sveltekit_6qtq1d = {
+						base: new URL("..", location).pathname.slice(0, -1),
+						version: "1796143227963",
+						assets: "/svelte-sheet"
+					};
+
+					const element = document.currentScript.parentElement;
+
+					import("../_app/immutable/entry/start.3iPHW157.js").then(async (kit) => {
+						kit.init(__sveltekit_6qtq1d);
+						const app = await import("../_app/immutable/entry/app.iaRiy659.js");
+						kit.start(app, element, {
+							node_ids: [0, 3],
+							data: [null,null],
+							form: null,
+							error: null
+						});
+					});
+				}
+			</script>
+		</div>
+	</body>
+</html>
