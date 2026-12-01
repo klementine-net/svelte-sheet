@@ -3,14 +3,23 @@
  * setting, written like in a formula (`B2:E2`, `$B$2:$E$2`); when the cell is copied, the range
  * moves along the way a formula's references do. The cell's own value plays no part: what is
  * typed into it is kept, and the graph is drawn in its place.
+ *
+ * With `trend` set, the graph is coloured by where it ends: its cell's tone is `up` when the
+ * last number is above the first, `down` when it is below. A kind that extends this one says
+ * its own tones in `tone`.
  */
 
 import { parseRange, shiftRange } from '../core/address.ts';
-import { CellUtil, type SheetPlugin } from '../core/cell-util.ts';
+import { CellUtil, type KindCell, type SheetPlugin } from '../core/cell-util.ts';
 import { SheetError } from '../core/errors.ts';
 import type { KindProps } from '../core/model.ts';
 
-export type SparklineProps = { range: string };
+export type SparklineProps = {
+	/** The cells the graph draws, like `B2:E2`; none yet when empty. */
+	range: string;
+	/** Colours the graph by where it ends: risen or fallen from where it began. */
+	trend?: true;
+};
 
 /** How many points a sparkline's line has at most. */
 export const MAX_POINTS = 120;
@@ -23,19 +32,32 @@ export class SparklineCellUtil extends CellUtil<SparklineProps> {
 		return { range: '' };
 	}
 
-	override checkProps({ range = '' }: KindProps): SparklineProps {
+	override checkProps({ range = '', trend = false }: KindProps): SparklineProps {
 		if (typeof range !== 'string' || (range !== '' && !parseRange(range))) {
 			throw new SheetError(
 				'kind_invalid',
 				'A sparkline\'s `range` names cells on the sheet, like "B2:E2".'
 			);
 		}
-		return { range: range.toUpperCase() };
+		if (typeof trend !== 'boolean') {
+			throw new SheetError('kind_invalid', "A sparkline's `trend` is true or false.");
+		}
+		return { range: range.toUpperCase(), ...(trend ? { trend } : {}) };
 	}
 
 	/** A range that would leave the sheet stays where it was. */
-	override shift({ range }: SparklineProps, dRow: number, dCol: number): SparklineProps {
-		return { range: shiftRange(range, dRow, dCol) ?? range };
+	override shift(props: SparklineProps, dRow: number, dCol: number): SparklineProps {
+		return { ...props, range: shiftRange(props.range, dRow, dCol) ?? props.range };
+	}
+
+	/** With `trend`: `up` for a graph that ends above where it began, `down` for one below. */
+	override tone({ props }: KindCell<SparklineProps>): string | undefined {
+		if (!props.trend) return undefined;
+		const numbers = this.numbers(props);
+		const first = numbers[0];
+		const last = numbers[numbers.length - 1];
+		if (numbers.length < 2 || last === first) return undefined;
+		return last > first ? 'up' : 'down';
 	}
 
 	/** The numbers the graph draws: those of the range, row by row. */

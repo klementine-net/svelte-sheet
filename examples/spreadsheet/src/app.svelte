@@ -59,12 +59,12 @@
 			widths: { A: 200 }
 		});
 		// The kinds of cells: a box to tick, a list to pick from, the example's own stars, and
-		// a small graph of the units.
+		// a small graph of the units, coloured by whether it ends above where it began.
 		const cells = (name: string) => parseRange(name)!;
 		sheet.setKind(cells('F2:F5'), 'checkbox');
 		sheet.setKind(cells('G2:G5'), 'dropdown', { options: ['Open', 'Sent', 'Arrived'] });
 		sheet.setKind(cells('H2:H5'), 'rating', { max: 5 });
-		sheet.setKind(cells('D11'), 'sparkline', { range: 'B2:B5' });
+		sheet.setKind(cells('D11'), 'sparkline', { range: 'B2:B5', trend: true });
 		return sheet.store.snapshot();
 	}
 

@@ -93,7 +93,8 @@
 			// A kind the cell already is keeps its setting; a new one starts from the cells.
 			if (next === 'dropdown' && name !== next) editor.setKind(next, { options: optionsHere() });
 			else if (next === 'sparkline' && name !== next) {
-				editor.setKind(next, { range: numbersBeside() });
+				// Coloured by its trend: green where it ends above where it began, red below.
+				editor.setKind(next, { range: numbersBeside(), trend: true });
 			} else editor.setKind(next, name === next ? kind?.props : undefined);
 		} catch (error) {
 			if (!(error instanceof SheetError)) throw error;
@@ -110,7 +111,11 @@
 			.map((option) => option.trim())
 			.filter((option) => option !== '');
 		try {
-			editor.setKind(name, name === 'dropdown' ? { options } : { range: text.trim() });
+			// The setting that is typed changes; what else the kind keeps on the cell stays.
+			editor.setKind(name, {
+				...kind?.props,
+				...(name === 'dropdown' ? { options } : { range: text.trim() })
+			});
 			refused = false;
 		} catch (error) {
 			if (!(error instanceof SheetError)) throw error;

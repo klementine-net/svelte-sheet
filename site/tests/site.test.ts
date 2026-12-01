@@ -241,7 +241,7 @@ test('every example on the kinds page runs the code it shows, and the page’s o
 	await on('/docs/kinds/', {}, async (page) => {
 		const buttons = page.getByRole('button', { name: 'Run' });
 		const answers = page.locator('[aria-live="polite"]');
-		assert.equal(await buttons.count(), 3);
+		assert.equal(await buttons.count(), 4);
 		// An example is brought to the bottom of the screen, under the sheet, before it is run.
 		const run = async (at: number) => {
 			await buttons.nth(at).evaluate((button) => button.scrollIntoView({ block: 'end' }));
@@ -294,6 +294,23 @@ test('every example on the kinds page runs the code it shows, and the page’s o
 				.textContent()
 				.then((t) => t?.trim()),
 			'9'
+		);
+		// Coloured by their trend: the first week ends above where it began, the second below.
+		await run(3);
+		assert.equal(await answers.nth(3).textContent(), 'G2 stands up, G3 stands down.');
+		assert.deepEqual(
+			await sheet
+				.locator('.ks-cell[data-cell="sparkline"]')
+				.evaluateAll((graphs) =>
+					graphs.map((graph) => [
+						graph.getAttribute('data-tone'),
+						getComputedStyle(graph.querySelector('polyline')!).stroke
+					])
+				),
+			[
+				['up', 'rgb(47, 125, 82)'],
+				['down', 'rgb(178, 58, 46)']
+			]
 		);
 		// The code shown is the files that ran: the kind's class, its view, its plugin.
 		const shown = (await page.locator('pre.shiki').allTextContents()).join('\n');

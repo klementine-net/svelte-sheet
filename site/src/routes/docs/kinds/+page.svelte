@@ -6,6 +6,7 @@
 	import own from '#lib/examples/kinds/own.ts';
 	import { ratingPlugin } from '#lib/examples/kinds/plugin.ts';
 	import refuse from '#lib/examples/kinds/refuse.ts';
+	import tone from '#lib/examples/kinds/tone.ts';
 	import use from '#lib/examples/kinds/use.ts';
 
 	let { data } = $props();
@@ -57,8 +58,11 @@
 			<tr>
 				<td><code>sparkline</code></td>
 				<td>anything: the graph is drawn in its place</td>
-				<td><code>range</code>: the cells it draws, like <code>B2:E2</code></td>
-				<td>A line of the range's numbers. Copied, its range moves along.</td>
+				<td>
+					<code>range</code>: the cells it draws, like <code>B2:E2</code>;
+					<code>trend</code>: coloured by where it ends
+				</td>
+				<td>A line of the range's numbers, with a wash under it. Copied, its range moves along.</td>
 			</tr>
 		</tbody>
 	</table>
@@ -141,6 +145,11 @@ const editor = new Editor({ plugins: [...defaultPlugins, ratingPlugin] });
 				<td>nothing opens</td>
 			</tr>
 			<tr>
+				<td><code>tone(cell)</code></td>
+				<td>a name for how the cell stands, for the stylesheet to colour by</td>
+				<td>it stands as usual</td>
+			</tr>
+			<tr>
 				<td><code>shift(props, dRow, dCol)</code></td>
 				<td>the settings of a copy that lands somewhere else, for a kind that names other cells</td>
 				<td>the same settings</td>
@@ -168,6 +177,44 @@ const editor = new Editor({ plugins: [...defaultPlugins, ratingPlugin] });
 		<code>editor.invalid(row, col)</code> says whether a cell is marked. The colour of the mark is
 		<code>--ks-mark</code>
 		on <code>.ks-root</code>.
+	</p>
+
+	<h2>Colour by what a cell holds</h2>
+	<p>
+		A kind can say how its cell stands: <code>tone</code> answers a name, worked out from what the
+		cell holds or reads. The grid puts the name on the cell as <code>data-tone</code>, and the
+		stylesheet gives it a colour: <code>--ks-tone</code> is what the library's views draw in. The
+		sparkline says <code>up</code> and <code>down</code> when its <code>trend</code> setting is on, for
+		a graph that ends above or below where it began:
+	</p>
+	<ScriptRunner {editor} code={data.code.tone} run={tone} />
+	<p>
+		A condition of your own is a class that extends a kind and says its own tones, and a line of CSS
+		that gives the tone its colour. Brought under the library's own name, the kind is drawn by the
+		library's view:
+	</p>
+	<pre class="code"><code
+			>{`/** A graph that turns red when it ends under 100. */
+class StockSparkline extends SparklineCellUtil {
+	override tone(cell: KindCell<SparklineProps>) {
+		return (this.numbers(cell.props).at(-1) ?? 0) < 100 ? 'low' : super.tone(cell);
+	}
+}
+
+const editor = new Editor({
+	plugins: [checkboxPlugin, dropdownPlugin, { ...sparklinePlugin, cells: [StockSparkline] }]
+});`}</code
+		></pre>
+	<pre class="code"><code
+			>{`.ks-cell[data-tone='low'] {
+	--ks-tone: #b23a2e;
+}`}</code
+		></pre>
+	<p>
+		The colours of <code>up</code> and <code>down</code> are <code>--ks-up</code> and
+		<code>--ks-down</code> on <code>.ks-root</code>. A view of your own draws in the same colour
+		with
+		<code>var(--ks-tone, var(--ks-ink))</code>.
 	</p>
 
 	<h2>Something that opens at the cell</h2>

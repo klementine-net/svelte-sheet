@@ -34,6 +34,8 @@ the grid does not reach it.) The typeface is the page's.
 	--ks-line-strong: rgb(36 35 29 / 0.18); /* under the letters, beside the numbers */
 	--ks-select: #24231d; /* the selection, and the cell open for typing */
 	--ks-mark: #24231d; /* the mark on a cell whose kind does not hold its value */
+	--ks-up: #2f7d52; /* what a kind colours as risen: a graph with a trend */
+	--ks-down: #b23a2e; /* what a kind colours as fallen */
 }
 ```
 

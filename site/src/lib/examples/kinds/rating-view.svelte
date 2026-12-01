@@ -8,18 +8,34 @@
 </script>
 
 {#each { length: cell.props.max }, i (i)}
-	<button class:given={i < stars} onclick={() => editor.setValue(cell, i + 1)}>★</button>
+	<button
+		class:given={i < stars}
+		aria-label="{i + 1} of {cell.props.max}"
+		onclick={() => editor.setValue(cell, i + 1)}
+	>
+		<svg viewBox="0 0 16 16" width="16">
+			<path d="M8 3 9.6 6.2l3.6.5-2.6 2.6.6 3.6L8 11.2l-3.2 1.7.6-3.6-2.6-2.6 3.6-.5z" />
+		</svg>
+	</button>
 {/each}
 
 <style>
 	button {
-		padding: 0;
+		display: grid;
+		padding: 0 1px;
 		border: 0;
 		background: none;
-		font: inherit;
-		color: var(--ks-line-strong);
+		/* The grid's own colours: its ground with a little of its ink, and the ink. */
+		color: color-mix(in oklab, var(--ks-ink) 16%, var(--ks-ground));
 	}
 	.given {
 		color: var(--ks-ink);
+	}
+	/* The round stroke softens the star's points. */
+	path {
+		fill: currentColor;
+		stroke: currentColor;
+		stroke-width: 1.7;
+		stroke-linejoin: round;
 	}
 </style>

@@ -27,7 +27,7 @@ was checked.
 | Notes, links, pictures  | No     | A cell holds a value, a style and a kind.                                                                                                                                                                                                                                               |
 | Checkboxes              | Partly | A cell of the kind `checkbox` is TRUE or FALSE; a press on the box or Space ticks it. A box nobody ticked yet is blank. Missing: values of your own for ticked and unticked.                                                                                                            |
 | Dropdowns               | Partly | A cell of the kind `dropdown` takes one of up to 500 options, picked from a list at the cell. What is typed instead is kept and marked, where Sheets refuses it unless it is set to warn. The options are the cell's own settings, not read from a range, and a cell holds one of them. |
-| Small graphs in a cell  | Partly | A cell of the kind `sparkline` draws the numbers of a range as a line. In Sheets this is a function, `SPARKLINE`, with bars, columns and options; here it is a kind, and a line.                                                                                                        |
+| Small graphs in a cell  | Partly | A cell of the kind `sparkline` draws the numbers of a range as a line with a wash under it, coloured by its trend when asked to. In Sheets this is a function, `SPARKLINE`, with bars, columns and options; here it is a kind, and a line.                                              |
 | Kinds of your own       | Yes    | An app writes its own kinds of cells on the seam the three above use: a class in the engine, a view on the screen, a plugin.                                                                                                                                                            |
 | Data validation         | Partly | A kind says which values its cell holds, and a cell that holds another is marked. A kind is set cell by cell: no rule over a range, no rule by a formula.                                                                                                                               |
 | Insert and delete       | No     | Rows and columns cannot be inserted, deleted or moved; references are never rewritten for that.                                                                                                                                                                                         |
@@ -71,20 +71,20 @@ Where a formula behaves differently from Sheets, beyond what is missing above:
 
 ## How cells are shown
 
-| Feature                    | Sheet  | What is there, what is missing                                                                      |
-| -------------------------- | ------ | --------------------------------------------------------------------------------------------------- |
-| Bold, italic               | Yes    |                                                                                                     |
-| Underline, strikethrough   | No     |                                                                                                     |
-| Typeface, size, colour     | No     | One typeface (the page's), one size, one ink. No fill colour, no borders.                           |
-| Alignment                  | Partly | Left, centre, right; by content when not set (numbers right, text left). No vertical alignment.     |
-| Text that does not fit     | Partly | Text runs on over empty cells to its right; numbers are cut at the cell's edge. No wrapping.        |
-| Number formats             | Partly | Automatic, number, percent, euro, US dollar, with 0 to 10 decimal places. No custom formats.        |
-| Numbers by language        | Yes    | Shown with the reader's separators; a number typed with a decimal comma is one where that is usual. |
-| Conditional formatting     | No     |                                                                                                     |
-| Column width               | Yes    | 48 to 640 px, by dragging the edge of a column's letter or from code. No fit to content.            |
-| Row height                 | No     | Every row is 30 px high; that is what lets the grid draw only the rows in view.                     |
-| Freezing, hiding, grouping | No     | The column letters and row numbers stay in view; no frozen rows or columns of cells.                |
-| Light and dark             | Yes    | `scheme` on the grid: light, dark, or the system's.                                                 |
+| Feature                    | Sheet  | What is there, what is missing                                                                                                                                                                                        |
+| -------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bold, italic               | Yes    |                                                                                                                                                                                                                       |
+| Underline, strikethrough   | No     |                                                                                                                                                                                                                       |
+| Typeface, size, colour     | No     | One typeface (the page's), one size, one ink. No fill colour, no borders.                                                                                                                                             |
+| Alignment                  | Partly | Left, centre, right; by content when not set (numbers right, text left). No vertical alignment.                                                                                                                       |
+| Text that does not fit     | Partly | Text runs on over empty cells to its right; numbers are cut at the cell's edge. No wrapping.                                                                                                                          |
+| Number formats             | Partly | Automatic, number, percent, euro, US dollar, with 0 to 10 decimal places. No custom formats.                                                                                                                          |
+| Numbers by language        | Yes    | Shown with the reader's separators; a number typed with a decimal comma is one where that is usual.                                                                                                                   |
+| Conditional formatting     | Partly | A kind can colour its cells by a condition: it names how a cell stands (its tone), and the stylesheet colours by that. The sparkline does, by its trend. No rules a person sets on a range, and none for plain cells. |     |
+| Column width               | Yes    | 48 to 640 px, by dragging the edge of a column's letter or from code. No fit to content.                                                                                                                              |
+| Row height                 | No     | Every row is 30 px high; that is what lets the grid draw only the rows in view.                                                                                                                                       |
+| Freezing, hiding, grouping | No     | The column letters and row numbers stay in view; no frozen rows or columns of cells.                                                                                                                                  |
+| Light and dark             | Yes    | `scheme` on the grid: light, dark, or the system's.                                                                                                                                                                   |
 
 ## The grid
 
@@ -130,7 +130,7 @@ Where a formula behaves differently from Sheets, beyond what is missing above:
 
 ## How it was checked
 
-In Node (`pnpm test`), 173 tests:
+In Node (`pnpm test`), 174 tests:
 
 - **The formula engine**: 63 tests, written against what Google Sheets does: operators and
   their order, coercions, every function, errors, circles, a chain down all 100,000 rows,
@@ -144,15 +144,14 @@ In Node (`pnpm test`), 173 tests:
   settings are refused (`kind_invalid`), the trip into a file and back, CSV unchanged by a
   kind, a kind synced between an app that has it and one that has not, and a range's name
   moved like a formula's references.
-- **The editor**: 46 tests drive it as the grid and a toolbar do, on the source with no Svelte
+- **The editor**: 47 tests drive it as the grid and a toolbar do, on the source with no Svelte
   and no browser: typing and keeping an entry, the selection, every key, the reader's
   language, formats, copy, cut and paste, undo steps, a document loaded whole, the cells of
   the columns in view, and that a reader of the sheet follows one signal however many cells
-  it looked at. Eighteen of them are the kinds: a kind set and taken off as one step, the
+  it looked at. Nineteen of them are the kinds: a kind set and taken off as one step, the
   three refusals (`kind_unknown`, `kind_invalid`, `value_invalid`), a value kept and marked,
   Space on boxes, a list worked by keys and everything that closes it, a list holding every one of its own options however the option is written (`007`, `10%`, `=x`), Delete twice, kinds
-  through copy, cut and paste, a formula reading a cell of a kind, the values of a range, the
-  sparkline's line, a kind written in the test file, and a kind the editor does not know.
+  through copy, cut and paste, a formula reading a cell of a kind, the values of a range, the sparkline's line, a kind's tone (a graph up or down by its trend, a tone of a kind's own), a kind written in the test file, and a kind the editor does not know.
 - **What the editor reads**: 4 tests. The editor keeps what it reads up to date change by
   change. After each of 2,400 steps taken by chance (typing, emptying, cutting, pasting,
   styles, widths, kinds set and taken off, values written through a kind, Space and Enter,
@@ -201,8 +200,7 @@ follows them:
   downloads the sheet and a CSV; the sheet is kept in the browser over a reload; the links to
   the documentation and to the code stand at the far end of the tools, each names itself, and
   a press on one leaves the keys with the grid.
-- **Kinds of cells**: a box, a list, the example's stars and a small graph drawn in their
-  cells, in light and dark; the graph follows the cells it reads. A press on a box ticks it, two presses are two, a press beside it only selects, and with Shift a press on a box stretches the selection and ticks nothing; Space ticks the selection's boxes; the
+- **Kinds of cells**: a box, a list, the example's stars and a small graph drawn in their cells, in light and dark; the graph follows the cells it reads, and its colour follows its trend. A press on a box ticks it, two presses are two, a press beside it only selects, and with Shift a press on a box stretches the selection and ticks nothing; Space ticks the selection's boxes; the
   keys stay with the grid. A list opens under its cell by its caret and by Enter, picks by
   pointer and by keys, closes by Escape, by its caret, by a press elsewhere and when the keys
   leave the grid; at the bottom of the view it opens above its cell, at the right edge it

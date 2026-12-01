@@ -61,8 +61,9 @@ const MIN_COLS = 26;
  * A cell with something to show: where it is, what is typed into it, what that works out to,
  * and how it reads. A cell of a kind this editor knows, whose value the kind holds, has `kind`
  * and `props` (the kind's settings as its util checked them): it is a `KindCell`, and a
- * renderer hands it to the kind's view as it is. One whose kind does not hold its value has
- * `kind` and `invalid`: it is drawn as a plain cell, with a mark. A cell of a kind that no
+ * renderer hands it to the kind's view as it is, and puts the kind's `tone` for it on the
+ * cell. One whose kind does not hold its value has `kind` and `invalid`: it is drawn as a
+ * plain cell, with a mark. A cell of a kind that no
  * plugin here brought has neither, and is a plain cell.
  */
 export type DrawnCell = {
@@ -75,6 +76,8 @@ export type DrawnCell = {
 	kind?: string;
 	props?: KindProps;
 	invalid?: true;
+	/** How its kind says the cell stands (`up`, `down`, a kind's own), when it says anything. */
+	tone?: string;
 };
 
 /** A util as the editor keeps it: of whatever kind, with whatever settings. */
@@ -524,8 +527,12 @@ export class Editor {
 				const kind = this.#kind(cell);
 				if (kind) {
 					drawn.kind = cell.kind;
-					if (kind.util.accepts(value, kind.props)) drawn.props = kind.props;
-					else drawn.invalid = true;
+					if (kind.util.accepts(value, kind.props)) {
+						drawn.props = kind.props;
+						// With its kind and settings on it, the drawn cell is the cell as its kind sees it.
+						const tone = kind.util.tone(drawn as KindCell);
+						if (tone !== undefined) drawn.tone = tone;
+					} else drawn.invalid = true;
 				}
 				return drawn;
 			};

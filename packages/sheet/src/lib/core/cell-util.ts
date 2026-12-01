@@ -101,6 +101,16 @@ export abstract class CellUtil<Props extends object = {}> {
 	}
 
 	/**
+	 * A name for how the cell stands, worked out from what it holds: `up` for a graph that
+	 * rises, `late` for a date gone by, whatever the kind tells apart. The renderer puts it on
+	 * the cell (`data-tone`), and the stylesheet colours by it: this is how a kind colours its
+	 * cells by a condition. Undefined for a cell that stands as usual.
+	 */
+	tone(_cell: KindCell<Props>): string | undefined {
+		return undefined;
+	}
+
+	/**
 	 * The settings of a copy of the cell that lands `dRow` rows down and `dCol` columns right.
 	 * For a kind whose settings name other cells: it moves them along, as a formula's
 	 * references move. Any other kind leaves this out.

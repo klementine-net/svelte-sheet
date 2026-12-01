@@ -48,6 +48,9 @@
 	--ks-select: var(--ks-ink);
 	/* The mark on a cell whose kind does not hold its value. */
 	--ks-mark: var(--ks-ink);
+	/* What a kind colours by a condition: a graph that rises, and one that falls. */
+	--ks-up: var(--ks-light, #2f7d52) var(--ks-dark, #7ccb99);
+	--ks-down: var(--ks-light, #b23a2e) var(--ks-dark, #f0796f);
 	--ks-float:
 		0 0 0 1px var(--ks-line-strong),
 		0 2px 6px -2px var(--ks-light, rgb(36 35 29 / 0.1)) var(--ks-dark, rgb(0 0 0 / 0.4)),
@@ -315,17 +318,33 @@
 	stroke-linejoin: round;
 }
 
-/* The sparkline: a line across the cell, in the cell's ink, whatever the cell's width. */
+/* How a kind says its cell stands, as a colour: `--ks-tone` is what its view draws in. An
+   app names its own tones the same way: `.ks-cell[data-tone='late'] { --ks-tone: … }`. */
+.ks-cell[data-tone='up'] {
+	--ks-tone: var(--ks-up);
+}
+.ks-cell[data-tone='down'] {
+	--ks-tone: var(--ks-down);
+}
+
+/* The sparkline: a line across the cell with a wash under it, in the cell's ink or its tone's
+   colour, whatever the cell's width. */
+.ks-cell.ks-view[data-cell='sparkline'] {
+	padding: 0 6px;
+}
 .ks-spark {
 	flex: 1 1 auto;
 	min-width: 0;
 	height: 100%;
-	padding: 6px 0;
+	padding: 7px 0 5px;
 	overflow: visible;
+}
+.ks-spark polygon {
+	fill: color-mix(in oklab, var(--ks-tone, var(--ks-ink)) 11%, transparent);
 }
 .ks-spark polyline {
 	fill: none;
-	stroke: var(--ks-ink);
+	stroke: var(--ks-tone, var(--ks-ink));
 	stroke-width: 1.5;
 	stroke-linecap: round;
 	stroke-linejoin: round;

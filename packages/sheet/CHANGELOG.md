@@ -22,6 +22,9 @@ a cell of any kind.
   leaves them out still has every value.
 - **A value its kind does not hold is kept**, and its cell drawn as a plain cell with a mark
   (`--ks-mark`). Written through the kind, with `setValue`, it is refused.
+- **A kind colours its cells by a condition.** `CellUtil.tone` names how a cell stands; the
+  grid puts it on the cell as `data-tone`, and `--ks-tone` is the colour a view draws in. A
+  sparkline with `trend` says `up` or `down` (`--ks-up`, `--ks-down`).
 - **Three error codes**: `kind_unknown`, `kind_invalid`, `value_invalid`.
 - **Two labels**: `invalidCell(cell, value)` and `noOptions`.
 

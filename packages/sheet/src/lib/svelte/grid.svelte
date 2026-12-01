@@ -44,7 +44,9 @@
 	 * the editor's plugins bring; a button in a view takes a press itself, and the focus stays
 	 * with the entry field all the same. What a kind opens to pick from (`editor.picking`) is
 	 * placed at its cell: under it, or above it where there is no room below. A cell whose kind
-	 * does not hold its value is drawn as a plain cell with a mark in its corner.
+	 * does not hold its value is drawn as a plain cell with a mark in its corner. Where a kind
+	 * says how its cell stands (its tone: `up`, `down`), the cell carries that as `data-tone`,
+	 * and the stylesheet colours by it.
 	 *
 	 * The others in the sheet (`editor.peers`) show where they are in their colour: their range
 	 * washed, their cell ringed, their name on a flag that shows when they move and fades after
@@ -538,6 +540,7 @@
 							data-italic={cell.style?.italic}
 							data-cell={cell.kind}
 							data-invalid={cell.invalid}
+							data-tone={cell.tone}
 							style:left="{colX[cell.col]}px"
 							style:--ks-w="{colX[cell.col + 1] - colX[cell.col] - 1}px"
 						>

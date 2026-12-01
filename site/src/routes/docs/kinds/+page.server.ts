@@ -7,7 +7,8 @@ const files = {
 	plugin: ['kinds/plugin.ts', 'ts'],
 	own: ['kinds/own.ts', 'ts'],
 	use: ['kinds/use.ts', 'ts'],
-	refuse: ['kinds/refuse.ts', 'ts']
+	refuse: ['kinds/refuse.ts', 'ts'],
+	tone: ['kinds/tone.ts', 'ts']
 } as const;
 
 export async function load() {

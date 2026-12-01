@@ -5,7 +5,8 @@
 	/**
 	 * RatingView: a rating's stars in its cell. A press on a star gives that many; a press on
 	 * the last one given takes the rating away. The number can be typed too, as in any cell.
-	 * A `<button>` in a view takes the press itself, and the keys stay with the grid.
+	 * A `<button>` in a view takes the press itself, and the keys stay with the grid. Under a
+	 * pointer, the stars a press would give show before it is made.
 	 */
 	let { cell, editor }: CellViewProps<RatingProps> = $props();
 
@@ -20,8 +21,12 @@
 		class:on={i < stars}
 		onclick={() => editor.setValue(cell, i + 1 === stars ? null : i + 1)}
 	>
+		<!-- A star with five points, drawn a little small: the round stroke around it softens
+		     its points and the hollows between them. -->
 		<svg viewBox="0 0 16 16">
-			<path d="m8 1.6 1.9 4.1 4.5.5-3.3 3 .9 4.4L8 11.4l-4 2.2.9-4.4-3.3-3 4.5-.5z" />
+			<path
+				d="M8 2.95 9.62 6.23l3.61.52-2.61 2.55.61 3.6L8 11.2l-3.23 1.7.61-3.6-2.61-2.55 3.61-.52z"
+			/>
 		</svg>
 	</button>
 {/each}
@@ -32,19 +37,35 @@
 		place-items: center;
 		width: 18px;
 		height: 100%;
-		margin: 0 -2px;
 		padding: 0;
 		border: 0;
 		background: none;
-		/* The grid's own colours: a star not given is the ink, most of it taken away. */
-		color: color-mix(in oklab, var(--ks-ink) 22%, transparent);
+		/* The grid's own colours: a star not given is the cell's ground with a little ink in it.
+		   (Mixed, not see-through: the stroke lies over the fill, and would show as a ring.) */
+		color: color-mix(in oklab, var(--ks-ink) 16%, var(--ks-ground));
+		transition: color 120ms;
 	}
 	button.on {
 		color: var(--ks-ink);
 	}
+	/* Under a pointer: the stars a press here would give, before it is made. */
+	@media (hover: hover) {
+		button:not(.on):hover,
+		button:not(.on):has(~ button:hover) {
+			color: color-mix(in oklab, var(--ks-ink) 45%, var(--ks-ground));
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		button {
+			transition: none;
+		}
+	}
 	svg {
-		width: 14px;
-		height: 14px;
+		width: 16px;
+		height: 16px;
 		fill: currentColor;
+		stroke: currentColor;
+		stroke-width: 1.7;
+		stroke-linejoin: round;
 	}
 </style>

@@ -270,6 +270,8 @@ around the grid does not reach it.) The typeface is the page's.
 | `--ks-line-strong` | the line under the letters and beside the numbers       |
 | `--ks-select`      | the selection, and the cell open for typing             |
 | `--ks-mark`        | the mark on a cell whose kind does not hold its value   |
+| `--ks-up`          | what a kind colours as risen: a graph with a trend      |
+| `--ks-down`        | what a kind colours as fallen                           |
 | `--ks-float`       | the shadow of the cell open for typing                  |
 
 By default the cells are paper on the ground, lighter than the letters and numbers in light and
@@ -325,11 +327,11 @@ any kind, and an app that does not know a kind still shows a right sheet.
 
 Three kinds come with the library, and an editor has them unless it is given others:
 
-| Kind        | Its cell holds                  | Settings (`props`)                    |
-| ----------- | ------------------------------- | ------------------------------------- |
-| `checkbox`  | `TRUE`, `FALSE`, or nothing yet | none                                  |
-| `dropdown`  | one of its options, or nothing  | `options`: up to 500, as typed        |
-| `sparkline` | anything; the graph is drawn    | `range`: the cells it draws (`B2:E2`) |
+| Kind        | Its cell holds                  | Settings (`props`)                                                        |
+| ----------- | ------------------------------- | ------------------------------------------------------------------------- |
+| `checkbox`  | `TRUE`, `FALSE`, or nothing yet | none                                                                      |
+| `dropdown`  | one of its options, or nothing  | `options`: up to 500, as typed                                            |
+| `sparkline` | anything; the graph is drawn    | `range`: the cells it draws (`B2:E2`); `trend`: coloured by where it ends |
 
 ```ts
 editor.select({ row: 1, col: 5 });
@@ -412,6 +414,7 @@ grid reads the views from the editor.
 | `accepts(value, props)`    | whether a cell of this kind holds the value                              | every value            |
 | `key(cell, info)`          | a key on a cell of this kind; true when it was the kind's                | no key is              |
 | `canPick(cell)`            | whether something of the kind's own opens at the cell                    | nothing opens          |
+| `tone(cell)`               | a name for how the cell stands, for the stylesheet to colour by          | it stands as usual     |
 | `shift(props, dRow, dCol)` | the settings of a copy that lands elsewhere, for a kind that names cells | the same settings      |
 
 In a view, a `<button>` (or anything with `data-ks-press`) takes a press itself; a press
@@ -423,6 +426,34 @@ A kind with something to pick from answers true from `canPick`. Enter on its cel
 `editor.picking` to the cell, and the grid shows the kind's picker there: a second component,
 under `pickers` in the plugin. The grid places it under the cell, above it where there is no
 room below, and never past the grid's edge.
+
+### Colour by what a cell holds
+
+A kind can say how its cell stands: `tone(cell)` answers a name, worked out from what the cell
+holds or reads. The grid puts it on the cell as `data-tone`, and the stylesheet gives it a
+colour: `--ks-tone` is what the library's views draw in. The sparkline says `up` and `down`
+when its `trend` setting is on (`--ks-up`, `--ks-down`). A condition of your own is a class that
+extends a kind, and a line of CSS:
+
+```ts
+/** A graph that turns red when it ends under 100. */
+class StockSparkline extends SparklineCellUtil {
+	override tone(cell: KindCell<SparklineProps>) {
+		return (this.numbers(cell.props).at(-1) ?? 0) < 100 ? 'low' : super.tone(cell);
+	}
+}
+
+// In place of the library's own, under its name: the library's view draws it.
+const editor = new Editor({
+	plugins: [checkboxPlugin, dropdownPlugin, { ...sparklinePlugin, cells: [StockSparkline] }]
+});
+```
+
+```css
+.ks-cell[data-tone='low'] {
+	--ks-tone: #b23a2e;
+}
+```
 
 ### What a kind does not hold
 

@@ -1052,6 +1052,21 @@ test('a cell of a kind is drawn by its view: a box, a list, stars, a small graph
 		// The graph: one point for each of the four numbers it reads, inside its cell.
 		const points = await cellAt(page, 'D11').locator('polyline').getAttribute('points');
 		assert.equal(points, '0,100 33.33,52.63 66.67,0 100,78.95');
+		// It is coloured by its trend: it ends above where it began, so its cell stands "up" and
+		// its line and the wash under it are the colour of that.
+		const colours = () =>
+			cellAt(page, 'D11').evaluate((cell) => ({
+				tone: cell.getAttribute('data-tone'),
+				line: getComputedStyle(cell.querySelector('polyline')!).stroke,
+				wash: getComputedStyle(cell.querySelector('polygon')!).fill
+			}));
+		const up = await colours();
+		assert.deepEqual([up.tone, up.line], ['up', 'rgb(47, 125, 82)']);
+		assert.match(
+			up.wash,
+			/^(color\(|oklab\(|rgba\()/,
+			'the wash is the same colour, mostly taken away'
+		);
 		const d11 = (await cellAt(page, 'D11').boundingBox())!;
 		const line = (await cellAt(page, 'D11').locator('.ks-spark').boundingBox())!;
 		assert.ok(line.x >= d11.x && line.x + line.width <= d11.x + d11.width, 'the graph stays in');
@@ -1064,6 +1079,15 @@ test('a cell of a kind is drawn by its view: a box, a list, stars, a small graph
 			await cellAt(page, 'D11').locator('polyline').getAttribute('points'),
 			'0,0 33.33,85.71 66.67,57.14 100,100'
 		);
+		// Now it ends below where it began, and its colour follows.
+		const down = await colours();
+		assert.deepEqual([down.tone, down.line], ['down', 'rgb(178, 58, 46)']);
+		// The stars' points are round: a round stroke around each star.
+		const star = await cellAt(page, 'H2')
+			.locator('svg')
+			.first()
+			.evaluate((svg) => getComputedStyle(svg).strokeLinejoin);
+		assert.equal(star, 'round');
 		await page.keyboard.press('Control+z');
 		await picture(page, 'kinds-light');
 	});
@@ -1466,20 +1490,24 @@ test('the toolbar says which kind a cell is, sets one on the selection, and take
 		const range = page.getByRole('textbox', { name: 'Cells the graph draws' });
 		assert.equal(await range.inputValue(), 'D6:E6');
 		assert.equal(await cellAt(page, 'F6').locator('polyline').count(), 1);
+		// A graph the toolbar makes is coloured by its trend, and stays so when its range changes.
+		assert.deepEqual((await kindOf(page, 'F6'))?.props, { range: 'D6:E6', trend: true });
+		assert.equal(await cellAt(page, 'F6').getAttribute('data-tone'), 'down');
 		await range.fill('b2:b5');
 		await range.press('Enter');
-		assert.deepEqual((await kindOf(page, 'F6'))?.props, { range: 'B2:B5' });
+		assert.deepEqual((await kindOf(page, 'F6'))?.props, { range: 'B2:B5', trend: true });
+		assert.equal(await cellAt(page, 'F6').getAttribute('data-tone'), 'up');
 		// A range that names no cells is not taken: the field keeps it, marked, to be put right.
 		await range.fill('the units');
 		await range.press('Enter');
 		assert.equal(await range.getAttribute('aria-invalid'), 'true');
 		assert.equal(await range.inputValue(), 'the units');
-		assert.deepEqual((await kindOf(page, 'F6'))?.props, { range: 'B2:B5' });
+		assert.deepEqual((await kindOf(page, 'F6'))?.props, { range: 'B2:B5', trend: true });
 		await picture(page, 'kind-setting-refused');
 		await range.fill('C2:C5');
 		await range.press('Enter');
 		assert.equal(await range.getAttribute('aria-invalid'), null);
-		assert.deepEqual((await kindOf(page, 'F6'))?.props, { range: 'C2:C5' });
+		assert.deepEqual((await kindOf(page, 'F6'))?.props, { range: 'C2:C5', trend: true });
 		// The example's own kind is in the menu because the editor has its plugin.
 		await click(page, 'J6');
 		await choose('Plain', 'Rating');
@@ -1503,7 +1531,10 @@ test('a cell’s kind is copied, cut and pasted with it, and Delete takes it off
 		await page.keyboard.press('Control+c');
 		await click(page, 'D13');
 		await page.keyboard.press('Control+v');
-		assert.deepEqual(await kindOf(page, 'D13'), { kind: 'sparkline', props: { range: 'B4:B7' } });
+		assert.deepEqual(await kindOf(page, 'D13'), {
+			kind: 'sparkline',
+			props: { range: 'B4:B7', trend: true }
+		});
 		// The graph showed nothing, so it left no text on the clipboard. A clipboard that holds
 		// something else instead (a picture copied elsewhere since) is not that graph.
 		await page.evaluate(async () => {
@@ -1582,8 +1613,8 @@ test('at a phone’s width a tap ticks a box, opens a list and picks from it', a
 	await on(phone, async (page) => {
 		const picker = page.locator('.ks-picker');
 		// The kinds are to the right of what a phone shows: the sheet is moved to them.
-		await page.locator('.ks-root').evaluate((root) => root.scrollTo(600, 0));
-		await page.waitForFunction(() => document.querySelector('.ks-root')!.scrollLeft === 600);
+		await page.locator('.ks-root').evaluate((root) => root.scrollTo(650, 0));
+		await page.waitForFunction(() => document.querySelector('.ks-root')!.scrollLeft === 650);
 		const middle = async (name: string, selector: string) => {
 			const box = (await cellAt(page, name).locator(selector).boundingBox())!;
 			return { x: box.x + box.width / 2, y: box.y + box.height / 2 };

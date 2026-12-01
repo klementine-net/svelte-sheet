@@ -1294,6 +1294,90 @@ test('the sparkline draws the numbers of its range as a line', () => {
 	assert.deepEqual(editor.kindOf(1, 5), { kind: 'sparkline', props: { range: '' } });
 });
 
+test('a kind says how its cell stands, and a graph with a trend says up or down', () => {
+	const editor = screen({
+		A1: '120',
+		B1: '300',
+		C1: '200',
+		A2: '5',
+		B2: '9',
+		C2: '1',
+		A3: '4',
+		B3: '8',
+		C3: '4'
+	});
+	const tones = () => [0, 1, 2].map((row) => drawnAt(editor, row, 4)?.tone);
+	for (const row of [0, 1, 2]) {
+		editor.select({ row, col: 4 });
+		editor.setKind('sparkline', { range: `A${row + 1}:C${row + 1}` });
+	}
+	// Without the setting a graph stands as usual: nothing is said, and nothing is on the cell.
+	assert.deepEqual(tones(), [undefined, undefined, undefined]);
+	assert.equal('tone' in drawnAt(editor, 0, 4)!, false);
+	// With it: up when it ends above where it began, down when below, nothing when level.
+	span(editor, [0, 4], [2, 4]);
+	editor.setKind('sparkline', { range: 'A1:C1', trend: true });
+	editor.select({ row: 1, col: 4 });
+	editor.setKind('sparkline', { range: 'A2:C2', trend: true });
+	editor.select({ row: 2, col: 4 });
+	editor.setKind('sparkline', { range: 'A3:C3', trend: true });
+	assert.deepEqual(tones(), ['up', 'down', undefined]);
+	assert.deepEqual(editor.kindOf(0, 4), {
+		kind: 'sparkline',
+		props: { range: 'A1:C1', trend: true }
+	});
+	// It follows the cells the graph reads.
+	editor.sheet.setInput(0, 2, '100');
+	assert.deepEqual(tones(), ['down', 'down', undefined]);
+	editor.undo();
+	// One number, or none, has no trend.
+	editor.setKind('sparkline', { range: 'A3', trend: true });
+	assert.equal(drawnAt(editor, 2, 4)?.tone, undefined);
+	// The setting is true or false, and only true is kept; copied, it travels with the range.
+	assert.equal(
+		refusal(() => editor.setKind('sparkline', { range: 'A1', trend: 'yes' })),
+		'kind_invalid'
+	);
+	editor.setKind('sparkline', { range: 'A1:C1', trend: false });
+	assert.deepEqual(editor.kindOf(2, 4)?.props, { range: 'A1:C1' });
+	editor.select({ row: 0, col: 4 });
+	const graph = editor.copy();
+	editor.select({ row: 1, col: 6 });
+	editor.paste(graph);
+	assert.deepEqual(editor.kindOf(1, 6)?.props, { range: 'C2:E2', trend: true });
+	// A kind that extends the library's says its own tones: here, a graph that ends low.
+	class LowSparkline extends SparklineCellUtil {
+		override tone(cell: KindCell<{ range: string }>) {
+			return (this.numbers(cell.props).at(-1) ?? Infinity) < 150 ? 'low' : super.tone(cell);
+		}
+	}
+	const own = new Editor({
+		records: editor.getDocument().records,
+		plugins: [{ name: 'sparkline', cells: [LowSparkline] }],
+		locale: 'en'
+	});
+	assert.equal(drawnAt(own, 0, 4)?.tone, 'up');
+	assert.equal(drawnAt(own, 1, 4)?.tone, 'low');
+	// A cell its kind does not hold is not asked how it stands: it is drawn as a plain cell.
+	class Strict extends LowSparkline {
+		override accepts(value: Value) {
+			return value === null;
+		}
+		override tone(): string {
+			throw new Error('asked about a cell the kind does not hold');
+		}
+	}
+	const strict = new Editor({
+		records: [{ id: 'cell:A1', type: 'cell', input: 'words', kind: 'sparkline' }],
+		plugins: [{ name: 'sparkline', cells: [Strict] }],
+		locale: 'en'
+	});
+	assert.deepEqual(
+		[drawnAt(strict, 0, 0)?.invalid, drawnAt(strict, 0, 0)?.tone],
+		[true, undefined]
+	);
+});
+
 test('a cell of a kind is drawn with nothing typed, and words do not run over it', () => {
 	const editor = screen({ A1: 'words that would run on' });
 	editor.select({ row: 0, col: 2 });

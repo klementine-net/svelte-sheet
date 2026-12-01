@@ -170,8 +170,18 @@ test('the grid draws the library’s own kinds: a box, a list with its caret, a 
 	assert.match(body, /<span class="ks-drop-value">Open<\/span>/);
 	assert.match(body, /class="ks-drop-caret"/);
 	assert.doesNotMatch(body, /class="ks-cell ks-view"[^>]*data-align="left"/);
-	// The graph: the three numbers of its range.
-	assert.match(body, /<svg class="ks-spark"[^>]*><polyline points="0,100 50,0 100,50"/);
+	// The graph: the three numbers of its range as a line, with the wash under it. It stands
+	// as usual, so nothing on its cell says otherwise.
+	assert.match(
+		body,
+		/<svg class="ks-spark"[^>]*><polygon points="0,200 0,100 50,0 100,50 100,200"><\/polygon><polyline points="0,100 50,0 100,50"/
+	);
+	assert.doesNotMatch(body, /data-tone/);
+	// Coloured by its trend, its cell says how it stands, for the stylesheet to colour by.
+	editor.setKind('sparkline', { range: 'C1:E1', trend: true });
+	assert.match(html({ editor }), /data-cell="sparkline" data-tone="up"/);
+	editor.sheet.setInput(0, 4, '0');
+	assert.match(html({ editor }), /data-cell="sparkline" data-tone="down"/);
 	// Nothing is open, so no list is on the page.
 	assert.doesNotMatch(body, /ks-picker/);
 	assert.doesNotMatch(body, /data-invalid/);
