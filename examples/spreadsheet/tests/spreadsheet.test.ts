@@ -1393,6 +1393,8 @@ test('the toolbar says which kind a cell is, sets one on the selection, and take
 		const choose = async (from: string, to: string) => {
 			await menu(from).click();
 			await page.getByRole('menuitemradio', { name: to }).click();
+			// A press is the grid's again once the menu has gone: while it closes, it takes them.
+			await page.locator('.sp-menu').waitFor({ state: 'detached' });
 		};
 		// It reads the selected cell, and lists the library's kinds and the example's own.
 		assert.equal(await menu('Plain').count(), 1);
