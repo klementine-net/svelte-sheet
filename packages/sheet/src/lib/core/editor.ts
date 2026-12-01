@@ -664,9 +664,11 @@ export class Editor {
 	 * cell did when it was opened writes nothing: looking into a cell must not put its old words
 	 * back over what someone else (an agent, a colleague) has written there in the meantime.
 	 *
-	 * Where the cell's kind gave the entry (a small graph's range), the kind reads what was
-	 * typed as its setting (`CellUtil.fromEntry`). Text that is none is written into the cell,
-	 * as into any cell.
+	 * Where the cell's kind has an entry of its own (a small graph's range), the kind reads what
+	 * was typed as its settings (`CellUtil.fromEntry`). In a plain cell, a kind may take what was
+	 * typed as a cell of its own (`CellUtil.fromText`: `=SPARKLINE(B2:B5)` makes a graph). Either
+	 * way, what the cell held stays unless the new kind does not hold it. Text that is neither is
+	 * written into the cell, as into any cell.
 	 */
 	commit(): boolean {
 		const entry = this.editing.peek();
@@ -674,11 +676,16 @@ export class Editor {
 		this.editing.set(null);
 		if (entry.text === entry.opened) return true;
 		const { row, col } = entry;
-		const props = this.#fromEntry(row, col, entry.text);
-		if (props) {
-			const kind = this.#reading.cell(row, col)!.kind!;
+		const made = this.#kindFrom(row, col, entry.text);
+		if (made) {
 			const cell = { top: row, left: col, bottom: row, right: col };
-			this.#act(() => this.sheet.setKind(cell, kind, props));
+			const held = made.util.accepts(this.value(row, col), made.props);
+			this.#act(() =>
+				this.store.transact(() => {
+					this.sheet.setKind(cell, made.kind, made.props);
+					if (!held) this.sheet.setInput(row, col, '');
+				})
+			);
 			return true;
 		}
 		const input = fromEditText(entry.text, this.locale).slice(0, MAX_CELL_TEXT);
@@ -687,20 +694,37 @@ export class Editor {
 	}
 
 	/**
-	 * The cell's settings that its kind reads from what was typed into the entry it gave, as
-	 * the kind checks them; undefined where the kind gave no entry or takes no setting from this.
+	 * The kind and settings that typed text makes of a cell, as the kind checks them: its own
+	 * kind's, where that has an entry of its own, or, in a plain cell, the first kind's that
+	 * takes the text. Undefined for text that is no kind's: it is typed in.
 	 */
-	#fromEntry(row: number, col: number, text: string): KindProps | undefined {
+	#kindFrom(
+		row: number,
+		col: number,
+		text: string
+	): { kind: string; util: AnyUtil; props: KindProps } | undefined {
 		const record = this.#reading.cell(row, col);
-		if (this.#entryOf(record, row, col) === undefined) return undefined;
-		const { util } = this.#kind(record)!;
-		try {
-			const props = util.fromEntry(this.#kindCell(record, row, col)!, text);
-			return props === undefined ? undefined : (util.checkProps(props as KindProps) as KindProps);
-		} catch {
-			// Settings the kind's own check refuses are no settings: the text is typed in.
-			return undefined;
+		// What a kind makes of the text, checked by the kind. One that throws on the way (its
+		// own check refuses the settings) takes nothing from it: the text is typed in.
+		const made = (kind: string, util: AnyUtil, read: () => object | undefined) => {
+			try {
+				const props = read();
+				return props && { kind, util, props: util.checkProps(props as KindProps) as KindProps };
+			} catch {
+				return undefined;
+			}
+		};
+		if (record?.kind !== undefined) {
+			const own = this.#kind(record);
+			const cell = own && this.#kindCell(record, row, col);
+			if (!own || !cell || own.util.entry(cell) === undefined) return undefined;
+			return made(record.kind, own.util, () => own.util.fromEntry(cell, text));
 		}
+		for (const [kind, util] of this.#utils) {
+			const found = made(kind, util, () => util.fromText(text));
+			if (found) return found;
+		}
+		return undefined;
 	}
 
 	/** Drops the entry being typed. */

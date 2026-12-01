@@ -57,14 +57,16 @@
 			</tr>
 			<tr>
 				<td><code>sparkline</code></td>
-				<td>nothing: its range is what is typed into it</td>
+				<td>nothing: what is typed into it is its range</td>
 				<td>
 					<code>range</code>: the cells it draws, like <code>B2:E2</code>;
 					<code>trend</code>: coloured by where it ends
 				</td>
 				<td>
-					A line of the range's numbers, with a wash under it. The formula bar shows its range and
-					takes a new one. Copied, its range moves along.
+					A line of the range's numbers, with a wash under it. The formula bar shows <code>
+						=SPARKLINE(B2:E2)
+					</code> and takes a new range; typed into a plain cell, that makes a graph. Copied, its range
+					moves along.
 				</td>
 			</tr>
 		</tbody>
@@ -160,6 +162,11 @@ const editor = new Editor({ plugins: [...defaultPlugins, ratingPlugin] });
 					the settings that text typed into that entry makes; undefined to type it into the cell
 				</td>
 				<td>it is typed into the cell</td>
+			</tr>
+			<tr>
+				<td><code>fromText(text)</code></td>
+				<td>the settings of a cell of this kind that text typed into a plain cell makes</td>
+				<td>no text makes one</td>
 			</tr>
 			<tr>
 				<td><code>tone(cell)</code></td>
@@ -278,8 +285,17 @@ const editor = new Editor({
 		person types says so with <code>entry</code>: the formula bar shows that, and F2, Enter and
 		typing open the cell with it. What is typed there goes back through
 		<code>fromEntry</code>, which answers the cell's new settings. The sparkline does this with its
-		range: its formula bar reads <code>B2:B5</code>, and typing <code>C2:C5</code> there draws other cells.
-		Text that is no range is written into the cell, which then shows it, marked, until it is emptied.
+		range, written as Google Sheets writes a sparkline: its formula bar reads
+		<code>=SPARKLINE(B2:B5)</code>, and typing <code>=SPARKLINE(C2:C5)</code> there (or
+		<code>C2:C5</code> alone) draws other cells. Text that is no range is written into the cell, which
+		then shows it, marked, until it is emptied.
+	</p>
+	<p>
+		A kind can also be made by typing: <code>fromText</code> reads what was typed into a plain cell,
+		and answers the settings of a cell of its kind, or nothing. So <code>=SPARKLINE(B2:B5)</code>
+		typed into any plain cell makes a graph there, as it would in Google Sheets. It is no function of
+		the formula language all the same: inside a formula, or with more than a range, it is
+		<code>#NAME?</code>, and a paste or a file of that text is text.
 	</p>
 	<p>
 		A formula bar of your own shows <code>editor.entryOf(row, col)</code>, which is the cell's input

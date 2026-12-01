@@ -23,6 +23,8 @@ import { colIndex, colName, MAX_COLS, MAX_ROWS, type Range } from './address.ts'
  * - An argument cannot be left out between two separators (`=IF(A1,,1)`).
  * - Of the errors, only #REF! can be written into a formula (`=#N/A` does not parse).
  * - Brackets and calls nest 64 deep at most (MAX_DEPTH); a deeper formula does not parse.
+ * - SPARKLINE is no function here. `=SPARKLINE(B2:B5)` typed into a cell makes a small graph
+ *   there, a kind of cell (cells/sparkline.ts); inside a formula, or with options, it is #NAME?.
  * - A sheet is MAX_ROWS × MAX_COLS at most; a reference beyond that is #REF!.
  *
  * Numbers are kept as the arithmetic gives them, at the full precision of a double, and go to

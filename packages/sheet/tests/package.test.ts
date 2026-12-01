@@ -75,6 +75,7 @@ const CORE = [
 	'MAX_OPTION_TEXT',
 	'MAX_OPTIONS',
 	'MAX_POINTS',
+	'SPARKLINE',
 	'SparklineCellUtil',
 	'sparklinePlugin',
 	// on the screen

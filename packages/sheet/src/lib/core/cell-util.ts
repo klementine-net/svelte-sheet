@@ -111,12 +111,23 @@ export abstract class CellUtil<Props extends object = {}> {
 	}
 
 	/**
-	 * The cell's settings after `text` was typed into its entry, where `entry` gave it one: the
-	 * editor checks them (`checkProps`) and keeps them, as one undo step. Undefined when the
-	 * text is no setting of the kind: it is then written into the cell as on any cell, and, as
-	 * a value the kind does not hold, marked.
+	 * The cell's settings after `text` was typed into its entry, where `entry` gives it one: the
+	 * editor checks them (`checkProps`) and keeps them, as one undo step. What the cell held
+	 * stays, unless the kind does not hold it: typed over, it goes. Undefined when the text is no
+	 * setting of the kind: it is then written into the cell as on any cell, and, as a value the
+	 * kind does not hold, marked.
 	 */
 	fromEntry(_cell: KindCell<Props>, _text: string): Props | undefined {
+		return undefined;
+	}
+
+	/**
+	 * A cell of this kind made from what a person typed into a plain cell, the way a formula is
+	 * typed (`=SPARKLINE(B2:B5)`): its settings. Undefined for text that is not this kind's; the
+	 * kinds are asked in the order their plugins came, and the first that answers makes the
+	 * cell. Only what is typed is asked, not a paste or a file.
+	 */
+	fromText(_text: string): Props | undefined {
 		return undefined;
 	}
 

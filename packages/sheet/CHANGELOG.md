@@ -23,8 +23,10 @@ a cell of any kind.
 - **A value its kind does not hold is kept**, and its cell drawn as a plain cell with a mark
   (`--ks-mark`). Written through the kind, with `setValue`, it is refused.
 - **A kind may have an entry of its own**: what the formula bar shows and F2 opens
-  (`CellUtil.entry`), and the settings that what is typed there makes (`fromEntry`). The
-  sparkline's entry is its range. A formula bar shows `Editor.entryOf(row, col)`.
+  (`CellUtil.entry`), and the settings that what is typed there makes (`fromEntry`). A kind
+  may also be made by typing into a plain cell (`fromText`). The sparkline's entry is its
+  range, written as Google Sheets writes it, `=SPARKLINE(B2:B5)`, and that typed into a plain
+  cell makes a graph. A formula bar shows `Editor.entryOf(row, col)`.
 - **A kind colours its cells by a condition.** `CellUtil.tone` names how a cell stands; the
   grid puts it on the cell as `data-tone`, and `--ks-tone` is the colour a view draws in. A
   sparkline with `trend` says `up` or `down` (`--ks-up`, `--ks-down`).

@@ -9,7 +9,7 @@
 	 * KindTools: which kind of cell the selected cells are (plain, a checkbox, a dropdown, a
 	 * small graph, and whatever kinds the editor's plugins bring), and beside it a dropdown's
 	 * options, to be typed. Goes inside a `SheetToolbar`. (A graph's range is its cell's entry:
-	 * the formula bar shows it and takes it.)
+	 * the formula bar shows it as `=SPARKLINE(B2:B5)` and takes it.)
 	 *
 	 * Picking a kind acts on the whole selection and reads its state from the selected cell. A
 	 * dropdown starts with the values the selected cells hold as its options; a graph with the
@@ -86,9 +86,9 @@
 		try {
 			// A kind the cell already is keeps its setting; a new one starts from the cells.
 			if (next === 'dropdown' && name !== next) editor.setKind(next, { options: optionsHere() });
+			// The same graph `=SPARKLINE(…)` typed into the cell makes.
 			else if (next === 'sparkline' && name !== next) {
-				// Coloured by its trend: green where it ends above where it began, red below.
-				editor.setKind(next, { range: numbersBeside(), trend: true });
+				editor.setKind(next, { range: numbersBeside() });
 			} else editor.setKind(next, name === next ? kind?.props : undefined);
 		} catch (error) {
 			if (!(error instanceof SheetError)) throw error;

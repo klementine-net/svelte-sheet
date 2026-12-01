@@ -1487,32 +1487,32 @@ test('the toolbar says which kind a cell is, sets one on the selection, and take
 		await page.keyboard.press('Control+z');
 		assert.equal(await kindOf(page, 'C3'), null);
 		// A small graph starts with the numbers to its left. Its range is its cell's entry: the
-		// formula bar shows it, and what is typed there is its new range. The toolbar has no
-		// field for it.
+		// formula bar shows it as Google Sheets writes a sparkline, and what is typed there is its
+		// new range. The toolbar has no field for it.
 		await click(page, 'F6');
 		await choose('Plain', 'Small graph');
 		const bar = page.getByRole('textbox', { name: 'What goes into F6' });
-		assert.equal(await bar.inputValue(), 'D6:E6');
+		assert.equal(await bar.inputValue(), '=SPARKLINE(D6:E6)');
 		assert.equal(await page.locator('.sp-setting').count(), 0);
 		assert.equal(await cellAt(page, 'F6').locator('polyline').count(), 1);
-		// A graph the toolbar makes is coloured by its trend, and stays so when its range changes.
-		assert.deepEqual((await kindOf(page, 'F6'))?.props, { range: 'D6:E6', trend: true });
-		assert.equal(await cellAt(page, 'F6').getAttribute('data-tone'), 'down');
+		// It is the graph that typing makes: in the cell's ink, with no trend.
+		assert.deepEqual((await kindOf(page, 'F6'))?.props, { range: 'D6:E6' });
+		assert.equal(await cellAt(page, 'F6').getAttribute('data-tone'), null);
 		await bar.click();
-		await bar.fill('b2:b5');
+		await bar.fill('=SPARKLINE(b2:b5)');
 		await bar.press('Enter');
-		assert.deepEqual((await kindOf(page, 'F6'))?.props, { range: 'B2:B5', trend: true });
-		assert.equal(await cellAt(page, 'F6').getAttribute('data-tone'), 'up');
+		assert.deepEqual((await kindOf(page, 'F6'))?.props, { range: 'B2:B5' });
 		assert.equal(await typed(page, 'F6'), '');
 		assert.equal(await gridHasKeys(page), true);
-		// F2 opens the cell with its range too; typing over the cell types a new one.
+		// F2 opens the cell with it too; typing over the cell types a new one, the range alone
+		// or with the function around it.
 		await go(page, 'F6');
 		await page.keyboard.press('F2');
-		assert.equal(await page.locator('.ks-entry').inputValue(), 'B2:B5');
+		assert.equal(await page.locator('.ks-entry').inputValue(), '=SPARKLINE(B2:B5)');
 		await page.keyboard.press('Escape');
 		await page.keyboard.type('C2:C5');
 		await page.keyboard.press('Enter');
-		assert.deepEqual((await kindOf(page, 'F6'))?.props, { range: 'C2:C5', trend: true });
+		assert.deepEqual((await kindOf(page, 'F6'))?.props, { range: 'C2:C5' });
 		// Text that names no cells is written into the cell like any text: it shows, marked, in
 		// place of the graph, and so does the bar. Delete brings the graph back.
 		await go(page, 'F6');
@@ -1525,7 +1525,18 @@ test('the toolbar says which kind a cell is, sets one on the selection, and take
 		await picture(page, 'graph-range-not-a-range');
 		await page.keyboard.press('Delete');
 		assert.equal(await cellAt(page, 'F6').locator('polyline').count(), 1);
-		assert.equal(await bar.inputValue(), 'C2:C5');
+		assert.equal(await bar.inputValue(), '=SPARKLINE(C2:C5)');
+		// Typed into a plain cell, as in Google Sheets, it makes a graph there.
+		await click(page, 'J8');
+		await page.keyboard.type('=SPARKLINE(B2:B5)');
+		await page.keyboard.press('Enter');
+		assert.deepEqual(await kindOf(page, 'J8'), { kind: 'sparkline', props: { range: 'B2:B5' } });
+		assert.equal(await cellAt(page, 'J8').locator('polyline').count(), 1);
+		await go(page, 'J8');
+		assert.equal(
+			await page.getByRole('textbox', { name: 'What goes into J8' }).inputValue(),
+			'=SPARKLINE(B2:B5)'
+		);
 		await picture(page, 'graph-range-in-the-bar');
 		// The example's own kind is in the menu because the editor has its plugin.
 		await click(page, 'J6');

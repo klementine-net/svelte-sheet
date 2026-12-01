@@ -1,10 +1,15 @@
 /*
  * The sparkline: a small graph in a cell, of the numbers in a range. The range is the kind's
  * setting, written like in a formula (`B2:E2`, `$B$2:$E$2`); when the cell is copied, the range
- * moves along the way a formula's references do. The range is also what the cell's entry reads
- * (in the formula bar, by F2): what is typed there is the new range. The cell holds nothing of
- * its own. Text typed in that is no range is kept as what the cell holds, and marked, so it
- * shows instead of a graph until it is emptied.
+ * moves along the way a formula's references do.
+ *
+ * It is written the way Google Sheets writes it: the cell's entry (in the formula bar, by F2)
+ * reads `=SPARKLINE(B2:E2)`, and `=SPARKLINE(B2:E2)` typed into a plain cell makes a graph.
+ * It is no function of the formula language all the same: it is not read inside a formula, and
+ * a paste or a file of that text is text. Typed into the entry, a new range (with the function
+ * around it or without) is the graph's new range. The cell holds nothing of its own: other text
+ * typed in is kept as what the cell holds, and marked, so it shows instead of a graph until it
+ * is emptied.
  *
  * With `trend` set, the graph is coloured by where it ends: its cell's tone is `up` when the
  * last number is above the first, `down` when it is below. A kind that extends this one says
@@ -16,6 +21,18 @@ import { CellUtil, type KindCell, type SheetPlugin } from '../core/cell-util.ts'
 import { SheetError } from '../core/errors.ts';
 import type { Value } from '../core/formula.ts';
 import type { KindProps } from '../core/model.ts';
+
+/** The name a sparkline goes by where it is typed, as in Google Sheets. */
+export const SPARKLINE = 'SPARKLINE';
+
+/** `=SPARKLINE(B2:E2)`, in any case and with spaces anywhere: the range in it. */
+const TYPED = /^\s*=\s*SPARKLINE\s*\(\s*([^()]*?)\s*\)\s*$/i;
+
+/** A range as a sparkline keeps it, or undefined for text that names no range. */
+function rangeIn(text: string): string | undefined {
+	const range = text.trim();
+	return range === '' || parseRange(range) ? range.toUpperCase() : undefined;
+}
 
 export type SparklineProps = {
 	/** The cells the graph draws, like `B2:E2`; none yet when empty. */
@@ -53,16 +70,25 @@ export class SparklineCellUtil extends CellUtil<SparklineProps> {
 		return value === null;
 	}
 
-	/** The entry of a graph's cell is its range. */
+	/** The entry of a graph's cell is its range, written as Google Sheets writes a sparkline. */
 	override entry({ props }: KindCell<SparklineProps>): string {
-		return props.range;
+		return `=${SPARKLINE}(${props.range})`;
 	}
 
-	/** A range typed into the entry is the graph's new range; nothing typed is no range yet. */
+	/**
+	 * Typed into the entry: `=SPARKLINE(C2:C5)`, or the range alone, is the graph's new range;
+	 * nothing typed is no range yet.
+	 */
 	override fromEntry({ props }: KindCell<SparklineProps>, text: string) {
-		const range = text.trim();
-		if (range !== '' && !parseRange(range)) return undefined;
-		return { ...props, range: range.toUpperCase() };
+		const range = rangeIn(TYPED.exec(text)?.[1] ?? text);
+		return range === undefined ? undefined : { ...props, range };
+	}
+
+	/** `=SPARKLINE(B2:B5)` typed into a plain cell makes a graph of that range. */
+	override fromText(text: string): SparklineProps | undefined {
+		const inside = TYPED.exec(text)?.[1];
+		const range = inside === undefined ? undefined : rangeIn(inside);
+		return range ? { range } : undefined;
 	}
 
 	/** A range that would leave the sheet stays where it was. */

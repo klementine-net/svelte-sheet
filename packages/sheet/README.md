@@ -347,7 +347,7 @@ the number 0.1. A cell holds an option when its value is what the option reads a
 
 A box nobody ticked yet is blank, which a formula reads as FALSE where it asks yes or no
 (`=IF(F2, …)`), and which `=COUNTIF(F2:F5, FALSE)` does not count. A sparkline that is copied
-reads the cells that far along, as a formula's references move. Its range is what the formula bar shows (`editor.entryOf(row, col)`) and F2 opens; what is typed there is its new range, and text that is no range is written into the cell, which then shows it, marked.
+reads the cells that far along, as a formula's references move. Its range is what the formula bar shows (`editor.entryOf(row, col)`) and F2 opens, written as Google Sheets writes a sparkline: `=SPARKLINE(B2:B5)`. What is typed there is its new range, and text that is no range is written into the cell, which then shows it, marked. Typed into a plain cell, `=SPARKLINE(B2:B5)` makes a graph; it is no function of the formula language, so inside a formula it is `#NAME?`.
 
 ### A kind of your own
 
@@ -407,18 +407,19 @@ grid reads the views from the editor.
 <Grid {editor} />
 ```
 
-| On `CellUtil`              | What it says                                                             | When left out               |
-| -------------------------- | ------------------------------------------------------------------------ | --------------------------- |
-| `static kind`              | the kind's name, as a cell's record carries it                           | it is needed                |
-| `defaultProps()`           | the settings of a new cell of this kind                                  | no settings                 |
-| `checkProps(props)`        | settings that arrived as data, checked; throws for what it cannot keep   | laid over the defaults      |
-| `accepts(value, props)`    | whether a cell of this kind holds the value                              | every value                 |
-| `key(cell, info)`          | a key on a cell of this kind; true when it was the kind's                | no key is                   |
-| `canPick(cell)`            | whether something of the kind's own opens at the cell                    | nothing opens               |
-| `entry(cell)`              | what the formula bar shows and F2 opens, where it is not what is typed   | what is typed into the cell |
-| `fromEntry(cell, text)`    | the settings that text typed into that entry makes                       | it is typed into the cell   |
-| `tone(cell)`               | a name for how the cell stands, for the stylesheet to colour by          | it stands as usual          |
-| `shift(props, dRow, dCol)` | the settings of a copy that lands elsewhere, for a kind that names cells | the same settings           |
+| On `CellUtil`              | What it says                                                                | When left out               |
+| -------------------------- | --------------------------------------------------------------------------- | --------------------------- |
+| `static kind`              | the kind's name, as a cell's record carries it                              | it is needed                |
+| `defaultProps()`           | the settings of a new cell of this kind                                     | no settings                 |
+| `checkProps(props)`        | settings that arrived as data, checked; throws for what it cannot keep      | laid over the defaults      |
+| `accepts(value, props)`    | whether a cell of this kind holds the value                                 | every value                 |
+| `key(cell, info)`          | a key on a cell of this kind; true when it was the kind's                   | no key is                   |
+| `canPick(cell)`            | whether something of the kind's own opens at the cell                       | nothing opens               |
+| `entry(cell)`              | what the formula bar shows and F2 opens, where it is not what is typed      | what is typed into the cell |
+| `fromEntry(cell, text)`    | the settings that text typed into that entry makes                          | it is typed into the cell   |
+| `fromText(text)`           | the settings of a cell of this kind that text typed into a plain cell makes | no text makes one           |
+| `tone(cell)`               | a name for how the cell stands, for the stylesheet to colour by             | it stands as usual          |
+| `shift(props, dRow, dCol)` | the settings of a copy that lands elsewhere, for a kind that names cells    | the same settings           |
 
 In a view, a `<button>` (or anything with `data-ks-press`) takes a press itself; a press
 anywhere else in the cell selects it. The focus stays with the grid either way, so the keys go

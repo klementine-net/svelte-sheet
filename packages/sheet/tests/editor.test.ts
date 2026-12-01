@@ -1297,21 +1297,23 @@ test('a graph’s range is what its entry reads, and what is typed there is its 
 	const editor = screen({ A1: '1', B1: '3', C1: '2', A2: '4', B2: '1', C2: '6', A4: '1.5' });
 	editor.select({ row: 0, col: 4 });
 	editor.setKind('sparkline', { range: 'A1:C1', trend: true });
-	// What a formula bar shows: the range, where a plain cell shows what is typed in it.
-	assert.equal(editor.entryOf(0, 4), 'A1:C1');
+	// What a formula bar shows: the range, written as a sparkline is in Google Sheets, where a
+	// plain cell shows what is typed in it.
+	assert.equal(editor.entryOf(0, 4), '=SPARKLINE(A1:C1)');
 	assert.equal(editor.entryOf(0, 0), '1');
 	assert.equal(screen({ A1: '1.5' }, 'de').entryOf(0, 0), '1,5');
 	assert.equal(editor.input(0, 4), '');
 	// Opened from the bar, by F2 or by Enter, the entry reads the range.
 	editor.startEditing('bar');
-	assert.equal(editor.editing.peek()?.text, 'A1:C1');
+	assert.equal(editor.editing.peek()?.text, '=SPARKLINE(A1:C1)');
 	editor.cancel();
 	press(editor, 'Enter');
-	assert.equal(editor.editing.peek()?.text, 'A1:C1');
+	assert.equal(editor.editing.peek()?.text, '=SPARKLINE(A1:C1)');
 	editor.cancel();
-	// A range typed there is the graph's new range, its other settings kept, as one step.
+	// A range typed there is the graph's new range, its other settings kept, as one step. The
+	// function around it may be left out, and is read in any case.
 	editor.startEditing('bar');
-	editor.type(' a2:$c$2 ', 'bar');
+	editor.type(' = sparkline( a2:$c$2 ) ', 'bar');
 	editor.commit();
 	assert.deepEqual(editor.kindOf(0, 4), {
 		kind: 'sparkline',
@@ -1321,7 +1323,7 @@ test('a graph’s range is what its entry reads, and what is typed there is its 
 	assert.equal(editor.util<SparklineCellUtil>('sparkline').numbers({ range: 'A2:$C$2' }).length, 3);
 	editor.undo();
 	assert.deepEqual(editor.kindOf(0, 4)?.props, { range: 'A1:C1', trend: true });
-	// Typing over the cell is typing into its entry.
+	// Typing over the cell is typing into its entry; the range alone will do.
 	editor.select({ row: 0, col: 4 });
 	type(editor, 'B1:C2');
 	assert.deepEqual(editor.kindOf(0, 4)?.props, { range: 'B1:C2', trend: true });
@@ -1335,11 +1337,11 @@ test('a graph’s range is what its entry reads, and what is typed there is its 
 	editor.startEditing('cell', '');
 	editor.commit();
 	assert.deepEqual(editor.kindOf(0, 4)?.props, { range: '', trend: true });
-	assert.equal(editor.entryOf(0, 4), '');
-	type(editor, 'A1:C1');
+	assert.equal(editor.entryOf(0, 4), '=SPARKLINE()');
+	type(editor, '=SPARKLINE(A1:C1)');
 	// Text that is no range is written into the cell, which then shows it, marked, in place of
 	// the graph; its entry is what is typed, as in any cell. Emptied, the graph is back.
-	for (const text of ['Units', '12', '=A1:C1', 'A1:', 'ZZZ1']) {
+	for (const text of ['Units', '12', '=A1:C1', 'A1:', 'ZZZ1', '=SPARKLINE(A1:C1, 2)']) {
 		editor.select({ row: 0, col: 4 });
 		type(editor, text);
 		assert.equal(editor.invalid(0, 4), true, `"${text}"`);
@@ -1348,19 +1350,85 @@ test('a graph’s range is what its entry reads, and what is typed there is its 
 		assert.deepEqual(editor.kindOf(0, 4)?.props, { range: 'A1:C1', trend: true });
 		press(editor, 'Delete');
 		assert.equal(editor.invalid(0, 4), false);
-		assert.equal(editor.entryOf(0, 4), 'A1:C1');
+		assert.equal(editor.entryOf(0, 4), '=SPARKLINE(A1:C1)');
 	}
+	// A graph typed over while it shows such text is a graph again: what it held goes.
+	type(editor, 'Units');
+	editor.select({ row: 0, col: 4 });
+	type(editor, '=SPARKLINE(B1:C1)');
+	assert.deepEqual([editor.input(0, 4), editor.invalid(0, 4)], ['', false]);
+	assert.deepEqual(editor.kindOf(0, 4)?.props, { range: 'B1:C1', trend: true });
 	// A value written through the kind is refused: the graph holds nothing of its own.
 	assert.equal(
 		refusal(() => editor.setValue({ row: 0, col: 4 }, 5)),
 		'value_invalid'
 	);
-	// A dropdown and a checkbox have no entry of their own: theirs is what is typed.
+	// A dropdown and a checkbox have no entry of their own: theirs is what is typed, and
+	// what a graph is made of is typed into them as text.
 	editor.select({ row: 3, col: 0 });
 	editor.setKind('dropdown', { options: ['1.5', '2'] });
 	assert.equal(editor.entryOf(3, 0), '1.5');
 	type(editor, '2');
 	assert.equal(editor.input(3, 0), '2');
+	type(editor, '=SPARKLINE(A1:C1)');
+	assert.deepEqual(
+		[editor.kindOf(3, 0)?.kind, editor.input(3, 0), editor.invalid(3, 0)],
+		['dropdown', '=SPARKLINE(A1:C1)', true]
+	);
+});
+
+test('=SPARKLINE(range) typed into a plain cell makes a graph, as in Google Sheets', () => {
+	const editor = screen({ A1: '1', B1: '3', C1: '2', D1: '7' });
+	// Typed into an empty cell: a graph of the range, the cell holding nothing; one step.
+	editor.select({ row: 2, col: 0 });
+	type(editor, '=SPARKLINE(A1:C1)');
+	assert.deepEqual(editor.kindOf(2, 0), { kind: 'sparkline', props: { range: 'A1:C1' } });
+	assert.deepEqual([editor.input(2, 0), editor.entryOf(2, 0)], ['', '=SPARKLINE(A1:C1)']);
+	assert.equal(drawnAt(editor, 2, 0)?.kind, 'sparkline');
+	editor.undo();
+	assert.equal(editor.kindOf(2, 0), undefined);
+	assert.equal(editor.store.get('cell:A3'), undefined);
+	// In any case, with spaces; from the formula bar too; over a cell that held a number,
+	// which goes; its style stays.
+	editor.select({ row: 0, col: 3 });
+	editor.setStyle({ bold: true });
+	editor.startEditing('bar');
+	editor.type(' =sparkline( a1:c1 ) ', 'bar');
+	editor.commit();
+	assert.deepEqual(editor.kindOf(0, 3)?.props, { range: 'A1:C1' });
+	assert.deepEqual([editor.input(0, 3), editor.styleOf(0, 3)], ['', { bold: true }]);
+	// Delete takes it away again: nothing is typed in it.
+	press(editor, 'Delete');
+	assert.equal(editor.kindOf(0, 3), undefined);
+	// What is no sparkline is typed in as ever: a formula of the language, which has no such
+	// function. So is a sparkline inside a formula, one with more than a range, and one with none.
+	for (const text of [
+		'=SPARKLINE(A1:C1)+1',
+		'=SPARKLINE(A1:C1, 2)',
+		'=SPARKLINE()',
+		'=SPARKLINE(nowhere)',
+		'=SUM(A1:C1)',
+		'SPARKLINE(A1:C1)'
+	]) {
+		editor.select({ row: 4, col: 0 });
+		type(editor, text);
+		assert.equal(editor.kindOf(4, 0), undefined, text);
+		assert.equal(editor.input(4, 0), text);
+	}
+	assert.deepEqual(editor.value(4, 0), 'SPARKLINE(A1:C1)');
+	type(editor, '=SPARKLINE(A1:C1)+1');
+	assert.deepEqual(editor.value(4, 0), { error: '#NAME?' });
+	// A paste of that text is text, not a graph.
+	editor.select({ row: 5, col: 0 });
+	editor.paste('=SPARKLINE(A1:C1)');
+	assert.equal(editor.kindOf(5, 0), undefined);
+	// An editor whose plugins bring no sparkline makes none.
+	const plain = screen();
+	const other = new Editor({ plugins: [], locale: 'en' });
+	for (const each of [plain, other]) type(each, '=SPARKLINE(A1:B1)');
+	assert.equal(plain.kindOf(0, 0)?.kind, 'sparkline');
+	assert.equal(other.kindOf(0, 0), undefined);
+	assert.equal(other.input(0, 0), '=SPARKLINE(A1:B1)');
 });
 
 test('a kind says how its cell stands, and a graph with a trend says up or down', () => {

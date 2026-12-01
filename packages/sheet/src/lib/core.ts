@@ -97,6 +97,7 @@ export {
 } from './cells/dropdown.ts';
 export {
 	MAX_POINTS,
+	SPARKLINE,
 	SparklineCellUtil,
 	sparklinePlugin,
 	type SparklineProps
