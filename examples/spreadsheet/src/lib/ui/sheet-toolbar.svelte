@@ -17,17 +17,19 @@
 		type Editor
 	} from '@klementine/svelte-sheet';
 	import Hint from './hint.svelte';
+	import KindTools from './kind-tools.svelte';
 	import { defaultLabels, type SheetLabels } from './labels';
 	import { isMac, useScheme } from './scheme';
 
 	/**
 	 * SheetToolbar: undo and redo, then how the selected cells are shown (bold, italic,
-	 * alignment, number format, decimal places). Each acts on the whole selection and reads its
-	 * state from the selected cell.
+	 * alignment, number format, decimal places), then which kind of cell they are (`KindTools`).
+	 * Each acts on the whole selection and reads its state from the selected cell.
 	 *
 	 * A press on a tool leaves the keys with the grid: the bar keeps the press from taking the
-	 * focus. A menu takes the focus while it is open; after it closes, `onleave` hands the keys
-	 * back (pass the grid's `focus`). `children` are more controls at the bar's end.
+	 * focus. A menu takes the focus while it is open, and so does a field that is typed in;
+	 * after that, `onleave` hands the keys back (pass the grid's `focus`). `children` are more
+	 * controls at the bar's end.
 	 *
 	 * @example
 	 * <SheetToolbar {editor} onleave={() => grid?.focus()} />
@@ -71,8 +73,8 @@
 		data-scheme={scheme()}
 		onmousedown={(event: MouseEvent) => {
 			// A press on a tool does not take the focus from the cell being worked on. A menu's
-			// button is left alone: the menu takes the focus while it is open and hands it back.
-			if (!(event.target as Element).closest('[aria-haspopup]')) event.preventDefault();
+			// button and a field are left alone: they take the focus and hand it back.
+			if (!(event.target as Element).closest('[aria-haspopup], input')) event.preventDefault();
 		}}
 	>
 		<Hint label={labels.undo} shortcut="{mod} Z">
@@ -224,6 +226,8 @@
 				</Toolbar.Button>
 			{/snippet}
 		</Hint>
+		<span class="sp-rule" role="separator" aria-orientation="vertical"></span>
+		<KindTools {editor} {labels} {onleave} />
 		{#if children}
 			<span class="sp-rule" role="separator" aria-orientation="vertical"></span>
 			{@render children()}

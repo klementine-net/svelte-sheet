@@ -226,6 +226,17 @@
 	font-size: 13px;
 }
 
+/* A field in the tools' row: the setting of the selected cell's kind. */
+.sp-field.sp-setting {
+	flex: none;
+	width: 200px;
+	height: var(--sp-size);
+	font-family: inherit;
+}
+.sp-field[aria-invalid='true'] {
+	box-shadow: inset 0 0 0 1.5px var(--sp-alert);
+}
+
 /* A menu and its rows. */
 .sp-menu {
 	z-index: 50;

@@ -5,7 +5,9 @@
 	import '@fontsource/instrument-sans/600.css';
 	import {
 		applySheetOps,
+		defaultPlugins,
 		Editor,
+		parseRange,
 		parseSheetFile,
 		Sheet,
 		toSheetFile,
@@ -13,6 +15,7 @@
 	} from '@klementine/svelte-sheet';
 	import { Tooltip } from 'bits-ui';
 	import BookOpen from 'phosphor-svelte/lib/BookOpen';
+	import { ratingPlugin } from './lib/kinds';
 	import { Hint, Spreadsheet } from './lib/ui';
 
 	const TITLE = 'Stationery order';
@@ -30,22 +33,24 @@
 				{
 					at: 'A1',
 					rows: [
-						['Item', 'Units', 'Price', 'Total', 'Share'],
-						['Notebooks', 120, 4.5, '=B2*C2', '=D2/$D$6'],
-						['Pens', 300, 1.2, '=B3*C3', '=D3/$D$6'],
-						['Envelopes', 500, 0.35, '=B4*C4', '=D4/$D$6'],
-						['Stamps', 200, 0.85, '=B5*C5', '=D5/$D$6'],
+						['Item', 'Units', 'Price', 'Total', 'Share', 'Ordered', 'Status', 'Rating'],
+						['Notebooks', 120, 4.5, '=B2*C2', '=D2/$D$6', true, 'Arrived', 5],
+						['Pens', 300, 1.2, '=B3*C3', '=D3/$D$6', true, 'Sent', 4],
+						['Envelopes', 500, 0.35, '=B4*C4', '=D4/$D$6', false, 'Open', 3],
+						['Stamps', 200, 0.85, '=B5*C5', '=D5/$D$6', false, 'Open', null],
 						['Total', '=SUM(B2:B5)', null, '=SUM(D2:D5)', '=SUM(E2:E5)'],
 						[],
 						['Average price per unit', null, null, '=ROUND(D6/B6, 2)'],
 						['Largest position', null, null, '=MAX(D2:D5)'],
-						['Positions over 200', null, null, '=COUNTIF(D2:D5, ">200")']
+						['Positions over 200', null, null, '=COUNTIF(D2:D5, ">200")'],
+						['Units by position']
 					]
 				}
 			],
 			format: [
-				{ range: 'A1:E1', bold: true },
+				{ range: 'A1:H1', bold: true },
 				{ range: 'B1:E1', align: 'right' },
+				{ range: 'F1', align: 'center' },
 				{ range: 'C2:D6', format: 'eur' },
 				{ range: 'E2:E6', format: 'percent', decimals: 1 },
 				{ range: 'A6:E6', bold: true },
@@ -53,6 +58,13 @@
 			],
 			widths: { A: 200 }
 		});
+		// The kinds of cells: a box to tick, a list to pick from, the example's own stars, and
+		// a small graph of the units.
+		const cells = (name: string) => parseRange(name)!;
+		sheet.setKind(cells('F2:F5'), 'checkbox');
+		sheet.setKind(cells('G2:G5'), 'dropdown', { options: ['Open', 'Sent', 'Arrived'] });
+		sheet.setKind(cells('H2:H5'), 'rating', { max: 5 });
+		sheet.setKind(cells('D11'), 'sparkline', { range: 'B2:B5' });
 		return sheet.store.snapshot();
 	}
 
@@ -67,7 +79,8 @@
 		return seed();
 	}
 
-	const editor = new Editor({ records: saved() });
+	// The library's own kinds of cells, and one of the example's: stars for a rating.
+	const editor = new Editor({ records: saved(), plugins: [...defaultPlugins, ratingPlugin] });
 
 	// Keeping the sheet is listening to its store: every change, whoever made it, is written
 	// down a moment later as the sheet's own file. This example writes the whole sheet each

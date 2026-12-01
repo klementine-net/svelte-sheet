@@ -1,0 +1,182 @@
+<script lang="ts">
+	import CaretDown from 'phosphor-svelte/lib/CaretDown';
+	import { DropdownMenu, Toolbar } from 'bits-ui';
+	import { rangeName, SheetError, type Editor } from '@klementine/svelte-sheet';
+	import { defaultLabels, type SheetLabels } from './labels';
+	import { useScheme } from './scheme';
+
+	/**
+	 * KindTools: which kind of cell the selected cells are (plain, a checkbox, a dropdown, a
+	 * small graph, and whatever kinds the editor's plugins bring), and beside it the kind's
+	 * setting where there is one to type: a dropdown's options, a graph's range. Goes inside a
+	 * `SheetToolbar`.
+	 *
+	 * Picking a kind acts on the whole selection and reads its state from the selected cell. A
+	 * dropdown starts with the values the selected cells hold as its options; a graph with the
+	 * numbers to the left of its cell. The field takes the keys while it is typed in: Enter
+	 * keeps what it reads, Escape drops it, and both hand the keys back through `onleave`.
+	 *
+	 * @example
+	 * <KindTools {editor} onleave={() => grid?.focus()} />
+	 */
+	let {
+		editor,
+		onleave,
+		labels = defaultLabels
+	}: {
+		editor: Editor;
+		onleave: () => void;
+		labels?: SheetLabels;
+	} = $props();
+
+	const scheme = useScheme();
+
+	const PLAIN = 'plain';
+	const anchor = $derived(editor.anchor.get());
+	const kind = $derived(editor.kindOf(anchor.row, anchor.col));
+	const name = $derived(kind?.kind ?? PLAIN);
+	/** A plain cell, then every kind the editor knows. A kind without a label goes by its name. */
+	const kinds = $derived([PLAIN, ...editor.getUtils().keys()]);
+	const word = (kind: string) => labels.kinds[kind] ?? kind;
+
+	/** The setting of the selected cell's kind that is typed, as the field reads it. */
+	const setting = $derived.by(() => {
+		if (kind?.kind === 'dropdown') {
+			const options = Array.isArray(kind.props?.options) ? kind.props.options : [];
+			return { label: labels.options, hint: labels.optionsHint, text: options.join(', ') };
+		}
+		if (kind?.kind === 'sparkline') {
+			const range = typeof kind.props?.range === 'string' ? kind.props.range : '';
+			return { label: labels.graphRange, hint: labels.graphRangeHint, text: range };
+		}
+		return null;
+	});
+	/** True while the field reads something its kind did not take. */
+	let refused = $state(false);
+	$effect(() => {
+		// Another cell, or another setting: what was refused is no longer in the field.
+		void [anchor, setting?.text];
+		refused = false;
+	});
+
+	/** The values the selected cells show, each once: what a new dropdown offers. */
+	function optionsHere(): string[] {
+		const { top, left, bottom, right } = editor.range;
+		const options: string[] = [];
+		for (let row = top; row <= bottom && row < top + 500; row++) {
+			for (let col = left; col <= right && col < left + 20; col++) {
+				const text = editor.shown(row, col).text;
+				if (text !== '' && !options.includes(text) && options.length < 50) options.push(text);
+			}
+		}
+		return options;
+	}
+
+	/** The numbers that end to the left of the selected cell, in its row: what a new graph draws. */
+	function numbersBeside(): string {
+		const { row, col } = editor.anchor.peek();
+		let first = col;
+		while (first > 0 && typeof editor.value(row, first - 1) === 'number') first--;
+		return first === col ? '' : rangeName({ top: row, bottom: row, left: first, right: col - 1 });
+	}
+
+	function choose(next: string) {
+		if (next === PLAIN) return editor.setKind(null);
+		try {
+			// A kind the cell already is keeps its setting; a new one starts from the cells.
+			if (next === 'dropdown' && name !== next) editor.setKind(next, { options: optionsHere() });
+			else if (next === 'sparkline' && name !== next) {
+				editor.setKind(next, { range: numbersBeside() });
+			} else editor.setKind(next, name === next ? kind?.props : undefined);
+		} catch (error) {
+			if (!(error instanceof SheetError)) throw error;
+			// What the cells hold made no setting the kind takes: it starts with its own.
+			editor.setKind(next);
+		}
+	}
+
+	/** Keeps what the field reads as the kind's setting; false when the kind does not take it. */
+	function keep(text: string): boolean {
+		if (!setting || text === setting.text) return true;
+		const options = text
+			.split(',')
+			.map((option) => option.trim())
+			.filter((option) => option !== '');
+		try {
+			editor.setKind(name, name === 'dropdown' ? { options } : { range: text.trim() });
+			refused = false;
+		} catch (error) {
+			if (!(error instanceof SheetError)) throw error;
+			refused = true;
+		}
+		return !refused;
+	}
+
+	function onkeydown(event: KeyboardEvent) {
+		if (event.isComposing) return;
+		const field = event.currentTarget as HTMLInputElement;
+		if (event.key === 'Enter') {
+			event.preventDefault();
+			if (keep(field.value)) onleave();
+		} else if (event.key === 'Escape') {
+			event.preventDefault();
+			field.value = setting?.text ?? '';
+			refused = false;
+			onleave();
+		}
+	}
+</script>
+
+<DropdownMenu.Root>
+	<DropdownMenu.Trigger>
+		{#snippet child({ props })}
+			<Toolbar.Button {...props} class="sp-item sp-text" aria-label="{labels.kind}: {word(name)}">
+				{word(name)}
+				<CaretDown aria-hidden="true" />
+			</Toolbar.Button>
+		{/snippet}
+	</DropdownMenu.Trigger>
+	<DropdownMenu.Portal>
+		<DropdownMenu.Content
+			side="bottom"
+			align="start"
+			sideOffset={6}
+			collisionPadding={8}
+			class="sp sp-menu"
+			data-scheme={scheme()}
+			onCloseAutoFocus={(event: Event) => {
+				// The keys go back to the grid, not to the menu's button.
+				event.preventDefault();
+				onleave();
+			}}
+		>
+			<DropdownMenu.RadioGroup value={name} onValueChange={choose}>
+				{#each kinds as kind (kind)}
+					<DropdownMenu.RadioItem value={kind} class="sp-menu-item sp-marked">
+						{#snippet children({ checked })}
+							<span class="sp-mark" aria-hidden="true">
+								{#if checked}<span class="sp-dot"></span>{/if}
+							</span>
+							{word(kind)}
+						{/snippet}
+					</DropdownMenu.RadioItem>
+				{/each}
+			</DropdownMenu.RadioGroup>
+		</DropdownMenu.Content>
+	</DropdownMenu.Portal>
+</DropdownMenu.Root>
+{#if setting}
+	<!-- error: the kind did not take what the field reads; the field keeps it, to be put right -->
+	<input
+		class="sp-field sp-setting"
+		value={setting.text}
+		aria-label={setting.label}
+		aria-invalid={refused || undefined}
+		title={refused ? setting.hint : undefined}
+		placeholder={setting.hint}
+		spellcheck="false"
+		autocomplete="off"
+		onblur={(event) => keep(event.currentTarget.value)}
+		{onkeydown}
+	/>
+{/if}

@@ -104,11 +104,11 @@ test('the grid fills the page under the tools, has the keys, and draws its first
 			'Price',
 			'Total',
 			'Share',
+			'Ordered',
+			'Status',
+			'Rating',
 			'Notebooks',
-			'120',
-			'€4.50',
-			'€540.00',
-			'43.4%'
+			'120'
 		]);
 		// A cell is as wide as its column and as high as a row, less the line: the measures
 		// count padding and border in.
@@ -618,7 +618,7 @@ test('the keys move and stretch the selection, and keep it in view', async () =>
 		assert.equal(await selected(page), 'A1');
 		assert.equal(await page.evaluate(() => document.querySelector('.ks-root')!.scrollTop), 0);
 		await press('Control+a');
-		assert.equal(await selected(page), 'A1:E10');
+		assert.equal(await selected(page), 'A1:H11');
 		await press('Escape');
 		assert.equal(await selected(page), 'A1');
 	});
@@ -629,7 +629,7 @@ test('the keys move and stretch the selection, and keep it in view', async () =>
 test('typing opens the cell, Enter keeps it and goes down, and a formula works out', async () => {
 	await on(DESK, async (page) => {
 		const entry = page.locator('.ks-entry');
-		await click(page, 'F2');
+		await click(page, 'J2');
 		assert.equal(await entry.getAttribute('inputmode'), 'none');
 		await page.keyboard.type('=B2*2');
 		// The cell is open: the field is to be seen, on the cell, with what was typed.
@@ -637,15 +637,15 @@ test('typing opens the cell, Enter keeps it and goes down, and a formula works o
 		assert.equal(await entry.inputValue(), '=B2*2');
 		assert.equal(await entry.getAttribute('inputmode'), null);
 		const field = (await entry.boundingBox())!;
-		const f2 = await point(page, 'F2');
-		assert.ok(Math.abs(field.y + field.height / 2 - f2.y) <= 1, 'the field sits on its row');
-		assert.ok(field.x <= f2.x && field.width >= 112, 'the field covers its cell');
+		const j2 = await point(page, 'J2');
+		assert.ok(Math.abs(field.y + field.height / 2 - j2.y) <= 1, 'the field sits on its row');
+		assert.ok(field.x <= j2.x && field.width >= 112, 'the field covers its cell');
 		await picture(page, 'cell-open');
 		await page.keyboard.press('Enter');
 		assert.equal(await page.locator('.ks-entry.ks-open').count(), 0);
-		assert.equal(await typed(page, 'F2'), '=B2*2');
-		assert.equal(await shown(page, 'F2'), '240');
-		assert.equal(await selected(page), 'F3');
+		assert.equal(await typed(page, 'J2'), '=B2*2');
+		assert.equal(await shown(page, 'J2'), '240');
+		assert.equal(await selected(page), 'J3');
 		assert.ok((await drawnText(page)).includes('240'));
 		// What depends on a cell follows it.
 		await click(page, 'B2');
@@ -653,7 +653,7 @@ test('typing opens the cell, Enter keeps it and goes down, and a formula works o
 		await page.keyboard.press('Tab');
 		assert.equal(await selected(page), 'C2');
 		assert.deepEqual(
-			[await shown(page, 'F2'), await shown(page, 'D2'), await shown(page, 'B6')],
+			[await shown(page, 'J2'), await shown(page, 'D2'), await shown(page, 'B6')],
 			['200', '€450.00', '1100']
 		);
 		// Escape drops an entry.
@@ -676,12 +676,12 @@ test('typing opens the cell, Enter keeps it and goes down, and a formula works o
 		assert.equal(await page.locator('.ks-entry.ks-open').count(), 0);
 		assert.equal(await selected(page), 'A8');
 		// Delete empties what is selected.
-		await click(page, 'F2');
+		await click(page, 'J2');
 		await page.keyboard.press('Delete');
-		assert.equal(await typed(page, 'F2'), '');
+		assert.equal(await typed(page, 'J2'), '');
 		// And each of these was one step.
 		await page.keyboard.press('Control+z');
-		assert.equal(await typed(page, 'F2'), '=B2*2');
+		assert.equal(await typed(page, 'J2'), '=B2*2');
 		await page.keyboard.press('Control+z');
 		assert.equal(await typed(page, 'B2'), '120');
 		await page.keyboard.press('Control+Shift+z');
@@ -693,14 +693,14 @@ test('typing opens the cell, Enter keeps it and goes down, and a formula works o
 test('a number is typed and shown the reader’s way', async () => {
 	await on({ ...DESK, locale: 'de-DE' }, async (page) => {
 		assert.equal(await shown(page, 'C2'), '4,50\u00a0€');
-		await click(page, 'G2');
+		await click(page, 'J2');
 		await page.keyboard.type('12,5');
 		await page.keyboard.press('Enter');
-		assert.equal(await typed(page, 'G2'), '12.5');
-		assert.equal(await shown(page, 'G2'), '12,5');
-		await page.keyboard.type('=G2*2');
+		assert.equal(await typed(page, 'J2'), '12.5');
+		assert.equal(await shown(page, 'J2'), '12,5');
+		await page.keyboard.type('=J2*2');
 		await page.keyboard.press('Enter');
-		assert.equal(await shown(page, 'G3'), '25');
+		assert.equal(await shown(page, 'J3'), '25');
 		await picture(page, 'german-numbers');
 	});
 });
@@ -716,31 +716,31 @@ test('copy, cut and paste go through the clipboard', async () => {
 		await page.keyboard.press('Control+c');
 		assert.equal(await clipboard(), '€4.50\t€540.00\n€1.20\t€360.00');
 		// Pasted in the sheet it is the cells themselves: the formula moved along, the format kept.
-		await click(page, 'G2');
+		await click(page, 'I2');
 		await page.keyboard.press('Control+v');
-		assert.equal(await selected(page), 'G2:H3');
+		assert.equal(await selected(page), 'I2:J3');
 		assert.deepEqual(
-			[await typed(page, 'G2'), await typed(page, 'H2'), await typed(page, 'H3')],
-			['4.5', '=F2*G2', '=F3*G3']
+			[await typed(page, 'I2'), await typed(page, 'J2'), await typed(page, 'J3')],
+			['4.5', '=H2*I2', '=H3*I3']
 		);
-		assert.deepEqual(await styleOf(page, 'H2'), { format: 'eur' });
+		assert.deepEqual(await styleOf(page, 'J2'), { format: 'eur' });
 		// Text from another program is typed in, tab by tab and line by line.
-		await page.evaluate(() => navigator.clipboard.writeText('Paper\t250\nInk\t=B12*2\n'));
-		await click(page, 'A12');
+		await page.evaluate(() => navigator.clipboard.writeText('Paper\t250\nInk\t=B14*2\n'));
+		await click(page, 'A14');
 		await page.keyboard.press('Control+v');
-		assert.equal(await selected(page), 'A12:B13');
+		assert.equal(await selected(page), 'A14:B15');
 		assert.deepEqual(
-			[await typed(page, 'A12'), await shown(page, 'B12'), await shown(page, 'B13')],
+			[await typed(page, 'A14'), await shown(page, 'B14'), await shown(page, 'B15')],
 			['Paper', '250', '500']
 		);
 		// A cut empties the cells; one undo brings them back.
 		await page.keyboard.press('Control+x');
 		assert.equal(await clipboard(), 'Paper\t250\nInk\t500');
-		assert.equal(await typed(page, 'A12'), '');
+		assert.equal(await typed(page, 'A14'), '');
 		await page.keyboard.press('Control+z');
-		assert.equal(await typed(page, 'A12'), 'Paper');
+		assert.equal(await typed(page, 'A14'), 'Paper');
 		// In an open cell, copy and paste are the field's own.
-		await click(page, 'A14');
+		await click(page, 'A18');
 		await page.keyboard.type('abc');
 		await page.keyboard.press('Control+a');
 		await page.keyboard.press('Control+c');
@@ -748,7 +748,7 @@ test('copy, cut and paste go through the clipboard', async () => {
 		await page.keyboard.press('Control+v');
 		await page.keyboard.press('Control+v');
 		await page.keyboard.press('Enter');
-		assert.equal(await typed(page, 'A14'), 'abcabc');
+		assert.equal(await typed(page, 'A18'), 'abcabc');
 	});
 });
 
@@ -919,11 +919,20 @@ test('the File menu opens a file as the sheet and downloads the sheet', async ()
 		assert.equal(file.format, 'svelte-sheet');
 		assert.equal(file.title, 'Stationery order');
 		assert.deepEqual(file.cells.D2, { input: '=B2*C2', style: { format: 'eur' } });
+		// A cell's kind goes into the file with it, and the kind's settings.
+		assert.deepEqual(file.cells.F2, { input: true, kind: 'checkbox' });
+		assert.deepEqual(file.cells.G2, {
+			input: 'Arrived',
+			kind: 'dropdown',
+			props: { options: ['Open', 'Sent', 'Arrived'] }
+		});
+		assert.deepEqual(file.cells.H5, { input: '', kind: 'rating', props: { max: 5 } });
 		assert.deepEqual(file.columns, { A: { width: 200 } });
 		const csv = await save('Download as CSV, values only');
 		assert.equal(csv.name, 'Stationery order.csv');
 		assert.equal(csv.text.charCodeAt(0), 0xfeff);
-		assert.match(csv.text, /Notebooks,120,4\.5,540,0\.433734939759036\r\n/);
+		// CSV is the values, whatever kind a cell is: a ticked box is TRUE, stars are a number.
+		assert.match(csv.text, /Notebooks,120,4\.5,540,0\.433734939759036,TRUE,Arrived,5\r\n/);
 		assert.equal(await gridHasKeys(page), true);
 	});
 });
@@ -971,7 +980,7 @@ test('the example links to its documentation and its code at the far end of the 
 
 test('the sheet is kept in the browser, and an empty one says how it fills', async () => {
 	await on(DESK, async (page) => {
-		await click(page, 'G1');
+		await click(page, 'J1');
 		await page.keyboard.type('Kept');
 		await page.keyboard.press('Enter');
 		// It is written down a moment after the change.
@@ -980,20 +989,573 @@ test('the sheet is kept in the browser, and an empty one says how it fills', asy
 		);
 		await page.reload();
 		await page.locator('.ks-root').waitFor();
-		assert.equal(await typed(page, 'G1'), 'Kept');
-		// Everything selected and deleted: the sheet is empty, and says so over the cells.
+		assert.equal(await typed(page, 'J1'), 'Kept');
+		// Everything selected and deleted: what was typed is gone, and the cells' kinds are
+		// still there (boxes to tick, lists, stars). A second Delete takes those off too. Then
+		// the sheet is empty, and says so over the cells.
 		await page.keyboard.press('Control+a');
 		await page.keyboard.press('Delete');
 		const hint = page.locator('.sp-hint');
+		assert.equal(await typed(page, 'A1'), '');
+		assert.equal(await page.locator('.ks-check').count(), 4);
+		assert.equal(await hint.count(), 0);
+		await page.keyboard.press('Delete');
 		await hint.waitFor();
+		assert.equal(await page.locator('.ks-check').count(), 0);
 		assert.match((await hint.textContent()) ?? '', /Nothing in this sheet yet/);
 		await picture(page, 'empty-sheet');
 		// The hint is out of the pointer's way: a click through it still selects a cell.
 		const box = (await hint.boundingBox())!;
 		await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-		assert.notEqual(await selected(page), 'A1:G10');
+		assert.notEqual(await selected(page), 'A1:J11');
 		await page.keyboard.type('x');
 		assert.equal(await hint.count(), 0);
+	});
+});
+
+// ── Kinds of cells ────────────────────────────────────────────────────────────────────────
+
+/** A cell's kind and its settings, as its record holds them. */
+const kindOf = (page: Page, name: string) =>
+	page.evaluate(({ row, col }) => editor.kindOf(row, col) ?? null, pos(name));
+/** The drawn cell at a place. */
+const cellAt = (page: Page, name: string) => {
+	const { row, col } = pos(name);
+	return page.locator(`.ks-row[aria-rowindex="${row + 1}"] .ks-cell[aria-colindex="${col + 1}"]`);
+};
+/** Selects a cell without pressing on what is in it: by the keys, from the cell to its left. */
+async function go(page: Page, name: string) {
+	const { row, col } = pos(name);
+	await page.evaluate((at) => editor.select(at), { row, col });
+}
+
+test('a cell of a kind is drawn by its view: a box, a list, stars, a small graph', async () => {
+	await on(DESK, async (page) => {
+		// The boxes: four of them, two ticked, each in the middle of its cell.
+		assert.equal(await page.locator('.ks-check').count(), 4);
+		assert.equal(await page.locator('.ks-check[data-on]').count(), 2);
+		const f2 = (await cellAt(page, 'F2').boundingBox())!;
+		const box = (await cellAt(page, 'F2').locator('.ks-check-box').boundingBox())!;
+		assert.deepEqual([f2.width, f2.height], [111, 29]);
+		assert.ok(Math.abs(box.x + box.width / 2 - (f2.x + f2.width / 2)) <= 1, 'the box is centred');
+		assert.deepEqual([box.width, box.height], [16, 16]);
+		// The lists show their value, with a caret at the cell's end.
+		assert.equal(await cellAt(page, 'G3').getAttribute('data-cell'), 'dropdown');
+		assert.equal((await cellAt(page, 'G3').textContent())?.trim(), 'Sent');
+		const g3 = (await cellAt(page, 'G3').boundingBox())!;
+		const caret = (await cellAt(page, 'G3').locator('.ks-drop-caret').boundingBox())!;
+		assert.ok(Math.abs(caret.x + caret.width - (g3.x + g3.width)) <= 1, 'the caret ends the cell');
+		// The example's own kind: as many stars as the cell's number, of five.
+		assert.equal(await cellAt(page, 'H3').locator('button').count(), 5);
+		assert.equal(await cellAt(page, 'H3').locator('button.on').count(), 4);
+		assert.equal(await cellAt(page, 'H5').locator('button.on').count(), 0);
+		// The graph: one point for each of the four numbers it reads, inside its cell.
+		const points = await cellAt(page, 'D11').locator('polyline').getAttribute('points');
+		assert.equal(points, '0,100 33.33,52.63 66.67,0 100,78.95');
+		const d11 = (await cellAt(page, 'D11').boundingBox())!;
+		const line = (await cellAt(page, 'D11').locator('.ks-spark').boundingBox())!;
+		assert.ok(line.x >= d11.x && line.x + line.width <= d11.x + d11.width, 'the graph stays in');
+		// It follows the cells it reads.
+		await page.evaluate(() => editor.sheet.setInput(1, 1, '900'));
+		await page.waitForFunction(() =>
+			document.querySelector('.ks-spark polyline')?.getAttribute('points')?.startsWith('0,0 ')
+		);
+		assert.equal(
+			await cellAt(page, 'D11').locator('polyline').getAttribute('points'),
+			'0,0 33.33,85.71 66.67,57.14 100,100'
+		);
+		await page.keyboard.press('Control+z');
+		await picture(page, 'kinds-light');
+	});
+	await on({ ...DESK, colorScheme: 'dark' }, async (page) => {
+		await picture(page, 'kinds-dark');
+	});
+});
+
+test('a press on a box ticks it, Space ticks the selection, and the keys stay with the grid', async () => {
+	await on(DESK, async (page) => {
+		// A press on the box ticks it and selects its cell; nothing is opened, nothing dragged.
+		await click(page, 'F4');
+		assert.equal(await typed(page, 'F4'), 'TRUE');
+		assert.equal(await selected(page), 'F4');
+		assert.equal(await page.locator('.ks-entry.ks-open').count(), 0);
+		assert.equal(await gridHasKeys(page), true);
+		assert.equal(await cellAt(page, 'F4').locator('.ks-check[data-on]').count(), 1);
+		// Two presses are two presses: ticked and unticked, and no cell opened for typing.
+		await click(page, 'F4', { twice: true });
+		assert.equal(await typed(page, 'F4'), 'TRUE');
+		assert.equal(await page.locator('.ks-entry.ks-open').count(), 0);
+		// A press beside the box, still in the cell, selects and ticks nothing.
+		const f5 = (await cellAt(page, 'F5').boundingBox())!;
+		await page.mouse.click(f5.x + 6, f5.y + 15);
+		assert.equal(await selected(page), 'F5');
+		assert.equal(await typed(page, 'F5'), 'FALSE');
+		// Space ticks from the keys, and unticks.
+		await page.keyboard.press('Space');
+		assert.equal(await typed(page, 'F5'), 'TRUE');
+		assert.equal(await page.locator('.ks-entry.ks-open').count(), 0, 'Space typed nothing');
+		await page.keyboard.press('Space');
+		assert.equal(await typed(page, 'F5'), 'FALSE');
+		// A selection of boxes goes by the cell that takes the typing: all of them follow it.
+		await go(page, 'F2');
+		await page.keyboard.press('Shift+ArrowDown');
+		await page.keyboard.press('Shift+ArrowDown');
+		await page.keyboard.press('Shift+ArrowDown');
+		assert.equal(await selected(page), 'F2:F5');
+		await page.keyboard.press('Space');
+		assert.deepEqual(
+			[
+				await typed(page, 'F2'),
+				await typed(page, 'F3'),
+				await typed(page, 'F4'),
+				await typed(page, 'F5')
+			],
+			['FALSE', 'FALSE', 'FALSE', 'FALSE']
+		);
+		assert.equal(await page.locator('.ks-check[data-on]').count(), 0);
+		// One step: the boxes are back as they were.
+		await page.keyboard.press('Control+z');
+		assert.equal(await page.locator('.ks-check[data-on]').count(), 3);
+		// A formula counts the ticks, and follows a press on a box.
+		await click(page, 'J2');
+		await page.keyboard.type('=COUNTIF(F2:F5, TRUE)');
+		await page.keyboard.press('Enter');
+		assert.equal(await shown(page, 'J2'), '3');
+		await click(page, 'F2');
+		assert.equal(await shown(page, 'J2'), '2');
+		// Typed into, a box is a cell like any other; what it does not hold is words with a mark.
+		await page.keyboard.type('later');
+		await page.keyboard.press('Enter');
+		assert.equal(await cellAt(page, 'F2').getAttribute('data-invalid'), 'true');
+		assert.equal((await cellAt(page, 'F2').textContent())?.trim(), 'later');
+		assert.equal(await cellAt(page, 'F2').locator('.ks-check').count(), 0);
+		const mark = await cellAt(page, 'F2').evaluate((cell) => {
+			const style = getComputedStyle(cell, '::after');
+			return { width: style.borderTopWidth, colour: style.borderTopColor };
+		});
+		assert.deepEqual(mark, { width: '4px', colour: 'rgb(36, 35, 29)' });
+		await go(page, 'F2');
+		assert.equal(
+			await page.locator('.ks-entry').getAttribute('aria-label'),
+			'F2: later, which this cell does not take'
+		);
+		await picture(page, 'kind-not-held');
+	});
+});
+
+test('a list opens at its cell by its caret and by Enter, and picks by pointer and by keys', async () => {
+	await on(DESK, async (page) => {
+		const picker = page.locator('.ks-picker');
+		const caret = async (name: string) => {
+			const box = (await cellAt(page, name).locator('.ks-drop-caret').boundingBox())!;
+			await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+		};
+		// A press on the value selects the cell, and opens nothing.
+		await click(page, 'G4');
+		assert.equal(await selected(page), 'G4');
+		assert.equal(await picker.count(), 0);
+		// A press on the caret opens the list under the cell, as wide as the cell at least.
+		await caret('G4');
+		await picker.waitFor();
+		const cell = (await cellAt(page, 'G4').boundingBox())!;
+		const list = (await picker.boundingBox())!;
+		assert.ok(Math.abs(list.y - (cell.y + 30)) <= 1, 'the list hangs under its cell');
+		assert.ok(Math.abs(list.x - cell.x) <= 1 && list.width >= cell.width, 'from its left edge');
+		assert.deepEqual(
+			await picker
+				.locator('.ks-option')
+				.evaluateAll((options) =>
+					options.map((option) => [
+						option.textContent?.trim(),
+						option.getAttribute('aria-selected')
+					])
+				),
+			[
+				['Open', 'true'],
+				['Sent', 'false'],
+				['Arrived', 'false']
+			]
+		);
+		assert.equal(await gridHasKeys(page), true);
+		await picture(page, 'list-open');
+		// A press on an option picks it, closes the list and leaves the keys with the grid.
+		await picker.locator('.ks-option', { hasText: 'Arrived' }).click();
+		assert.equal(await typed(page, 'G4'), 'Arrived');
+		assert.equal(await picker.count(), 0);
+		assert.equal(await selected(page), 'G4');
+		assert.equal(await gridHasKeys(page), true);
+		// The caret again closes an open list; a press on another cell does too.
+		await caret('G4');
+		await picker.waitFor();
+		await caret('G4');
+		assert.equal(await picker.count(), 0);
+		await caret('G4');
+		await picker.waitFor();
+		await click(page, 'B8');
+		assert.equal(await picker.count(), 0);
+		assert.equal(await selected(page), 'B8');
+		// From the keys: Enter opens it at the cell's value, the arrows mark, Enter picks.
+		await go(page, 'G3');
+		await page.keyboard.press('Enter');
+		await picker.waitFor();
+		assert.equal(await page.locator('.ks-entry.ks-open').count(), 0);
+		assert.equal(
+			await picker
+				.locator('[aria-selected="true"]')
+				.textContent()
+				.then((t) => t?.trim()),
+			'Sent'
+		);
+		await page.keyboard.press('ArrowUp');
+		assert.equal(
+			await picker
+				.locator('[aria-selected="true"]')
+				.textContent()
+				.then((t) => t?.trim()),
+			'Open'
+		);
+		await page.keyboard.press('Enter');
+		assert.equal(await typed(page, 'G3'), 'Open');
+		assert.equal(await picker.count(), 0);
+		assert.equal(await selected(page), 'G3');
+		// Escape closes the list and changes nothing; one undo takes the pick back.
+		await page.keyboard.press('Enter');
+		await page.keyboard.press('ArrowDown');
+		await page.keyboard.press('Escape');
+		assert.equal(await picker.count(), 0);
+		assert.equal(await typed(page, 'G3'), 'Open');
+		await page.keyboard.press('Control+z');
+		assert.equal(await typed(page, 'G3'), 'Sent');
+		// Typing with the list open closes it and opens the cell; what is typed is kept, and
+		// marked when it is not on the list. F2 opens the cell with what is in it.
+		await page.keyboard.press('Enter');
+		await picker.waitFor();
+		await page.keyboard.type('Lost');
+		assert.equal(await picker.count(), 0);
+		await page.locator('.ks-entry.ks-open').waitFor();
+		await page.keyboard.press('Enter');
+		assert.equal(await typed(page, 'G3'), 'Lost');
+		assert.equal(await cellAt(page, 'G3').getAttribute('data-invalid'), 'true');
+		await go(page, 'G3');
+		await page.keyboard.press('F2');
+		assert.equal(await page.locator('.ks-entry').inputValue(), 'Lost');
+		await page.keyboard.press('Escape');
+		// The keys leaving the grid close the list.
+		await go(page, 'G2');
+		await page.keyboard.press('Enter');
+		await picker.waitFor();
+		await page.getByRole('textbox', { name: 'What goes into G2' }).click();
+		assert.equal(await picker.count(), 0);
+		await page.keyboard.press('Escape');
+		assert.equal(await gridHasKeys(page), true);
+	});
+});
+
+test('a list finds room: above its cell at the bottom of the view, and inside the grid at its edge', async () => {
+	await on(DESK, async (page) => {
+		const picker = page.locator('.ks-picker');
+		const open = async (name: string, options: string[]) => {
+			await page.evaluate(
+				({ at, options }) => {
+					editor.select(at);
+					editor.setKind('dropdown', { options });
+				},
+				{ at: pos(name), options }
+			);
+			await page.keyboard.press('Enter');
+			await picker.waitFor();
+			return {
+				list: (await picker.boundingBox())!,
+				cell: (await page.locator('.ks-active').boundingBox())!,
+				above: await picker.getAttribute('data-above')
+			};
+		};
+		const many = Array.from({ length: 30 }, (_, i) => `Option ${i + 1}`);
+		// The last row in view: no room under it, so the list stands on the cell.
+		const low = await open('B23', ['One', 'Two', 'Three']);
+		assert.equal(low.above, 'true');
+		assert.ok(
+			Math.abs(low.list.y + low.list.height - low.cell.y) <= 1,
+			'it ends where the cell begins'
+		);
+		assert.ok(low.list.y + low.list.height <= 800);
+		await picture(page, 'list-above');
+		await page.keyboard.press('Escape');
+		// A long list is as tall as its room lets it be, and scrolls in itself; the option the
+		// arrows reach is brought into view.
+		const long = await open('B3', many);
+		assert.equal(long.above, null);
+		assert.equal(long.list.height, 264);
+		const scrolled = () => page.evaluate(() => document.querySelector('.ks-root')!.scrollTop);
+		const before = await scrolled();
+		for (let i = 0; i < 20; i++) await page.keyboard.press('ArrowDown');
+		const reached = (await picker.locator('[aria-selected="true"]').boundingBox())!;
+		assert.ok(
+			reached.y >= long.list.y && reached.y + reached.height <= long.list.y + long.list.height + 1,
+			'the marked option is inside the list'
+		);
+		assert.equal(await scrolled(), before, 'the list scrolled in itself, the sheet stayed');
+		await page.keyboard.press('Enter');
+		assert.equal(await typed(page, 'B3'), 'Option 20');
+		// At the right edge of the view, a wide list is moved left until it is inside.
+		const wide = await open('K2', ['A long option that is much wider than its cell is, by far']);
+		assert.ok(wide.list.width > wide.cell.width);
+		assert.ok(wide.list.x + wide.list.width <= 1280, 'the list ends inside the grid');
+		assert.ok(wide.list.x < wide.cell.x, 'it starts left of its cell to fit');
+		await page.keyboard.press('Escape');
+		// A dropdown with no options says so.
+		await open('B5', []);
+		assert.equal((await picker.textContent())?.trim(), 'No options');
+	});
+});
+
+test('the example’s own kind: a press on a star gives that many, and the number can be typed', async () => {
+	await on(DESK, async (page) => {
+		const star = async (name: string, n: number) => {
+			const box = (await cellAt(page, name)
+				.locator('button')
+				.nth(n - 1)
+				.boundingBox())!;
+			await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+		};
+		await star('H5', 3);
+		assert.equal(await typed(page, 'H5'), '3');
+		assert.equal(await selected(page), 'H5');
+		assert.equal(await cellAt(page, 'H5').locator('button.on').count(), 3);
+		assert.equal(await gridHasKeys(page), true);
+		// The last star given, pressed again, takes the rating away.
+		await star('H5', 3);
+		assert.equal(await typed(page, 'H5'), '');
+		assert.equal(await cellAt(page, 'H5').locator('button.on').count(), 0);
+		// Typed, it is the same cell: a number of stars, and a formula's number.
+		await page.keyboard.type('2');
+		await page.keyboard.press('Enter');
+		assert.equal(await cellAt(page, 'H5').locator('button.on').count(), 2);
+		await click(page, 'J2');
+		await page.keyboard.type('=SUM(H2:H5)');
+		await page.keyboard.press('Enter');
+		assert.equal(await shown(page, 'J2'), '14');
+		// More stars than the kind has: the number is kept, as words with a mark.
+		await go(page, 'H4');
+		await page.keyboard.type('9');
+		await page.keyboard.press('Enter');
+		assert.equal(await cellAt(page, 'H4').getAttribute('data-invalid'), 'true');
+		assert.equal(await cellAt(page, 'H4').locator('button').count(), 0);
+		await page.keyboard.press('Control+z');
+		assert.equal(await cellAt(page, 'H4').locator('button.on').count(), 3);
+	});
+});
+
+test('the toolbar says which kind a cell is, sets one on the selection, and takes its setting', async () => {
+	await on(DESK, async (page) => {
+		const menu = (kind: string) => page.getByRole('button', { name: `Kind of cell: ${kind}` });
+		const choose = async (from: string, to: string) => {
+			await menu(from).click();
+			await page.getByRole('menuitemradio', { name: to }).click();
+		};
+		// It reads the selected cell, and lists the library's kinds and the example's own.
+		assert.equal(await menu('Plain').count(), 1);
+		await click(page, 'G2');
+		assert.equal(await menu('Dropdown').count(), 1);
+		await menu('Dropdown').click();
+		assert.deepEqual(
+			await page
+				.getByRole('menuitemradio')
+				.evaluateAll((items) =>
+					items.map((item) => [item.textContent?.trim(), item.getAttribute('aria-checked')])
+				),
+			[
+				['Plain', 'false'],
+				['Checkbox', 'false'],
+				['Dropdown', 'true'],
+				['Small graph', 'false'],
+				['Rating', 'false']
+			]
+		);
+		await picture(page, 'kind-menu');
+		await page.keyboard.press('Escape');
+		assert.equal(await gridHasKeys(page), true);
+		// A dropdown's options stand beside the menu, to be typed.
+		const options = page.getByRole('textbox', { name: 'Options of the dropdown' });
+		assert.equal(await options.inputValue(), 'Open, Sent, Arrived');
+		await options.fill('Open, Sent, Arrived, Lost');
+		await options.press('Enter');
+		assert.deepEqual(await kindOf(page, 'G2'), {
+			kind: 'dropdown',
+			props: { options: ['Open', 'Sent', 'Arrived', 'Lost'] }
+		});
+		assert.equal(await gridHasKeys(page), true);
+		// Escape drops what was typed there and hands the keys back.
+		await options.fill('nothing');
+		await options.press('Escape');
+		assert.equal(await options.inputValue(), 'Open, Sent, Arrived, Lost');
+		assert.equal(await gridHasKeys(page), true);
+		await page.keyboard.press('Control+z');
+		assert.equal(await options.inputValue(), 'Open, Sent, Arrived');
+		// Boxes on a selection, as one step; the menu follows.
+		await click(page, 'J2');
+		await click(page, 'J4', { shift: true });
+		await choose('Plain', 'Checkbox');
+		assert.equal(await cellAt(page, 'J3').locator('.ks-check').count(), 1);
+		assert.equal(await page.locator('.ks-check').count(), 7);
+		assert.equal(await menu('Checkbox').count(), 1);
+		assert.equal(await options.count(), 0);
+		assert.equal(await gridHasKeys(page), true);
+		await page.keyboard.press('Control+z');
+		assert.equal(await page.locator('.ks-check').count(), 4);
+		// A dropdown made of cells that hold values offers those values.
+		await click(page, 'A2');
+		await click(page, 'A5', { shift: true });
+		await choose('Plain', 'Dropdown');
+		assert.deepEqual((await kindOf(page, 'A3'))?.props, {
+			options: ['Notebooks', 'Pens', 'Envelopes', 'Stamps']
+		});
+		assert.equal(await options.inputValue(), 'Notebooks, Pens, Envelopes, Stamps');
+		await choose('Dropdown', 'Plain');
+		assert.equal(await kindOf(page, 'A3'), null);
+		assert.equal(await typed(page, 'A3'), 'Pens');
+		// A small graph starts with the numbers to its left; its range is typed beside the menu.
+		await click(page, 'F6');
+		await choose('Plain', 'Small graph');
+		const range = page.getByRole('textbox', { name: 'Cells the graph draws' });
+		assert.equal(await range.inputValue(), 'D6:E6');
+		assert.equal(await cellAt(page, 'F6').locator('polyline').count(), 1);
+		await range.fill('b2:b5');
+		await range.press('Enter');
+		assert.deepEqual((await kindOf(page, 'F6'))?.props, { range: 'B2:B5' });
+		// A range that names no cells is not taken: the field keeps it, marked, to be put right.
+		await range.fill('the units');
+		await range.press('Enter');
+		assert.equal(await range.getAttribute('aria-invalid'), 'true');
+		assert.equal(await range.inputValue(), 'the units');
+		assert.deepEqual((await kindOf(page, 'F6'))?.props, { range: 'B2:B5' });
+		await picture(page, 'kind-setting-refused');
+		await range.fill('C2:C5');
+		await range.press('Enter');
+		assert.equal(await range.getAttribute('aria-invalid'), null);
+		assert.deepEqual((await kindOf(page, 'F6'))?.props, { range: 'C2:C5' });
+		// The example's own kind is in the menu because the editor has its plugin.
+		await click(page, 'J6');
+		await choose('Plain', 'Rating');
+		assert.equal(await cellAt(page, 'J6').locator('button').count(), 5);
+		assert.deepEqual(await kindOf(page, 'J6'), { kind: 'rating', props: { max: 5 } });
+	});
+});
+
+test('a cell’s kind is copied, cut and pasted with it, and Delete takes it off', async () => {
+	await on(DESK, async (page) => {
+		// A box copied goes out as what it shows, and comes back in the sheet as a box.
+		await go(page, 'F2');
+		await page.keyboard.press('Control+c');
+		assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'TRUE');
+		await click(page, 'J2');
+		await page.keyboard.press('Control+v');
+		assert.deepEqual(await kindOf(page, 'J2'), { kind: 'checkbox' });
+		assert.equal(await cellAt(page, 'J2').locator('.ks-check[data-on]').count(), 1);
+		// A graph pasted two rows down reads the cells two rows down.
+		await go(page, 'D11');
+		await page.keyboard.press('Control+c');
+		await click(page, 'D13');
+		await page.keyboard.press('Control+v');
+		assert.deepEqual(await kindOf(page, 'D13'), { kind: 'sparkline', props: { range: 'B4:B7' } });
+		// A cut takes the kind along.
+		await go(page, 'J2');
+		await page.keyboard.press('Control+x');
+		assert.equal(await kindOf(page, 'J2'), null);
+		await click(page, 'I4');
+		await page.keyboard.press('Control+v');
+		assert.deepEqual(await kindOf(page, 'I4'), { kind: 'checkbox' });
+		// Text from elsewhere is typed into a list's cell, and the list stays a list.
+		await page.evaluate(() => navigator.clipboard.writeText('Sent'));
+		await go(page, 'G5');
+		await page.keyboard.press('Control+v');
+		assert.equal(await typed(page, 'G5'), 'Sent');
+		assert.equal((await kindOf(page, 'G5'))?.kind, 'dropdown');
+		assert.equal(await cellAt(page, 'G5').getAttribute('data-invalid'), null);
+		// Delete empties the cell and leaves the kind; again, and the kind is off.
+		await go(page, 'I4');
+		await page.keyboard.press('Delete');
+		assert.equal(await typed(page, 'I4'), '');
+		assert.equal(await cellAt(page, 'I4').locator('.ks-check').count(), 1);
+		await page.keyboard.press('Delete');
+		assert.equal(await kindOf(page, 'I4'), null);
+		assert.equal(await cellAt(page, 'I4').count(), 0);
+		await page.keyboard.press('Control+z');
+		assert.equal(await cellAt(page, 'I4').locator('.ks-check').count(), 1);
+	});
+});
+
+test('a kind this page does not have is a plain cell, and stays what it is in the file', async () => {
+	await on(DESK, async (page) => {
+		await page.evaluate(() =>
+			editor.loadDocument([
+				{ id: 'cell:A1', type: 'cell', input: '=2*21', kind: 'gauge', props: { most: 100 } },
+				{ id: 'cell:B1', type: 'cell', input: '', kind: 'gauge' },
+				{ id: 'cell:A2', type: 'cell', input: 'TRUE', kind: 'checkbox' }
+			])
+		);
+		// It shows its value like any cell; the kind the page has is drawn as that kind.
+		assert.deepEqual(await drawnText(page), ['42', '']);
+		assert.equal(await cellAt(page, 'A1').getAttribute('data-cell'), null);
+		assert.equal(await cellAt(page, 'A1').getAttribute('class'), 'ks-cell');
+		assert.equal(await cellAt(page, 'A2').locator('.ks-check').count(), 1);
+		// The toolbar names it by the name its record carries.
+		await go(page, 'A1');
+		assert.equal(await page.getByRole('button', { name: 'Kind of cell: gauge' }).count(), 1);
+		// Typed over, it keeps its kind; the file the page keeps says so.
+		await page.keyboard.type('7');
+		await page.keyboard.press('Enter');
+		assert.deepEqual(await kindOf(page, 'A1'), { kind: 'gauge', props: { most: 100 } });
+		await page.waitForFunction(() =>
+			(localStorage.getItem('svelte-sheet:example') ?? '').includes('"input":7')
+		);
+		const file = JSON.parse(
+			(await page.evaluate(() => localStorage.getItem('svelte-sheet:example')))!
+		);
+		assert.deepEqual(file.cells.A1, { input: 7, kind: 'gauge', props: { most: 100 } });
+		assert.deepEqual(file.cells.B1, { input: '', kind: 'gauge' });
+		assert.equal(file.version, 1);
+	});
+});
+
+test('at a phone’s width a tap ticks a box, opens a list and picks from it', async () => {
+	const phone = { ...DESK, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+	await on(phone, async (page) => {
+		const picker = page.locator('.ks-picker');
+		// The kinds are to the right of what a phone shows: the sheet is moved to them.
+		await page.locator('.ks-root').evaluate((root) => root.scrollTo(600, 0));
+		await page.waitForFunction(() => document.querySelector('.ks-root')!.scrollLeft === 600);
+		const middle = async (name: string, selector: string) => {
+			const box = (await cellAt(page, name).locator(selector).boundingBox())!;
+			return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+		};
+		// A tap on a box ticks it; two taps tick and untick, and open no cell.
+		const box = await middle('F4', '.ks-check');
+		await page.touchscreen.tap(box.x, box.y);
+		assert.equal(await typed(page, 'F4'), 'TRUE');
+		assert.equal(await selected(page), 'F4');
+		await page.touchscreen.tap(box.x, box.y);
+		await page.touchscreen.tap(box.x, box.y);
+		assert.equal(await typed(page, 'F4'), 'TRUE');
+		assert.equal(await page.locator('.ks-entry.ks-open').count(), 0);
+		// A tap on a list's caret opens the list inside the screen, with rows a finger can hit.
+		const caret = await middle('G4', '.ks-drop-caret');
+		await page.touchscreen.tap(caret.x, caret.y);
+		await picker.waitFor();
+		const list = (await picker.boundingBox())!;
+		assert.ok(list.x >= 0 && list.x + list.width <= 390, 'the list is on the screen');
+		const option = (await picker.locator('.ks-option').first().boundingBox())!;
+		assert.equal(option.height, 40);
+		await picture(page, 'kinds-phone');
+		await picker.locator('.ks-option', { hasText: 'Sent' }).tap();
+		assert.equal(await typed(page, 'G4'), 'Sent');
+		assert.equal(await picker.count(), 0);
+		// A tap on a star gives that many.
+		const star = (await cellAt(page, 'H5').locator('button').nth(3).boundingBox())!;
+		await page.touchscreen.tap(star.x + star.width / 2, star.y + star.height / 2);
+		assert.equal(await typed(page, 'H5'), '4');
+		// The page still fits the phone.
+		assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
 	});
 });
 

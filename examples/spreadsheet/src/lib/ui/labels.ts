@@ -25,6 +25,22 @@ export const defaultLabels = {
 	} as Record<NumberFormat, string>,
 	decimalsLess: 'Fewer decimal places',
 	decimalsMore: 'More decimal places',
+	/** The menu that says which kind of cell the selected cells are. */
+	kind: 'Kind of cell',
+	/** The kinds by the name their records carry; a kind that is not here goes by that name. */
+	kinds: {
+		plain: 'Plain',
+		checkbox: 'Checkbox',
+		dropdown: 'Dropdown',
+		sparkline: 'Small graph',
+		rating: 'Rating'
+	} as Record<string, string>,
+	/** The field for a dropdown's options, and what it says while empty or refused. */
+	options: 'Options of the dropdown',
+	optionsHint: 'Options, separated by commas',
+	/** The field for the cells a small graph draws, and what it says while empty or refused. */
+	graphRange: 'Cells the graph draws',
+	graphRangeHint: 'Cells to draw, like B2:E2',
 	/** The box that says which cells are selected. */
 	nameBox: 'Selected cells',
 	/** The field of the formula bar, for the cell it writes into. */
@@ -43,6 +59,9 @@ export const defaultLabels = {
 			'This file is not a sheet, or holds more than a sheet does. Open a CSV, TSV or sheet file.',
 		cell_invalid: 'A cell of this file holds something a sheet cannot keep. Check the file.',
 		range_invalid: 'This file names cells that are not on the sheet. Check the file.',
+		kind_invalid: 'A cell of this file is of a kind a sheet cannot keep. Check the file.',
+		kind_unknown: 'A cell of this file is of a kind this sheet does not have. Check the file.',
+		value_invalid: 'A cell of this file holds something its kind does not take. Check the file.',
 		unknown: 'The file did not open. Try it again.'
 	} as Record<SheetErrorCode | 'unknown', string>
 };
