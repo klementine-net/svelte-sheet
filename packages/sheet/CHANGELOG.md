@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 Kinds of cells: a cell can be a checkbox, a dropdown, a small graph, or a kind an app writes
 itself. A kind says which values its cell takes, how the cell is drawn and what opens at it. It
