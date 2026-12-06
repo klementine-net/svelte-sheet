@@ -1,6 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { colName, DEFAULT_WIDTH, Editor, SheetError, type SheetRecord } from '../src/lib/core.ts';
+import {
+	colName,
+	DEFAULT_WIDTH,
+	Editor,
+	Sheet,
+	SheetError,
+	type Diff,
+	type SheetRecord
+} from '../src/lib/core.ts';
 
 /*
  * What the editor reads of its sheet is kept up to date change by change (core/reading.ts),
@@ -23,6 +31,7 @@ function read(editor: Editor) {
 				editor.value(row, col),
 				editor.kindOf(row, col) ?? null,
 				editor.shown(row, col),
+				editor.entryOf(row, col),
 				editor.kindCell(row, col) ?? null,
 				editor.invalid(row, col)
 			]);
@@ -189,6 +198,17 @@ test('an editor reads the same as one handed its records fresh, whatever was don
 			editor.select(cell());
 			editor.select(cell(), true);
 		};
+		/** One or two rows (or columns) selected: what is put in, taken out or moved. */
+		const few = (line: 'row' | 'col') => {
+			const at = cell();
+			editor.select(at);
+			if (dice.chance(0.3)) {
+				editor.select(
+					line === 'row' ? { ...at, row: at.row + 1 } : { ...at, col: at.col + 1 },
+					true
+				);
+			}
+		};
 		const steps: Record<string, () => void> = {
 			type: () => {
 				editor.select(cell());
@@ -281,6 +301,54 @@ test('an editor reads the same as one handed its records fresh, whatever was don
 					[editor.cellId(at.row, at.col), editor.sheet.reading.colId(dice.below(COLS))],
 					'remote'
 				);
+			},
+			'rows put in': () => {
+				few('row');
+				editor.insertRows(dice.pick(['above', 'below']));
+			},
+			'columns put in': () => {
+				few('col');
+				editor.insertCols(dice.pick(['left', 'right']));
+			},
+			'rows taken out': () => {
+				few('row');
+				editor.deleteRows();
+			},
+			'columns taken out': () => {
+				few('col');
+				editor.deleteCols();
+			},
+			'rows moved': () => {
+				few('row');
+				editor.moveRows(dice.below(ROWS));
+			},
+			'columns moved': () => {
+				few('col');
+				editor.moveCols(dice.below(COLS));
+			},
+			'rows and columns from someone else': () => {
+				// What another sheet with the same records writes to do it.
+				const other = new Sheet(editor.getDocument().records);
+				const diffs: Diff<SheetRecord>[] = [];
+				other.store.listen((diff) => diffs.push(diff));
+				const count = 1 + dice.below(2);
+				dice.pick([
+					() => other.insertRows(dice.below(ROWS), count),
+					() => other.insertCols(dice.below(COLS), count),
+					() => other.deleteRows(dice.below(ROWS), count),
+					() => other.deleteCols(dice.below(COLS), count),
+					() => other.moveRows(dice.below(ROWS), count, dice.below(ROWS)),
+					() => other.moveCols(dice.below(COLS), count, dice.below(COLS))
+				])();
+				for (const diff of diffs) {
+					editor.store.transact(() => {
+						editor.store.remove(Object.keys(diff.removed), 'remote');
+						editor.store.put(
+							[...Object.values(diff.added), ...Object.values(diff.updated).map(([, to]) => to)],
+							'remote'
+						);
+					}, 'remote');
+				}
 			},
 			'a document loaded': () => {
 				const records: SheetRecord[] = [];

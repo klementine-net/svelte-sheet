@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
 	applySheetOps,
+	byRow,
 	cellName,
 	checkRecord,
 	DEFAULT_WIDTH,
@@ -14,6 +15,7 @@ import {
 	recordName,
 	Sheet,
 	SheetError,
+	sheetErrors,
 	toCsv,
 	toSheetFile,
 	type Diff,
@@ -650,3 +652,675 @@ for (const order of ['first then second', 'second then first'] as const) {
 		assert.deepEqual(rows(first), rows(second));
 	});
 }
+
+// ── On the screen: the editor ─────────────────────────────────────────────────────────────
+
+/** An editor with these cells typed. */
+function screen(cells: Record<string, string> = {}): Editor {
+	const records: SheetRecord[] = Object.entries(cells).map(([name, input]) => ({
+		id: `cell:${name}`,
+		type: 'cell',
+		input
+	}));
+	return new Editor({ records, locale: 'en' });
+}
+
+/** What is typed into a block, as the editor reads it. */
+function shownIn(editor: Editor, rows: number, cols: number): string[][] {
+	return Array.from({ length: rows }, (_, row) =>
+		Array.from({ length: cols }, (_, col) => editor.input(row, col))
+	);
+}
+
+/** Does to the editor's store what someone else did to their own sheet with the same records. */
+function fromSomeoneElse(editor: Editor, act: (theirs: Sheet) => void) {
+	const theirs = new Sheet(editor.getDocument().records);
+	const diffs = changes(theirs);
+	act(theirs);
+	for (const diff of diffs) {
+		editor.store.transact(() => {
+			editor.store.remove(Object.keys(diff.removed), 'remote');
+			editor.store.put(
+				[...Object.values(diff.added), ...Object.values(diff.updated).map(([, now]) => now)],
+				'remote'
+			);
+		}, 'remote');
+	}
+}
+
+test('rows are put in at the selection, as many as it has, and are selected; each is one step', () => {
+	const editor = screen({ A1: '1', A2: '2', A3: '3', B1: '=SUM(A1:A3)', B3: '=A2' });
+	const before = editor.getDocument().records;
+	editor.select({ row: 1, col: 0 });
+	editor.select({ row: 2, col: 1 }, true);
+	editor.insertRows('above');
+	assert.deepEqual(shownIn(editor, 5, 2), [
+		['1', '=SUM(A1:A5)'],
+		['', ''],
+		['', ''],
+		['2', ''],
+		['3', '=A4']
+	]);
+	assert.deepEqual(editor.range, { top: 1, left: 0, bottom: 2, right: 1 });
+	editor.undo();
+	assert.deepEqual(editor.getDocument().records, before);
+	assert.equal(editor.history.canUndo.peek(), false);
+	editor.redo();
+	assert.equal(editor.input(4, 1), '=A4');
+	editor.undo();
+	// Below the selection: the selection's own rows stay where they are.
+	editor.select({ row: 0, col: 0 });
+	editor.select({ row: 1, col: 0 }, true);
+	editor.insertRows('below');
+	assert.deepEqual(shownIn(editor, 5, 1), [['1'], ['2'], [''], [''], ['3']]);
+	assert.deepEqual(editor.range, { top: 2, left: 0, bottom: 3, right: 0 });
+	// What is typed there is typed into the new row.
+	editor.startEditing('cell', '9');
+	editor.commit();
+	assert.equal(editor.input(2, 0), '9');
+	assert.equal(editor.value(0, 1), 15);
+	// Columns, left and right.
+	editor.select({ row: 0, col: 1 });
+	editor.insertCols('left');
+	assert.equal(editor.input(0, 2), '=SUM(A1:A5)');
+	assert.deepEqual(editor.range, { top: 0, left: 1, bottom: 0, right: 1 });
+	editor.insertCols('right');
+	assert.equal(editor.input(0, 3), '=SUM(A1:A5)');
+	assert.deepEqual(editor.range, { top: 0, left: 2, bottom: 0, right: 2 });
+});
+
+test('rows are taken out with everything in them, and undo brings every record back as it was', () => {
+	const editor = screen({ A1: '1', A2: '2', A3: '3', B1: '=A2', B3: '=SUM(A1:A3)', C2: 'x' });
+	editor.select({ row: 1, col: 2 });
+	editor.setWidth(2, 200);
+	editor.setStyle({ bold: true });
+	const before = editor.getDocument().records;
+	const cells = new Map(before.map((record) => [record.id, editor.store.get(record.id)]));
+	editor.deleteRows();
+	assert.deepEqual(shownIn(editor, 3, 3), [
+		['1', '=#REF!', ''],
+		['3', '=SUM(A1:A2)', ''],
+		['', '', '']
+	]);
+	assert.deepEqual(editor.shown(0, 1).text, '#REF!');
+	// The row that moved up into its place is selected.
+	assert.deepEqual(editor.range, { top: 1, left: 2, bottom: 1, right: 2 });
+	editor.undo();
+	assert.deepEqual(
+		[...editor.getDocument().records].sort((a, b) => (a.id < b.id ? -1 : 1)),
+		[...before].sort((a, b) => (a.id < b.id ? -1 : 1))
+	);
+	// No formula was touched to take the row out, and none to bring it back.
+	for (const id of ['cell:B1', 'cell:B3']) assert.equal(editor.store.get(id), cells.get(id));
+	assert.equal(editor.input(0, 1), '=A2');
+	editor.redo();
+	assert.equal(editor.input(0, 1), '=#REF!');
+	editor.undo();
+	// Columns, several at once.
+	editor.select({ row: 0, col: 0 });
+	editor.select({ row: 2, col: 1 }, true);
+	editor.deleteCols();
+	assert.deepEqual(shownIn(editor, 3, 2), [
+		['', ''],
+		['x', ''],
+		['', '']
+	]);
+	assert.equal(editor.width(0), 200);
+	assert.equal(editor.cols, 26);
+	editor.undo();
+	assert.equal(editor.input(2, 1), '=SUM(A1:A3)');
+	assert.equal(editor.width(2), 200);
+});
+
+test('rows that are moved take the selection along', () => {
+	const editor = screen({ A1: 'a', A2: 'b', A3: 'c', A4: 'd', B4: '=A1&A2' });
+	editor.select({ row: 0, col: 0 });
+	editor.select({ row: 1, col: 0 }, true);
+	editor.moveRows(4);
+	assert.deepEqual(shownIn(editor, 4, 2), [
+		['c', ''],
+		['d', '=A3&A4'],
+		['a', ''],
+		['b', '']
+	]);
+	assert.deepEqual(editor.range, { top: 2, left: 0, bottom: 3, right: 0 });
+	editor.undo();
+	assert.deepEqual(shownIn(editor, 4, 1), [['a'], ['b'], ['c'], ['d']]);
+	assert.deepEqual(editor.range, { top: 0, left: 0, bottom: 1, right: 0 });
+	editor.select({ row: 0, col: 1 });
+	editor.moveCols(0);
+	assert.deepEqual(editor.range, { top: 0, left: 0, bottom: 0, right: 0 });
+	assert.equal(editor.input(3, 0), '=B1&B2');
+});
+
+test('when someone else puts a row in, the selection and what is being typed stay with their cells', () => {
+	const editor = screen({ A1: '1', A3: '3' });
+	editor.select({ row: 2, col: 1 });
+	editor.select({ row: 3, col: 2 }, true);
+	editor.select({ row: 2, col: 1 });
+	editor.startEditing('cell', '=A3*2');
+	fromSomeoneElse(editor, (theirs) => theirs.insertRows(0, 2));
+	assert.deepEqual(editor.anchor.peek(), { row: 4, col: 1 });
+	assert.deepEqual(editor.focus.peek(), { row: 4, col: 1 });
+	// The formula half typed names the cell it named.
+	assert.deepEqual(editor.editing.peek(), {
+		row: 4,
+		col: 1,
+		from: 'cell',
+		opened: '',
+		text: '=A5*2'
+	});
+	fromSomeoneElse(editor, (theirs) => theirs.insertCols(0));
+	assert.equal(editor.editing.peek()?.text, '=B5*2');
+	editor.commit();
+	assert.equal(editor.input(4, 2), '=B5*2');
+	assert.equal(editor.value(4, 2), 6);
+	// A formula half typed follows too, as far as it reads.
+	editor.startEditing('cell', '=SUM(B5:');
+	fromSomeoneElse(editor, (theirs) => theirs.deleteRows(0));
+	assert.deepEqual(editor.editing.peek(), {
+		row: 3,
+		col: 2,
+		from: 'cell',
+		opened: '=B4*2',
+		text: '=SUM(B4:'
+	});
+	// One that does not read at all (a text left open) is left as typed.
+	editor.type('=B4&"so far');
+	fromSomeoneElse(editor, (theirs) => theirs.insertRows(0));
+	assert.equal(editor.editing.peek()?.text, '=B4&"so far');
+	assert.equal(editor.editing.peek()?.row, 4);
+	fromSomeoneElse(editor, (theirs) => theirs.deleteRows(0));
+	// The cell being typed into is taken out: there is nowhere to keep the entry.
+	fromSomeoneElse(editor, (theirs) => theirs.deleteRows(3));
+	assert.equal(editor.editing.peek(), null);
+	assert.deepEqual(editor.focus.peek(), { row: 3, col: 2 });
+	assert.equal(editor.input(3, 2), '');
+});
+
+test('an open list stays at its cell, and closes when the cell goes', () => {
+	const editor = screen();
+	editor.select({ row: 1, col: 1 });
+	editor.setKind('dropdown', { options: ['Open', 'Done'] });
+	assert.equal(editor.startPicking(), true);
+	fromSomeoneElse(editor, (theirs) => theirs.insertRows(0));
+	assert.deepEqual(editor.picking.peek(), { row: 2, col: 1 });
+	editor.key({ key: 'ArrowDown' });
+	editor.key({ key: 'Enter' });
+	assert.equal(editor.input(2, 1), 'Open');
+	editor.startPicking();
+	fromSomeoneElse(editor, (theirs) => theirs.deleteCols(1));
+	assert.equal(editor.picking.peek(), null);
+});
+
+test('what was copied is pasted as it stands now, wherever its rows went meanwhile', () => {
+	const editor = screen({ A1: '1', B1: '=A1*2', C1: '=SUM(A1:B1)', A5: '10' });
+	editor.select({ row: 0, col: 0 });
+	editor.select({ row: 0, col: 2 }, true);
+	const text = editor.copy();
+	assert.equal(text, '1\t2\t3');
+	// The row copied from moves down two rows and one column to the right.
+	editor.select({ row: 0, col: 0 });
+	editor.insertRows('above');
+	editor.insertRows('above');
+	editor.insertCols('left');
+	assert.equal(editor.input(2, 2), '=B3*2');
+	editor.select({ row: 6, col: 1 });
+	editor.paste(text);
+	assert.deepEqual(
+		[editor.input(6, 1), editor.input(6, 2), editor.input(6, 3)],
+		['1', '=B7*2', '=SUM(B7:C7)']
+	);
+	assert.equal(editor.value(6, 3), 3);
+	// Pasted back on a row above where it came from: the formulas move up with it.
+	editor.select({ row: 0, col: 1 });
+	editor.paste(text);
+	assert.equal(editor.input(0, 3), '=SUM(B1:C1)');
+	// The row it was copied from is taken out: what is left is its text.
+	editor.select({ row: 2, col: 0 });
+	editor.deleteRows();
+	editor.select({ row: 8, col: 0 });
+	editor.paste(text);
+	assert.deepEqual([editor.input(8, 0), editor.input(8, 1), editor.input(8, 2)], ['1', '2', '3']);
+});
+
+test('the cells a graph draws are its cells, wherever they stand', () => {
+	const editor = screen({ A1: '1', A2: '2', A3: '3' });
+	editor.select({ row: 0, col: 2 });
+	editor.setKind('sparkline', { range: 'A1:A3', trend: true });
+	// The record keeps the range beside the other settings, by who the rows are.
+	assert.deepEqual(editor.sheet.cell(0, 2), {
+		id: 'cell:C1',
+		type: 'cell',
+		input: '',
+		kind: 'sparkline',
+		props: { trend: true },
+		refs: { range: 'A1:A3' }
+	});
+	const record = editor.sheet.cell(0, 2);
+	editor.select({ row: 1, col: 0 });
+	editor.insertRows('above');
+	editor.startEditing('cell', '7');
+	editor.commit();
+	// Not rewritten, and it reads the range where that stands now.
+	assert.equal(editor.sheet.cell(0, 2), record);
+	assert.deepEqual(editor.kindOf(0, 2), {
+		kind: 'sparkline',
+		props: { trend: true, range: 'A1:A4' }
+	});
+	assert.deepEqual(editor.kindCell(0, 2)?.props, { range: 'A1:A4', trend: true });
+	assert.equal(editor.entryOf(0, 2), '=SPARKLINE(A1:A4)');
+	assert.deepEqual(editor.values('A1:A4'), [[1], [7], [2], [3]]);
+	// A copy lands elsewhere with its range moved along, by place.
+	editor.select({ row: 0, col: 2 });
+	const text = editor.copy();
+	editor.select({ row: 1, col: 3 });
+	editor.paste(text);
+	assert.deepEqual(editor.kindOf(1, 3)?.props, { trend: true, range: 'B2:B5' });
+	// Set again by what is typed: the range typed is where the cells stand now.
+	editor.select({ row: 0, col: 2 });
+	editor.startEditing('cell', '=SPARKLINE(A2:A3)');
+	editor.commit();
+	assert.deepEqual(editor.kindOf(0, 2)?.props, { trend: true, range: 'A2:A3' });
+	assert.match(editor.sheet.cell(0, 2)!.refs!.range, /^A~[a-z]{8}:A2$/);
+	// Rows of the range are taken out: it is shorter, and with the last one it names nothing.
+	editor.select({ row: 1, col: 0 });
+	editor.deleteRows();
+	assert.deepEqual(editor.kindOf(0, 2)?.props, { trend: true, range: 'A2:A2' });
+	editor.select({ row: 1, col: 0 });
+	editor.deleteRows();
+	assert.deepEqual(editor.kindOf(0, 2)?.props, { trend: true, range: '#REF!' });
+	assert.equal(editor.kindCell(0, 2)?.props.range, '#REF!');
+	assert.equal(editor.invalid(0, 2), false);
+	assert.equal(editor.entryOf(0, 2), '=SPARKLINE(#REF!)');
+	editor.undo();
+	assert.deepEqual(editor.kindOf(0, 2)?.props, { trend: true, range: 'A2:A2' });
+	// It goes into a file by place, and comes back as the same graph.
+	const file = toSheetFile('Graph', editor.getDocument().records);
+	assert.deepEqual(file.cells.C1, {
+		input: '',
+		kind: 'sparkline',
+		props: { trend: true },
+		refs: { range: 'A2:A2' }
+	});
+	const again = new Editor({ records: parseSheetFile(file).records, locale: 'en' });
+	assert.deepEqual(again.kindOf(0, 2), editor.kindOf(0, 2));
+	again.select({ row: 0, col: 0 });
+	again.insertRows('above');
+	assert.deepEqual(again.kindOf(1, 2)?.props, { trend: true, range: 'A3:A3' });
+});
+
+test('the editor says who a cell is, and where it stands now', () => {
+	const editor = screen({ B2: 'here' });
+	const id = editor.cellId(1, 1);
+	assert.equal(id, 'cell:B2');
+	editor.select({ row: 0, col: 0 });
+	editor.insertRows('above');
+	editor.insertCols('left');
+	assert.deepEqual(editor.where(id), { row: 2, col: 2 });
+	assert.equal(editor.cellId(2, 2), id);
+	assert.equal(editor.input(2, 2), 'here');
+	editor.select({ row: 2, col: 0 });
+	editor.deleteRows();
+	assert.equal(editor.where(id), undefined);
+});
+
+// ── A sheet whose rows were shuffled reads as one whose rows never were ───────────────────
+
+/*
+ * Two editors are worked the same way, by place. One starts as an untouched sheet; in the
+ * other, rows and columns were put in, taken out and moved first, so who a row is and where it
+ * stands are two different things from the start. Nothing that is read by place may tell them
+ * apart: what is typed, worked out and drawn, a file, a CSV, what an agent reads. Whatever
+ * reads a record's own text where it should read the sheet shows up here.
+ */
+
+const AREA = { rows: 16, cols: 12 };
+
+/** Everything a person, a file or an agent reads of a sheet, by place. */
+function everything(editor: Editor) {
+	const cells: unknown[] = [];
+	for (let row = 0; row < AREA.rows; row++) {
+		for (let col = 0; col < AREA.cols; col++) {
+			cells.push([
+				editor.input(row, col),
+				editor.styleOf(row, col) ?? null,
+				editor.value(row, col),
+				editor.kindOf(row, col) ?? null,
+				editor.shown(row, col),
+				editor.entryOf(row, col),
+				editor.kindCell(row, col) ?? null,
+				editor.invalid(row, col)
+			]);
+		}
+	}
+	const records = editor.getDocument().records;
+	return {
+		cells,
+		rows: editor.rows,
+		cols: editor.cols,
+		empty: editor.empty,
+		drawn: editor.drawn(0, AREA.rows + 8),
+		widths: Array.from({ length: AREA.cols }, (_, col) => editor.width(col)),
+		anchor: editor.anchor.peek(),
+		focus: editor.focus.peek(),
+		editing: editor.editing.peek(),
+		picking: editor.picking.peek(),
+		label: editor.rangeLabel,
+		used: editor.sheet.used(),
+		file: toSheetFile('Twin', records),
+		csv: toCsv(editor.sheet),
+		read: readSheet(editor.sheet),
+		errors: sheetErrors(editor.sheet),
+		byRow: [...byRow(records)].map(([row, found]) => [
+			row,
+			found.map(({ col, input }) => [col, input])
+		])
+	};
+}
+
+/** Numbers from a seed, the same on every run (mulberry32). */
+function random(seed: number) {
+	let state = seed >>> 0;
+	const next = () => {
+		state = (state + 0x6d2b79f5) >>> 0;
+		let t = state;
+		t = Math.imul(t ^ (t >>> 15), t | 1);
+		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+	return {
+		below: (n: number) => Math.floor(next() * n),
+		pick: <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)],
+		chance: (p: number) => next() < p
+	};
+}
+
+const TYPED = [
+	'1',
+	'2.5',
+	'word',
+	'TRUE',
+	'',
+	'=A1+1',
+	'=SUM(A1:C4)',
+	'=B2*2',
+	'=$C$3&D5',
+	'=SUM(B:B)',
+	'=COUNTIF(A1:D9,"")',
+	'=IF(A2>1;',
+	'=SPARKLINE(B2:E2)',
+	'=a3+C07'
+];
+
+const SET: [string | null, Record<string, unknown>?][] = [
+	['checkbox'],
+	['dropdown', { options: ['1', 'word', 'TRUE'] }],
+	['sparkline', { range: 'A1:C4' }],
+	['sparkline', { range: 'B3:B9', trend: true }],
+	['mystery', { any: 'thing' }],
+	[null]
+];
+
+test('a sheet whose rows and columns were shuffled reads, by place, as one where they never were', () => {
+	for (let seed = 1; seed <= 6; seed++) {
+		const dice = random(seed);
+		const plain = new Editor({ locale: 'en' });
+		const shuffled = new Editor({ locale: 'en' });
+		// An empty sheet still, by place. By who its rows are, anything but.
+		const { sheet } = shuffled;
+		sheet.insertRows(0, 2);
+		sheet.insertRows(5);
+		sheet.deleteRows(1);
+		sheet.deleteRows(7, 2);
+		sheet.moveRows(3, 2, 9);
+		sheet.moveRows(0, 1, 4);
+		sheet.insertCols(1, 2);
+		sheet.deleteCols(0);
+		sheet.deleteCols(4);
+		sheet.moveCols(2, 1, 6);
+		sheet.moveCols(5, 2, 0);
+		shuffled.history.clear();
+		// The selection went with its cell meanwhile, as it should; both start at A1.
+		shuffled.select({ row: 0, col: 0 });
+		const twins = [plain, shuffled];
+		assert.deepEqual(everything(shuffled), everything(plain), `seed ${seed}, at the start`);
+
+		const cell = () => ({ row: dice.below(12), col: dice.below(8) });
+		/** A step with what it needs already drawn: the same for both. */
+		const steps: Record<string, () => (editor: Editor) => void> = {
+			type: () => {
+				const at = cell();
+				const text = dice.pick(TYPED);
+				return (editor) => {
+					editor.select(at);
+					editor.startEditing('cell', text);
+					editor.commit();
+				};
+			},
+			'type into the bar': () => {
+				const at = cell();
+				const text = dice.pick(TYPED);
+				return (editor) => {
+					editor.select(at);
+					editor.startEditing('bar');
+					editor.type(text, 'bar');
+					editor.commit();
+				};
+			},
+			'empty a range': () => {
+				const [a, b] = [cell(), cell()];
+				return (editor) => {
+					editor.select(a);
+					editor.select(b, true);
+					editor.clearSelection();
+				};
+			},
+			'cut and paste': () => {
+				const [a, b, to] = [cell(), cell(), cell()];
+				return (editor) => {
+					editor.select(a);
+					editor.select(b, true);
+					const text = editor.cut();
+					editor.select(to);
+					editor.paste(text);
+				};
+			},
+			'copy and paste': () => {
+				const [a, b, to] = [cell(), cell(), cell()];
+				return (editor) => {
+					editor.select(a);
+					editor.select(b, true);
+					const text = editor.copy();
+					editor.select(to);
+					editor.paste(text);
+				};
+			},
+			'copy, put a row in, paste': () => {
+				const [a, b, to, at] = [cell(), cell(), cell(), cell()];
+				return (editor) => {
+					editor.select(a);
+					editor.select(b, true);
+					const text = editor.copy();
+					editor.select(at);
+					editor.insertRows('above');
+					editor.insertCols('left');
+					editor.select(to);
+					editor.paste(text);
+				};
+			},
+			'paste text': () => {
+				const at = cell();
+				return (editor) => {
+					editor.select(at);
+					editor.paste('a\t=A1\n\t3');
+				};
+			},
+			style: () => {
+				const [a, b] = [cell(), cell()];
+				const patch = dice.pick([
+					{ bold: true as const },
+					{ bold: null },
+					{ format: 'percent' as const },
+					{ align: 'right' as const }
+				]);
+				return (editor) => {
+					editor.select(a);
+					editor.select(b, true);
+					editor.setStyle(patch);
+				};
+			},
+			width: () => {
+				const col = dice.below(8);
+				const width = dice.pick([null, 60, 180, 240]);
+				return (editor) => editor.setWidth(col, width);
+			},
+			'a kind': () => {
+				const [a, b] = [cell(), cell()];
+				const kind = dice.pick(SET);
+				return (editor) => {
+					editor.select(a);
+					editor.select(b, true);
+					editor.setKind(...kind);
+				};
+			},
+			'a value through a kind': () => {
+				const at = cell();
+				const value = dice.pick([true, false, 1, 'word', null, '=A1']);
+				return (editor) => editor.setValue(at, value);
+			},
+			'Space and Enter': () => {
+				const at = cell();
+				return (editor) => {
+					editor.select(at);
+					editor.key({ key: ' ' });
+					if (editor.key({ key: 'Enter' }) && editor.picking.peek()) {
+						editor.key({ key: 'ArrowDown' });
+						editor.key({ key: 'Enter' });
+					} else editor.cancel();
+				};
+			},
+			undo: () => (editor) => editor.undo(),
+			redo: () => (editor) => editor.redo(),
+			'a block from a script': () => {
+				const at = cell();
+				return (editor) =>
+					editor.sheet.setInputs(
+						at.row,
+						at.col,
+						[
+							['x', undefined, '7'],
+							['', '=A1+B3']
+						],
+						true
+					);
+			},
+			'an agent’s edit': () => {
+				const at = cellName(cell());
+				const row = 1 + dice.below(10);
+				const ops = dice.pick([
+					{
+						write: [{ at, rows: [[1, '=A1', true]] }],
+						format: [{ range: `${at}:${at}`, bold: true }]
+					},
+					{ delete: [String(row)], insert: [{ columns: 1, before: 'B' }] },
+					{ delete: ['B:C'], clear: ['A1:B2'] },
+					{ insert: [{ rows: 2, before: row }], write: [{ at: `A${row}`, rows: [['in']] }] }
+				]);
+				return (editor) => {
+					editor.history.mark();
+					applySheetOps(editor.sheet, ops);
+					editor.history.mark();
+				};
+			},
+			'rows put in': () => {
+				const [at, side] = [cell(), dice.pick(['above', 'below'] as const)];
+				const two = dice.chance(0.3);
+				return (editor) => {
+					editor.select(at);
+					if (two) editor.select({ ...at, row: at.row + 1 }, true);
+					editor.insertRows(side);
+				};
+			},
+			'columns put in': () => {
+				const [at, side] = [cell(), dice.pick(['left', 'right'] as const)];
+				return (editor) => {
+					editor.select(at);
+					editor.insertCols(side);
+				};
+			},
+			'rows taken out': () => {
+				const at = cell();
+				const two = dice.chance(0.3);
+				return (editor) => {
+					editor.select(at);
+					if (two) editor.select({ ...at, row: at.row + 1 }, true);
+					editor.deleteRows();
+				};
+			},
+			'columns taken out': () => {
+				const at = cell();
+				return (editor) => {
+					editor.select(at);
+					editor.deleteCols();
+				};
+			},
+			'rows moved': () => {
+				const [at, to] = [cell(), dice.below(12)];
+				return (editor) => {
+					editor.select(at);
+					editor.moveRows(to);
+				};
+			},
+			'columns moved': () => {
+				const [at, to] = [cell(), dice.below(8)];
+				return (editor) => {
+					editor.select(at);
+					editor.moveCols(to);
+				};
+			},
+			'typing while someone else changes the rows': () => {
+				const [at, row, col] = [cell(), dice.below(12), dice.below(8)];
+				const text = dice.pick(TYPED);
+				const theirs = dice.pick([
+					(sheet: Sheet) => sheet.insertRows(row, 2),
+					(sheet: Sheet) => sheet.deleteRows(row),
+					(sheet: Sheet) => sheet.insertCols(col),
+					(sheet: Sheet) => sheet.deleteCols(col),
+					(sheet: Sheet) => sheet.moveRows(row, 1, 0),
+					(sheet: Sheet) => sheet.moveCols(col, 1, 0)
+				]);
+				const keep = dice.chance(0.7);
+				return (editor) => {
+					editor.select(at);
+					editor.startEditing('cell', text);
+					fromSomeoneElse(editor, theirs);
+					if (keep) editor.commit();
+				};
+			}
+		};
+		const names = Object.keys(steps);
+		for (let n = 0; n < 250; n++) {
+			const name = dice.pick(names);
+			const step = steps[name]();
+			// What one refuses, the other refuses too.
+			const refused = twins.map((editor) => code(() => step(editor)));
+			assert.equal(refused[1], refused[0], `seed ${seed}, step ${n} (${name}): refused alike`);
+			assert.deepEqual(
+				everything(shuffled),
+				everything(plain),
+				`seed ${seed}, step ${n} (${name})`
+			);
+		}
+		// And each still reads as an editor that was handed its records fresh.
+		for (const editor of twins) {
+			editor.cancel();
+			const fresh = new Editor({ records: editor.getDocument().records, locale: 'en' });
+			fresh.select(editor.anchor.peek());
+			fresh.select(editor.focus.peek(), true);
+			editor.select(editor.anchor.peek());
+			editor.select(fresh.focus.peek(), true);
+			assert.deepEqual(everything(fresh), everything(editor), `seed ${seed}, read fresh`);
+		}
+	}
+});

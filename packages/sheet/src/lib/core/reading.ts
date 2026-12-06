@@ -404,11 +404,13 @@ export class Reading {
 
 	/**
 	 * What was typed, as a record keeps it: a formula with the rows and columns of its
-	 * references named by who they are. Anything that is no formula stays as typed.
+	 * references named by who they are. Anything that is no formula stays as typed. A
+	 * reference is written the one way a sheet writes it, whatever was typed: `=a1+B02` is
+	 * `=A1+B2`, on a sheet where nothing was ever put in too, so that a formula reads the
+	 * same before and after the first row is.
 	 */
 	kept(text: string): string {
 		if (!isFormula(text)) return text;
-		if (this.rows.untouched && this.cols.untouched && !text.includes('~')) return text;
 		const end = (written: RefEnd): RefEnd => {
 			const col = colKeyIn(written.col);
 			const row = rowKeyIn(written.row);
@@ -762,11 +764,5 @@ const colKeyIn = (name: string): Key | undefined =>
 const keyName = (key: Key, natural: (n: number) => string): string =>
 	typeof key === 'number' ? natural(key) : key;
 
-/** One end of a reference under new names; a part that is the same name stays as it was typed. */
-function named(written: RefEnd, col: string, row: string): RefEnd {
-	return {
-		...written,
-		col: written.col.toUpperCase() === col ? written.col : col,
-		row: written.row === row ? written.row : row
-	};
-}
+/** One end of a reference under new names, its `$` signs kept. */
+const named = (written: RefEnd, col: string, row: string): RefEnd => ({ ...written, col, row });
