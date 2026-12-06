@@ -1,11 +1,21 @@
 import { SheetError } from './errors.ts';
 import type { Diff } from './store.ts';
-import { cellName, colIndex, parseCell, parseRange, rangeName, type Range } from './address.ts';
+import {
+	cellName,
+	colIndex,
+	colName,
+	MAX_COLS,
+	MAX_ROWS,
+	parseCell,
+	parseRange,
+	rangeName,
+	type Range
+} from './address.ts';
 import { isError } from './formula.ts';
 import { fromInput, toInput, type CellValue } from './file.ts';
+import { cellIdOf, colOfId, rowOfId } from './ids.ts';
 import {
 	ALIGNS,
-	cellId,
 	inBounds,
 	NUMBER_FORMATS,
 	Sheet,
@@ -21,8 +31,25 @@ import {
  * sent ends up a cell the grid can show. The comments below say "agent" for whoever sends it.
  */
 
-/** An agent's edit: each part is optional; they run in the order clear, write, format, widths. */
-export type SheetOps = { clear?: unknown; write?: unknown; format?: unknown; widths?: unknown };
+/**
+ * An agent's edit: each part is optional; they run in the order delete, insert, clear, write,
+ * format, widths.
+ *
+ * - `delete`: rows and columns to take out, by name: `"3"`, `"3:5"`, `"B"`, `"B:D"`. All of
+ *   them name the sheet as it was before the edit.
+ * - `insert`: empty rows and columns to put in: `{ "rows": 2, "before": 5 }`,
+ *   `{ "columns": 1, "before": "C" }`. All of them name the sheet as it is once `delete` is
+ *   done and before anything was put in.
+ * - Everything after that names the sheet as it then is.
+ */
+export type SheetOps = {
+	delete?: unknown;
+	insert?: unknown;
+	clear?: unknown;
+	write?: unknown;
+	format?: unknown;
+	widths?: unknown;
+};
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
 	typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -42,6 +69,68 @@ function range(value: unknown, where: string): Range {
 		);
 	}
 	return found;
+}
+
+/** Rows or columns from `at` on, counted from zero. */
+type Span = { line: 'row' | 'col'; at: number; count: number };
+
+/** The rows or columns a `delete` entry names: `"3"`, `"3:5"`, `"B"`, `"B:D"`. */
+function span(value: unknown, where: string): Span {
+	const text = typeof value === 'string' ? value.trim() : '';
+	const rows = /^([0-9]+)(?::([0-9]+))?$/.exec(text);
+	const cols = /^([A-Za-z]+)(?::([A-Za-z]+))?$/.exec(text);
+	let first: number | undefined;
+	let last: number | undefined;
+	if (rows) {
+		first = Number(rows[1]) - 1;
+		last = Number(rows[2] ?? rows[1]) - 1;
+		if (Math.min(first, last) < 0 || Math.max(first, last) >= MAX_ROWS) first = undefined;
+	} else if (cols) {
+		first = colIndex(cols[1]);
+		last = colIndex(cols[2] ?? cols[1]);
+	}
+	if (first === undefined || last === undefined) {
+		throw new SheetError(
+			'range_invalid',
+			`${where}: "${String(value)}" names no rows or columns of the sheet (like "3", "3:5", "B" or "B:D").`
+		);
+	}
+	return {
+		line: rows ? 'row' : 'col',
+		at: Math.min(first, last),
+		count: Math.abs(last - first) + 1
+	};
+}
+
+/** The rows or columns an `insert` entry puts in, and where. */
+function insertion(entry: unknown, where: string): Span {
+	const wrong = () =>
+		new SheetError(
+			'cell_invalid',
+			`${where}: an insert is { "rows": 2, "before": 5 } or { "columns": 1, "before": "C" }.`
+		);
+	if (!isObject(entry)) throw wrong();
+	const isRows = entry.rows !== undefined;
+	const count = isRows ? entry.rows : entry.columns;
+	if (typeof count !== 'number' || !Number.isInteger(count) || count < 1) throw wrong();
+	if (isRows === (entry.columns !== undefined)) throw wrong();
+	for (const key of Object.keys(entry)) {
+		if (!['rows', 'columns', 'before'].includes(key)) throw wrong();
+	}
+	const at = isRows
+		? typeof entry.before === 'number' && Number.isInteger(entry.before)
+			? entry.before - 1
+			: undefined
+		: typeof entry.before === 'string'
+			? colIndex(entry.before)
+			: undefined;
+	if (at === undefined || at < 0 || at >= (isRows ? MAX_ROWS : MAX_COLS)) {
+		throw new SheetError(
+			'cell_invalid',
+			`${where}: \`before\` must be a ${isRows ? 'row of the sheet, like 5' : 'column of the sheet, like "C"'}.`
+		);
+	}
+	return { line: isRows ? 'row' : 'col', at, count };
 }
 
 /** A block of values as cell inputs. */
@@ -105,9 +194,9 @@ function stylePatch(entry: Record<string, unknown>, where: string): StylePatch {
 }
 
 /**
- * Carries out an agent's edit on the sheet, in the order clear, write, format, widths. Returns
- * what changed, as records to write and ids to remove. Nothing is half done: the first thing
- * that is wrong throws, and the caller drops the sheet.
+ * Carries out an agent's edit on the sheet, in the order delete, insert, clear, write, format,
+ * widths. Returns what changed, as records to write and ids to remove. Nothing is half done:
+ * the first thing that is wrong throws, and the caller drops the sheet.
  */
 export function applySheetOps(
 	sheet: Sheet,
@@ -135,6 +224,33 @@ export function applySheetOps(
 		}
 	});
 	try {
+		// Every one of them names the sheet as it was: taken out from the far end first, each
+		// leaves the ones before it where they were named. One named twice is taken out once.
+		for (const line of ['row', 'col'] as const) {
+			const out = new Set<number>();
+			list(ops.delete, 'delete').forEach((value, n) => {
+				const named = span(value, `delete[${n}]`);
+				if (named.line !== line) return;
+				for (let i = 0; i < named.count; i++) out.add(named.at + i);
+			});
+			const places = [...out].sort((a, b) => b - a);
+			for (let i = 0; i < places.length;) {
+				let count = 1;
+				while (places[i + count] === places[i] - count) count++;
+				const at = places[i] - count + 1;
+				if (line === 'row') sheet.deleteRows(at, count);
+				else sheet.deleteCols(at, count);
+				i += count;
+			}
+		}
+		// The same for what is put in: from the far end first.
+		list(ops.insert, 'insert')
+			.map((entry, n) => insertion(entry, `insert[${n}]`))
+			.sort((a, b) => b.at - a.at)
+			.forEach(({ line, at, count }) => {
+				if (line === 'row') sheet.insertRows(at, count);
+				else sheet.insertCols(at, count);
+			});
 		list(ops.clear, 'clear').forEach((value, n) => sheet.clear(range(value, `clear[${n}]`)));
 		list(ops.write, 'write').forEach((entry, n) => {
 			const where = `write[${n}]`;
@@ -211,22 +327,31 @@ export function readSheet(
 /** The cells that show an error, row by row, up to `limit`: what an agent should look at again. */
 export function sheetErrors(sheet: Sheet, limit = 20): { cell: string; error: string }[] {
 	const evaluator = sheet.evaluator();
-	return sheet
-		.cells()
-		.flatMap((cell) => {
-			const pos = parseCell(cell.id.slice(5));
-			const value = pos ? evaluator.value(pos.row, pos.col) : null;
-			return pos && isError(value) ? [{ pos, error: value.error }] : [];
-		})
-		.sort((a, b) => a.pos.row - b.pos.row || a.pos.col - b.pos.col)
-		.slice(0, limit)
-		.map(({ pos, error }) => ({ cell: cellName(pos), error }));
+	const found: { cell: string; error: string }[] = [];
+	for (const { row, cols } of sheet.reading.filledRows()) {
+		for (const col of cols) {
+			if (found.length >= limit) return found;
+			const value = evaluator.value(row, col);
+			if (isError(value)) found.push({ cell: cellName({ row, col }), error: value.error });
+		}
+	}
+	return found;
 }
 
-/** A record's id as an agent names it: `cell:B3` is "B3", `col:B` is "column B". */
-export function recordName(id: string): string {
-	if (id.startsWith('cell:')) return id.slice(5);
-	if (id.startsWith('col:')) return `column ${id.slice(4)}`;
+/**
+ * A record's id as an agent names it: the cell `cell:B3` is "B3", the column `col:B` is
+ * "column B", the row `row:7` is "row 7", each by where it stands on the sheet now. The id
+ * itself for a record that is nowhere on the sheet (its row or column is gone).
+ */
+export function recordName(sheet: Sheet, id: string): string {
+	const cell = sheet.where(id);
+	if (cell) return cellName(cell);
+	const row = rowOfId(id);
+	const rowAt = row === undefined ? undefined : sheet.reading.rows.find(row);
+	if (rowAt !== undefined) return `row ${rowAt + 1}`;
+	const col = colOfId(id);
+	const colAt = col === undefined ? undefined : sheet.reading.cols.find(col);
+	if (colAt !== undefined) return `column ${colName(colAt)}`;
 	return id;
 }
 
@@ -245,7 +370,7 @@ export function recordsFromRows(rows: unknown): SheetRecord[] {
 			// A value past the edge of the sheet is refused, an empty one too: the block must fit.
 			inBounds(row, col);
 			if (fields[col] !== '')
-				records.push({ id: cellId(row, col), type: 'cell', input: fields[col] });
+				records.push({ id: cellIdOf(row, col), type: 'cell', input: fields[col] });
 		}
 	}
 	return records;

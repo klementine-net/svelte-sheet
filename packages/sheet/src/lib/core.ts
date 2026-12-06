@@ -52,14 +52,13 @@ export {
 export {
 	ALIGNS,
 	byRow,
-	cellId,
 	checkInput,
 	checkKind,
 	checkRecord,
 	checkStyle,
-	colId,
 	DEFAULT_WIDTH,
 	MAX_CELL_TEXT,
+	MAX_KEPT_TEXT,
 	MAX_KIND_PROPS,
 	MAX_WIDTH,
 	MIN_WIDTH,
@@ -69,14 +68,19 @@ export {
 	type Align,
 	type CellKind,
 	type CellRecord,
+	type CellRefs,
 	type CellStyle,
 	type ColRecord,
 	type KindProps,
 	type NumberFormat,
 	type PasteCell,
+	type RowRecord,
 	type SheetRecord,
 	type StylePatch
 } from './core/model.ts';
+
+// The sheet as it is read: every cell by its row, and where every row and column stands.
+export type { Reading, RowCells } from './core/reading.ts';
 
 // A kind of cell: what the engine knows of it, and the plugin that brings it.
 export {

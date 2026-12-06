@@ -1,0 +1,652 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+	applySheetOps,
+	cellName,
+	checkRecord,
+	DEFAULT_WIDTH,
+	Editor,
+	isError,
+	MAX_COLS,
+	MAX_ROWS,
+	parseSheetFile,
+	readSheet,
+	recordName,
+	Sheet,
+	SheetError,
+	toCsv,
+	toSheetFile,
+	type Diff,
+	type SheetRecord
+} from '../src/lib/core.ts';
+
+/*
+ * Rows and columns that are put in, taken out and moved.
+ *
+ * A row is who it is wherever it stands (core/axis.ts, core/ids.ts): putting one in writes one
+ * record for the row and touches no cell and no formula. These tests hold that from the
+ * outside: what a sheet reads by place after each change, what it wrote to do it, and that two
+ * people who change the same sheet at once end up with the same one.
+ */
+
+/** A sheet with these rows typed from A1. */
+function sheetOf(rows: string[][]): Sheet {
+	const sheet = new Sheet();
+	sheet.setInputs(0, 0, rows);
+	return sheet;
+}
+
+/** What is typed into a block of the sheet, row by row. */
+function typed(sheet: Sheet, rows: number, cols: number): string[][] {
+	return Array.from({ length: rows }, (_, row) =>
+		Array.from({ length: cols }, (_, col) => sheet.input(row, col))
+	);
+}
+
+/** The values of a block, errors as their text. */
+function values(sheet: Sheet, rows: number, cols: number): unknown[][] {
+	const evaluator = sheet.evaluator();
+	return Array.from({ length: rows }, (_, row) =>
+		Array.from({ length: cols }, (_, col) => {
+			const value = evaluator.value(row, col);
+			return isError(value) ? value.error : value;
+		})
+	);
+}
+
+function code(run: () => unknown): string {
+	try {
+		run();
+	} catch (error) {
+		return error instanceof SheetError ? error.code : `not a SheetError: ${String(error)}`;
+	}
+	return 'no error';
+}
+
+/** Every change a store announces from here on. */
+function changes(sheet: Sheet): Diff<SheetRecord>[] {
+	const seen: Diff<SheetRecord>[] = [];
+	sheet.store.listen((diff) => seen.push(diff));
+	return seen;
+}
+
+const ids = (records: Record<string, unknown>) => Object.keys(records).sort();
+
+// ── Rows ──────────────────────────────────────────────────────────────────────────────────
+
+test('a row put in moves what is below it down, and writes one record', () => {
+	const sheet = sheetOf([
+		['1', '=A2'],
+		['2', '=$A$3'],
+		['3', '=A1+A3'],
+		['=SUM(A1:A3)', '=SUM(A2:A3)']
+	]);
+	const cells = sheet.store.snapshot();
+	const seen = changes(sheet);
+	sheet.insertRows(1);
+	// One record, for the row. No cell was written: each is the record it was.
+	assert.equal(seen.length, 1);
+	assert.deepEqual(ids(seen[0].updated), []);
+	assert.deepEqual(ids(seen[0].removed), []);
+	assert.equal(ids(seen[0].added).length, 1);
+	assert.match(ids(seen[0].added)[0], /^row:~[a-z]{8}$/);
+	for (const cell of cells) assert.equal(sheet.store.get(cell.id), cell);
+	// Every formula reads by where its cells stand now; a range that the row went into holds it.
+	assert.deepEqual(typed(sheet, 5, 2), [
+		['1', '=A3'],
+		['', ''],
+		['2', '=$A$4'],
+		['3', '=A1+A4'],
+		['=SUM(A1:A4)', '=SUM(A3:A4)']
+	]);
+	assert.deepEqual(values(sheet, 5, 2), [
+		[1, 2],
+		[null, null],
+		[2, 3],
+		[3, 4],
+		[6, 5]
+	]);
+	// What is typed into the new row is a cell of that row, and counts where the row stands.
+	sheet.setInput(1, 0, '10');
+	sheet.setInput(1, 1, '=A2*2');
+	assert.match(sheet.cell(1, 0)!.id, /^cell:A~[a-z]{8}$/);
+	assert.deepEqual(values(sheet, 5, 2)[4], [16, 5]);
+	assert.equal(values(sheet, 2, 2)[1][1], 20);
+	// Several at once, at the top and far below what is filled.
+	sheet.insertRows(0, 3);
+	sheet.insertRows(40, 2);
+	assert.equal(sheet.input(7, 0), '=SUM(A4:A7)');
+	assert.equal(sheet.input(4, 1), '=A5*2');
+	assert.deepEqual(sheet.used(), { top: 3, left: 0, bottom: 7, right: 1 });
+});
+
+test('a row taken out takes its cells along; what named them says so, a range reaches what is left', () => {
+	const sheet = sheetOf([
+		['1', '=A2', '=SUM(A1:A2)'],
+		['2', '=A3', '=SUM(A2:A4)'],
+		['3', '=A1', '=SUM(A2:A2)'],
+		['4', '', '=A2+A4']
+	]);
+	const seen = changes(sheet);
+	sheet.deleteRows(1);
+	// The row's cells are removed and the row says it is gone, as one change.
+	assert.equal(seen.length, 1);
+	assert.deepEqual(ids(seen[0].removed), ['cell:A2', 'cell:B2', 'cell:C2']);
+	assert.deepEqual(seen[0].added, { 'row:2': { id: 'row:2', type: 'row', gone: true } });
+	assert.deepEqual(ids(seen[0].updated), []);
+	assert.deepEqual(typed(sheet, 4, 3), [
+		// One cell that is gone is #REF!; a range that ended on the row ends a row earlier.
+		['1', '=#REF!', '=SUM(A1:A1)'],
+		// A range of the row alone has nothing left.
+		['3', '=A1', '=SUM(#REF!)'],
+		['4', '', '=#REF!+A3'],
+		['', '', '']
+	]);
+	assert.deepEqual(values(sheet, 3, 3), [
+		[1, '#REF!', 1],
+		[3, 1, '#REF!'],
+		[4, null, '#REF!']
+	]);
+	// A range that began on a row taken out begins on the next.
+	const other = sheetOf([['1'], ['2'], ['3'], ['=SUM(A1:A3)'], ['=SUM(A2:A3)']]);
+	other.deleteRows(0, 2);
+	assert.deepEqual(typed(other, 3, 1), [['3'], ['=SUM(A1:A1)'], ['=SUM(A1:A1)']]);
+	// Rows from the middle of a range: it is that much shorter.
+	const third = sheetOf([['1'], ['2'], ['3'], ['4'], ['=SUM(A1:A4)']]);
+	third.deleteRows(1, 2);
+	assert.deepEqual(typed(third, 3, 1), [['1'], ['4'], ['=SUM(A1:A2)']]);
+	assert.equal(values(third, 3, 1)[2][0], 5);
+});
+
+test('a row that was put in can be taken out again, and one that was taken out stays out', () => {
+	const sheet = sheetOf([['1'], ['2'], ['=SUM(A1:A2)']]);
+	sheet.insertRows(1, 2);
+	sheet.setInput(2, 0, '7');
+	assert.equal(sheet.input(4, 0), '=SUM(A1:A4)');
+	sheet.deleteRows(1);
+	sheet.deleteRows(1);
+	assert.deepEqual(typed(sheet, 4, 1), [['1'], ['2'], ['=SUM(A1:A2)'], ['']]);
+	// Rows put in where others were taken out stand in their place, and are new rows.
+	sheet.deleteRows(0);
+	sheet.insertRows(0);
+	assert.deepEqual(typed(sheet, 3, 1), [[''], ['2'], ['=SUM(A2:A2)']]);
+	sheet.setInput(0, 0, '5');
+	assert.equal(values(sheet, 3, 1)[2][0], 2);
+});
+
+// ── Columns ───────────────────────────────────────────────────────────────────────────────
+
+test('columns are put in and taken out the same way, and a width goes with its column', () => {
+	const sheet = sheetOf([
+		['1', '2', '3', '=SUM(A1:C1)'],
+		['=B1', '=$C$1', '=A1+C1', '=SUM(B1:C1)']
+	]);
+	sheet.setWidth(2, 200);
+	const seen = changes(sheet);
+	sheet.insertCols(1, 2);
+	assert.equal(seen.length, 1);
+	assert.equal(ids(seen[0].added).length, 2);
+	assert.match(ids(seen[0].added)[0], /^col:~[a-z]{8}$/);
+	assert.deepEqual(typed(sheet, 2, 6), [
+		['1', '', '', '2', '3', '=SUM(A1:E1)'],
+		['=D1', '', '', '=$E$1', '=A1+E1', '=SUM(D1:E1)']
+	]);
+	assert.equal(sheet.width(4), 200);
+	assert.equal(sheet.width(2), DEFAULT_WIDTH);
+	sheet.setInput(0, 1, '10');
+	assert.match(sheet.cell(0, 1)!.id, /^cell:~[a-z]{8}1$/);
+	assert.equal(values(sheet, 1, 6)[0][5], 16);
+	// A width set on a column that was put in is that column's.
+	sheet.setWidth(1, 90);
+	sheet.insertCols(0);
+	assert.equal(sheet.width(2), 90);
+	assert.equal(sheet.width(5), 200);
+	sheet.deleteCols(0);
+	// Taken out: the cells go, the width goes, what named them says so.
+	sheet.deleteCols(4);
+	assert.equal(sheet.width(4), DEFAULT_WIDTH);
+	assert.deepEqual(typed(sheet, 2, 5), [
+		['1', '10', '', '2', '=SUM(A1:D1)'],
+		['=D1', '', '', '=#REF!', '=SUM(D1:D1)']
+	]);
+	sheet.deleteCols(0, 4);
+	assert.deepEqual(typed(sheet, 2, 2), [
+		['=SUM(#REF!)', ''],
+		['=SUM(#REF!)', '']
+	]);
+});
+
+// ── Moving ────────────────────────────────────────────────────────────────────────────────
+
+test('rows and columns that are moved take their cells along, and formulas keep pointing at them', () => {
+	const sheet = sheetOf([
+		['1', '=A1'],
+		['2', '=A2*2'],
+		['3', '=A1+A2'],
+		['4', '=SUM(A2:A3)']
+	]);
+	const cells = sheet.store.snapshot();
+	const seen = changes(sheet);
+	// The first row in front of the fourth: it stands third.
+	sheet.moveRows(0, 1, 3);
+	assert.equal(seen.length, 1);
+	assert.deepEqual(ids(seen[0].added), ['row:1']);
+	for (const cell of cells) assert.equal(sheet.store.get(cell.id), cell);
+	assert.deepEqual(typed(sheet, 4, 2), [
+		['2', '=A1*2'],
+		['3', '=A3+A1'],
+		['1', '=A3'],
+		['4', '=SUM(A1:A2)']
+	]);
+	assert.deepEqual(values(sheet, 4, 2), [
+		[2, 4],
+		[3, 3],
+		[1, 1],
+		[4, 5]
+	]);
+	// Two rows up to the top, and back to where everything was.
+	sheet.moveRows(2, 2, 0);
+	assert.deepEqual(typed(sheet, 4, 1), [['1'], ['4'], ['2'], ['3']]);
+	sheet.moveRows(1, 1, 4);
+	assert.deepEqual(typed(sheet, 4, 2), [
+		['1', '=A1'],
+		['2', '=A2*2'],
+		['3', '=A1+A2'],
+		['4', '=SUM(A2:A3)']
+	]);
+	// Moving to where they stand already is no change.
+	const before = seen.length;
+	sheet.moveRows(1, 2, 1);
+	sheet.moveRows(1, 2, 3);
+	assert.equal(seen.length, before);
+	// Columns.
+	sheet.setWidth(0, 300);
+	sheet.moveCols(0, 1, 2);
+	assert.deepEqual(typed(sheet, 2, 2), [
+		['=B1', '1'],
+		['=B2*2', '2']
+	]);
+	assert.equal(sheet.width(1), 300);
+	assert.equal(sheet.width(0), DEFAULT_WIDTH);
+});
+
+// ── Edges and refusals ────────────────────────────────────────────────────────────────────
+
+test('there is no room for a row when the last one has something in it', () => {
+	const sheet = new Sheet();
+	sheet.setInput(MAX_ROWS - 2, 0, 'near the end');
+	sheet.insertRows(0);
+	assert.equal(sheet.input(MAX_ROWS - 1, 0), 'near the end');
+	assert.equal(
+		code(() => sheet.insertRows(0)),
+		'sheet_full'
+	);
+	assert.equal(sheet.input(MAX_ROWS - 1, 0), 'near the end');
+	// Below everything there is always room.
+	sheet.deleteRows(MAX_ROWS - 1);
+	sheet.insertRows(5, 3);
+	sheet.setInput(0, MAX_COLS - 1, 'last column');
+	assert.equal(
+		code(() => sheet.insertCols(3)),
+		'sheet_full'
+	);
+	for (const wrong of [
+		() => sheet.insertRows(-1),
+		() => sheet.insertRows(0, 0),
+		() => sheet.insertRows(1.5),
+		() => sheet.insertRows(MAX_ROWS),
+		() => sheet.deleteRows(MAX_ROWS - 1, 2),
+		() => sheet.deleteCols(MAX_COLS),
+		() => sheet.moveRows(0, 1, MAX_ROWS + 1),
+		() => sheet.moveCols(0, 1, -1)
+	]) {
+		assert.equal(code(wrong), 'cell_invalid');
+	}
+});
+
+test('a cell’s id is who it is: the sheet says where it stands, and which one stands at a place', () => {
+	const sheet = sheetOf([['a'], ['b']]);
+	assert.equal(sheet.cellId(1, 0), 'cell:A2');
+	assert.deepEqual(sheet.where('cell:A2'), { row: 1, col: 0 });
+	sheet.insertRows(0, 2);
+	sheet.insertCols(0);
+	assert.equal(sheet.cellId(3, 1), 'cell:A2');
+	assert.deepEqual(sheet.where('cell:A2'), { row: 3, col: 1 });
+	assert.deepEqual(sheet.where(sheet.cellId(0, 0)), { row: 0, col: 0 });
+	assert.equal(recordName(sheet, 'cell:A2'), 'B4');
+	assert.equal(recordName(sheet, sheet.reading.rowId(0)), 'row 1');
+	assert.equal(recordName(sheet, 'col:A'), 'column B');
+	sheet.deleteRows(3);
+	assert.equal(sheet.where('cell:A2'), undefined);
+	assert.equal(recordName(sheet, 'cell:A2'), 'cell:A2');
+	assert.equal(sheet.where('shape:1'), undefined);
+	assert.equal(sheet.where('cell:A~nobody'), undefined);
+});
+
+test('nothing typed is ever read as the name of a row', () => {
+	const sheet = sheetOf([['1'], ['2']]);
+	sheet.insertRows(1);
+	const key = sheet.cellId(1, 0).slice(6);
+	for (const text of [
+		`A${key}`,
+		`=A${key}`,
+		`=SUM(A1:A${key})`,
+		'="~abc1"&A1',
+		'=A1+~~x',
+		`=IF(A1; "~" ; A${key}`,
+		'~~',
+		'=~'
+	]) {
+		sheet.setInput(5, 3, text);
+		assert.equal(sheet.input(5, 3), text, text);
+		// And still after rows came and went.
+		sheet.insertRows(9);
+		assert.equal(sheet.input(5, 3), text, text);
+		sheet.insertRows(0);
+		sheet.deleteRows(0);
+		assert.equal(sheet.input(5, 3), text, text);
+	}
+	// A reference typed in small letters, or with zeros in front, is the same cell.
+	sheet.setInput(5, 3, '=a1+A03');
+	assert.equal(values(sheet, 6, 4)[5][3], 3);
+	sheet.insertRows(0);
+	assert.equal(values(sheet, 7, 4)[6][3], 3);
+});
+
+test('a record is checked as what it is: a cell, a row or a column, each named as the sheet names them', () => {
+	for (const record of [
+		{ id: 'cell:B7', type: 'cell', input: '=SUM(B3:B~kfjqhzmt)' },
+		{ id: 'cell:B~kfjqhzmt', type: 'cell', input: 'x' },
+		{ id: 'cell:~qhzmtwab7', type: 'cell', input: 'x' },
+		{ id: 'cell:~qhzmtwab~kfjqhzmt', type: 'cell', input: 'x' },
+		{ id: 'cell:F2', type: 'cell', input: '', kind: 'sparkline', refs: { range: 'B2:B~kfjqhzmt' } },
+		{ id: 'row:7', type: 'row', gone: true },
+		{ id: 'row:~kfjqhzmt', type: 'row', after: 3, index: 'a0' },
+		{ id: 'row:2', type: 'row', after: 0, index: 'a0V' },
+		{ id: 'col:B', type: 'col', width: 120 },
+		{ id: 'col:~qhzmtwab', type: 'col', after: 1, index: 'a1', width: 80 },
+		{ id: 'col:C', type: 'col', gone: true }
+	]) {
+		assert.deepEqual(checkRecord(record), record);
+	}
+	for (const record of [
+		{ id: 'cell:B07', type: 'cell', input: 'x' },
+		{ id: 'cell:B~', type: 'cell', input: 'x' },
+		{ id: 'cell:B~UPPER', type: 'cell', input: 'x' },
+		{ id: 'row:0', type: 'row', gone: true },
+		{ id: 'row:B', type: 'row', gone: true },
+		{ id: 'row:7', type: 'col', width: 100 },
+		{ id: 'row:~kfjqhzmt', type: 'row', after: -1, index: 'a0' },
+		{ id: 'row:~kfjqhzmt', type: 'row', after: 1.5, index: 'a0' },
+		{ id: 'row:~kfjqhzmt', type: 'row', after: 1, index: 7 },
+		{ id: 'row:7', type: 'row', gone: 'yes' },
+		{ id: 'col:b', type: 'col', width: 100 },
+		{ id: 'col:B', type: 'col', width: 100, after: 1 }
+	]) {
+		assert.equal(
+			code(() => checkRecord(record)),
+			'cell_invalid',
+			JSON.stringify(record)
+		);
+	}
+	// The cells a kind's settings name are text by the setting's name, and a kind's alone. What
+	// the text says is the kind's to judge, as its other settings are.
+	for (const refs of [{ range: 5 }, { 'no name': 'A1' }, ['A1'], 'A1']) {
+		assert.equal(
+			code(() => checkRecord({ id: 'cell:B7', type: 'cell', input: '', kind: 'graph', refs })),
+			'kind_invalid',
+			JSON.stringify(refs)
+		);
+	}
+	assert.equal(
+		code(() => checkRecord({ id: 'cell:B7', type: 'cell', input: 'x', refs: { range: 'A1' } })),
+		'kind_invalid'
+	);
+});
+
+// ── Files and agents ──────────────────────────────────────────────────────────────────────
+
+test('a file is the sheet as it reads: no row in it knows that it was put in', () => {
+	const sheet = sheetOf([
+		['1', '=A2'],
+		['2', '=SUM(A1:A2)']
+	]);
+	sheet.setWidth(1, 150);
+	sheet.setKind({ top: 0, left: 2, bottom: 0, right: 2 }, 'sparkline', undefined, {
+		range: 'A1:A2'
+	});
+	sheet.insertRows(1);
+	sheet.insertCols(0);
+	sheet.setInput(1, 1, '5');
+	sheet.moveRows(0, 1, 2);
+	const file = toSheetFile('Moved', sheet.store.snapshot());
+	assert.deepEqual(file.cells, {
+		B1: 5,
+		B2: 1,
+		C2: '=B3',
+		D2: { input: '', kind: 'sparkline', refs: { range: 'B2:B3' } },
+		B3: 2,
+		C3: '=SUM(B2:B3)'
+	});
+	assert.deepEqual(file.columns, { C: { width: 150 } });
+	assert.equal(toCsv(sheet), '5,\r\n1,2\r\n2,3\r\n');
+	// Read again it is an untouched sheet that reads the same.
+	const again = new Sheet(parseSheetFile(file).records);
+	assert.equal(again.reading.rows.untouched && again.reading.cols.untouched, true);
+	assert.deepEqual(typed(again, 4, 4), typed(sheet, 4, 4));
+	assert.deepEqual(values(again, 4, 4), values(sheet, 4, 4));
+	assert.deepEqual(again.kind(1, 3), sheet.kind(1, 3));
+	assert.deepEqual(toSheetFile('Moved', again.store.snapshot()), file);
+	assert.deepEqual(readSheet(again), readSheet(sheet));
+});
+
+test('an agent takes rows and columns out and puts them in, before anything else it does', () => {
+	const sheet = sheetOf([
+		['a', 'b', 'c', 'd'],
+		['1', '2', '3', '=SUM(A2:C2)'],
+		['4', '5', '6', '=SUM(A3:C3)'],
+		['7', '8', '9', '=SUM(A4:C4)']
+	]);
+	applySheetOps(sheet, {
+		// Both name the sheet as it was: row 2, and rows 3 to 4 were asked for twice.
+		delete: ['3:4', '2', 'B', '4'],
+		// These name the sheet once that is done: three columns, one row.
+		insert: [
+			{ rows: 2, before: 1 },
+			{ columns: 1, before: 'C' }
+		],
+		write: [{ at: 'A1', rows: [['new']] }]
+	});
+	assert.deepEqual(typed(sheet, 4, 4), [
+		['new', '', '', ''],
+		['', '', '', ''],
+		['a', 'c', '', 'd'],
+		['', '', '', '']
+	]);
+	const edit = applySheetOps(sheet, { insert: [{ rows: 1, before: 3 }] });
+	assert.equal(edit.put.length, 1);
+	assert.equal(recordName(sheet, edit.put[0].id), 'row 3');
+	assert.equal(sheet.input(3, 0), 'a');
+	for (const wrong of [
+		{ delete: ['0'] },
+		{ delete: ['B2'] },
+		{ delete: [3] },
+		{ delete: ['AAAA'] }
+	]) {
+		assert.equal(
+			code(() => applySheetOps(new Sheet(), wrong)),
+			'range_invalid',
+			JSON.stringify(wrong)
+		);
+	}
+	for (const wrong of [
+		{ insert: [{ rows: 0, before: 1 }] },
+		{ insert: [{ rows: 1, before: 'A' }] },
+		{ insert: [{ columns: 1, before: 2 }] },
+		{ insert: [{ rows: 1, columns: 1, before: 1 }] },
+		{ insert: [{ rows: 1, before: 1, also: true }] },
+		{ insert: [{ before: 1 }] },
+		{ insert: ['2'] },
+		{ delete: '3' }
+	]) {
+		assert.equal(
+			code(() => applySheetOps(new Sheet(), wrong)),
+			'cell_invalid',
+			JSON.stringify(wrong)
+		);
+	}
+});
+
+// ── What it costs ─────────────────────────────────────────────────────────────────────────
+
+test('a row put in at the top of a large sheet costs one record, and no look at the others', () => {
+	const records: SheetRecord[] = [];
+	for (let row = 0; row < 3000; row++) {
+		for (let col = 0; col < 30; col++) {
+			records.push({
+				id: `cell:${cellName({ row, col })}`,
+				type: 'cell',
+				input: col === 29 ? `=SUM(A${row + 1}:C${row + 1})` : String(row + col)
+			});
+		}
+	}
+	const editor = new Editor({ records, locale: 'en' });
+	editor.drawn(0, 40);
+	let snapshots = 0;
+	const snapshot = editor.store.snapshot.bind(editor.store);
+	editor.store.snapshot = () => {
+		snapshots++;
+		return snapshot();
+	};
+	let written = 0;
+	editor.store.listen((diff) => {
+		written +=
+			Object.keys(diff.added).length +
+			Object.keys(diff.updated).length +
+			Object.keys(diff.removed).length;
+	});
+	for (let n = 0; n < 20; n++) {
+		editor.select({ row: 0, col: 0 });
+		editor.insertRows('above');
+		editor.insertCols('left');
+		assert.equal(editor.input(n + 1, n + 1), '0');
+		assert.equal(editor.shown(n + 1, n + 30).text, '3');
+		assert.equal(editor.rows, 3000 + n + 1 + 20);
+		editor.drawn(0, 40);
+	}
+	assert.equal(written, 40, 'one record for each row and each column');
+	assert.equal(snapshots, 0, 'and the sheet was never read as a whole');
+	// The last row's formula still reads its own row, by where that stands now.
+	assert.equal(editor.input(3019, 49), '=SUM(U3020:W3020)');
+	assert.equal(editor.value(3019, 49), 2999 + 3000 + 3001);
+});
+
+// ── Two people at once ────────────────────────────────────────────────────────────────────
+
+/** Two sheets from the same records, and what each has changed since: to be sent to the other. */
+function pair(rows: string[][]) {
+	const first = sheetOf(rows);
+	const second = new Sheet(first.store.snapshot());
+	const outbox = (sheet: Sheet) => {
+		const diffs: Diff<SheetRecord>[] = [];
+		sheet.store.listen((diff, source) => {
+			if (source === 'user') diffs.push(diff);
+		});
+		return diffs;
+	};
+	const sent = { first: outbox(first), second: outbox(second) };
+	const deliver = (diffs: Diff<SheetRecord>[], to: Sheet) => {
+		for (const diff of diffs.splice(0)) {
+			to.store.transact(() => {
+				to.store.remove(Object.keys(diff.removed), 'remote');
+				to.store.put(
+					[...Object.values(diff.added), ...Object.values(diff.updated).map(([, now]) => now)],
+					'remote'
+				);
+			}, 'remote');
+		}
+	};
+	return {
+		first,
+		second,
+		/** Each takes in what the other did, in this order. */
+		exchange(order: 'first then second' | 'second then first') {
+			if (order === 'first then second') {
+				deliver(sent.first, second);
+				deliver(sent.second, first);
+			} else {
+				deliver(sent.second, first);
+				deliver(sent.first, second);
+			}
+		}
+	};
+}
+
+const sorted = (sheet: Sheet) =>
+	sheet.store.snapshot().sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+for (const order of ['first then second', 'second then first'] as const) {
+	test(`one puts a row in while the other types below it: the edit is in its cell (${order})`, () => {
+		const { first, second, exchange } = pair([['a'], ['b'], ['c'], ['=A3']]);
+		first.insertRows(1);
+		first.setInput(1, 0, 'new');
+		// The other still sees `c` in the third row, and changes it there.
+		second.setInput(2, 0, 'edited');
+		second.setInput(2, 1, 'beside c');
+		exchange(order);
+		for (const sheet of [first, second]) {
+			assert.deepEqual(typed(sheet, 5, 2), [
+				['a', ''],
+				['new', ''],
+				['b', ''],
+				['edited', 'beside c'],
+				['=A4', '']
+			]);
+		}
+		assert.deepEqual(sorted(first), sorted(second));
+	});
+
+	test(`two put a row in at the same place at once: both have both, in the same order (${order})`, () => {
+		const { first, second, exchange } = pair([['a'], ['b']]);
+		first.insertRows(1);
+		first.setInput(1, 0, 'mine');
+		second.insertRows(1);
+		second.setInput(1, 0, 'yours');
+		exchange(order);
+		assert.deepEqual(sorted(first), sorted(second));
+		assert.deepEqual(typed(first, 4, 1), typed(second, 4, 1));
+		assert.deepEqual(typed(first, 4, 1).flat().sort(), ['a', 'b', 'mine', 'yours']);
+		assert.equal(first.input(0, 0), 'a');
+		assert.equal(first.input(3, 0), 'b');
+		// A third row between the two is between them for both.
+		first.insertRows(2);
+		first.setInput(2, 0, 'between');
+		exchange(order);
+		assert.deepEqual(sorted(first), sorted(second));
+		assert.deepEqual(typed(first, 5, 1), typed(second, 5, 1));
+		assert.equal(second.input(2, 0), 'between');
+	});
+
+	test(`one takes a row out while the other types into it: the row is out for both (${order})`, () => {
+		const { first, second, exchange } = pair([['a'], ['b'], ['c'], ['=SUM(A1:A3)']]);
+		first.deleteRows(1);
+		second.setInput(1, 0, 'late');
+		second.moveRows(0, 1, 3);
+		exchange(order);
+		// What was typed into the row is not shown by either, whichever of the two a sync lets
+		// win for the cell's record: the row is out, and no place on the sheet is its.
+		for (const sheet of [first, second]) {
+			assert.deepEqual(typed(sheet, 4, 2), [
+				['c', ''],
+				['a', ''],
+				['=SUM(A2:A1)', ''],
+				['', '']
+			]);
+			assert.equal(sheet.where('cell:A2'), undefined);
+			assert.deepEqual(sheet.used(), { top: 0, left: 0, bottom: 2, right: 0 });
+			assert.equal(values(sheet, 3, 1)[2][0], 0);
+		}
+		const rows = (sheet: Sheet) => sorted(sheet).filter((record) => record.type !== 'cell');
+		assert.deepEqual(rows(first), rows(second));
+	});
+}

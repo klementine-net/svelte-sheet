@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-	cellId,
+	cellName,
 	CellUtil,
 	defaultPlugins,
 	DropdownCellUtil,
@@ -97,7 +97,7 @@ test('looking into a cell writes nothing, also when someone else wrote there mea
 	editor.store.listen(() => changes++);
 	editor.startEditing('cell');
 	// A colleague's change arrives while the cell is open.
-	editor.store.put([{ id: cellId(0, 0), type: 'cell', input: 'theirs' }], 'remote');
+	editor.store.put([{ id: 'cell:A1', type: 'cell', input: 'theirs' }], 'remote');
 	editor.commit();
 	assert.equal(changes, 1);
 	assert.equal(editor.input(0, 0), 'theirs');
@@ -467,7 +467,7 @@ test('a document is read whole and loaded whole, and what is loaded is no undo s
 	assert.equal(other.width(1), 200);
 	assert.equal(other.history.canUndo.peek(), false);
 	// A file this user opened is announced as their change, and is no undo step either.
-	other.loadDocument([{ id: cellId(0, 0), type: 'cell', input: 'opened' }], 'user');
+	other.loadDocument([{ id: 'cell:A1', type: 'cell', input: 'opened' }], 'user');
 	assert.deepEqual(sources, ['remote', 'user']);
 	assert.equal(other.input(0, 0), 'opened');
 	assert.equal(other.width(1), 112);
@@ -560,9 +560,7 @@ test('whoever reads the sheet follows one signal, however many cells it looked a
 function part(editor: Editor, left: number, right: number): string[][] {
 	return editor
 		.drawn(0, 10, left, right)
-		.map((line) =>
-			line.cells.map((cell) => `${cellId(cell.row, cell.col).slice(5)}=${cell.shown.text}`)
-		);
+		.map((line) => line.cells.map((cell) => `${cellName(cell)}=${cell.shown.text}`));
 }
 
 test('drawn gives the cells of the columns asked for, and all of them when none are', () => {
@@ -1290,7 +1288,8 @@ test('the sparkline draws the numbers of its range as a line', () => {
 	// A sparkline without settings has no range, and draws nothing.
 	editor.select({ row: 1, col: 5 });
 	editor.setKind('sparkline');
-	assert.deepEqual(editor.kindOf(1, 5), { kind: 'sparkline', props: { range: '' } });
+	assert.deepEqual(editor.kindOf(1, 5), { kind: 'sparkline' });
+	assert.deepEqual(drawnAt(editor, 1, 5)?.props, { range: '' });
 });
 
 test('a graph’s range is what its entry reads, and what is typed there is its new range', () => {
@@ -1336,7 +1335,7 @@ test('a graph’s range is what its entry reads, and what is typed there is its 
 	type(editor, '');
 	editor.startEditing('cell', '');
 	editor.commit();
-	assert.deepEqual(editor.kindOf(0, 4)?.props, { range: '', trend: true });
+	assert.deepEqual(editor.kindOf(0, 4)?.props, { trend: true });
 	assert.equal(editor.entryOf(0, 4), '=SPARKLINE()');
 	type(editor, '=SPARKLINE(A1:C1)');
 	// Text that is no range is written into the cell, which then shows it, marked, in place of
@@ -1709,5 +1708,5 @@ test('a document loaded closes what a kind has open, and its kinds are read at o
 	assert.equal(editor.picking.peek(), null);
 	assert.equal(drawnAt(editor, 0, 0)?.kind, 'checkbox');
 	assert.deepEqual(drawnAt(editor, 1, 0)?.props, { options: ['Open'] });
-	assert.equal(editor.getDocument().version, 1);
+	assert.equal(editor.getDocument().version, SHEET_VERSION);
 });

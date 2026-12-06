@@ -14,6 +14,8 @@
  * - `kind_invalid`: a kind's name or settings are not ones a record holds, or the kind itself
  *   does not take those settings.
  * - `value_invalid`: a value was written through a cell's kind, and the kind does not hold it.
+ * - `sheet_full`: rows or columns were to be put in, and there is no room: the last ones of
+ *   the sheet have something in them, and would be pushed off its edge.
  */
 export type SheetErrorCode =
 	| 'cell_invalid'
@@ -21,7 +23,8 @@ export type SheetErrorCode =
 	| 'file_invalid'
 	| 'kind_unknown'
 	| 'kind_invalid'
-	| 'value_invalid';
+	| 'value_invalid'
+	| 'sheet_full';
 
 /** A sheet could not be read or changed as asked. */
 export class SheetError extends Error {

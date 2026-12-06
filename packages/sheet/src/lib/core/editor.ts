@@ -11,6 +11,11 @@
  * themselves are read from an index kept beside the store (reading.ts), which takes in each
  * change as the store announces it: a change costs what it changed, not the size of the sheet.
  *
+ * Everything here is by place (row and column, counted from zero). A row keeps who it is when
+ * rows are put in above it, and so does what the editor holds on to: the selection, an entry
+ * being typed and a picker that is open stay on their cells when someone else puts a row in,
+ * takes one out or moves one.
+ *
  * Kinds of cells come with plugins (cell-util.ts): the editor keeps one util per kind and asks
  * it, and never names a kind itself.
  */
@@ -21,11 +26,12 @@ import {
 	MAX_ROWS,
 	parseRange,
 	rangeName,
+	shiftRange,
 	type Pos,
 	type Range
 } from './address.ts';
 import { defaultPlugins } from '../cells/index.ts';
-import type { CellUtil, KindCell, SheetPlugin } from './cell-util.ts';
+import type { CellUtil, CellUtilConstructor, KindCell, SheetPlugin } from './cell-util.ts';
 import { fromEditText, show, toEditText, type Shown } from './display.ts';
 import { SheetError } from './errors.ts';
 import { parseDelimited, toInput, type CellValue } from './file.ts';
@@ -37,15 +43,15 @@ import {
 	MAX_CELL_TEXT,
 	Sheet,
 	SHEET_VERSION,
-	type CellKind,
 	type CellRecord,
+	type CellRefs,
 	type CellStyle,
 	type KindProps,
 	type PasteCell,
 	type SheetRecord,
 	type StylePatch
 } from './model.ts';
-import { place, Reading } from './reading.ts';
+import { place, type Reading } from './reading.ts';
 import { atom, type History, type Store } from './store.ts';
 
 /** A grid's measures in px. Rows are all one height, which is what lets a grid draw only the rows in view. */
@@ -196,12 +202,16 @@ export class Editor {
 
 	/** Goes up with every change to the sheet: the one signal a reader of the sheet follows. */
 	#version = atom(0);
-	/** The sheet as it is read: brought up to date by every change of the store. */
+	/** The sheet as it is read (`sheet.reading`): brought up to date by every change of the store. */
 	#reading: Reading;
 	/** The values of the sheet as it is now: made anew after a change, each cell on first asking. */
 	#values: { version: number; of: { value(row: number, col: number): Value } } | null = null;
-	/** What was copied last, to paste formulas and styles within the sheet. */
-	#clip: { text: string; from: Pos; block: PasteCell[][] } | null = null;
+	/**
+	 * What was copied last, to paste formulas and styles within the sheet: the cells as their
+	 * records keep them, and the id of the cell at their top left, so both are still right
+	 * after a row was put in.
+	 */
+	#clip: { text: string; from: string; block: PasteCell[][] } | null = null;
 	#locale: () => string;
 	/** One util per kind, in the order the plugins brought them. */
 	#utils = new Map<string, AnyUtil>();
@@ -210,6 +220,14 @@ export class Editor {
 	 * once, not at every draw. `props: null` is settings the kind refused.
 	 */
 	#checked = new WeakMap<object, { kind: string; props: KindProps | null }>();
+	/**
+	 * The same for a cell whose settings name other cells, by its record: what they name reads
+	 * differently once rows or columns stand elsewhere (`rows`, `cols`: the axes' stamps).
+	 */
+	#named = new WeakMap<
+		object,
+		{ kind: string; props: KindProps | null; rows: number; cols: number }
+	>();
 	/** The same for cells of a kind that have no settings of their own, by the kind's name. */
 	#bare = new Map<string, KindProps | null>();
 
@@ -219,11 +237,10 @@ export class Editor {
 		this.history = this.sheet.history;
 		const locale = options.locale ?? hostLocale;
 		this.#locale = typeof locale === 'function' ? locale : () => locale;
-		this.#reading = new Reading(this.store.snapshot());
-		this.store.listen((diff) => {
-			this.#reading.apply(diff);
-			this.#version.update((version) => version + 1);
-		});
+		this.#reading = this.sheet.reading;
+		// The sheet's own listener came first: the reading is up to date when this one runs.
+		this.store.listen(() => this.#version.update((version) => version + 1));
+		this.#reading.holding(() => this.#hold());
 		this.plugins = options.plugins ?? defaultPlugins;
 		for (const plugin of this.plugins) {
 			for (const Util of plugin.cells ?? []) {
@@ -265,15 +282,29 @@ export class Editor {
 			const reading = this.#reading;
 			this.#values = {
 				version,
-				of: createEvaluator((row, col) => reading.input(row, col), { used: reading.used })
+				of: createEvaluator((row, col) => reading.input(row, col), { used: reading.typed })
 			};
 		}
 		return this.#values.of.value(row, col);
 	}
 
-	/** What is typed into a cell; '' for an empty one. */
+	/** What is typed into a cell, as it reads now; '' for an empty one. */
 	input(row: number, col: number): string {
-		return this.#cell(row, col)?.input ?? '';
+		return this.#read().input(row, col);
+	}
+
+	/**
+	 * The id of the cell that stands at a place: what an app keeps a place by (who is on which
+	 * cell, a note on a cell), so it stays on its cell when rows are put in above.
+	 */
+	cellId(row: number, col: number): string {
+		inBounds(row, col);
+		return this.#read().cellId(row, col);
+	}
+
+	/** Where the cell with an id stands now; undefined when its row or column is gone. */
+	where(id: string): Pos | undefined {
+		return this.#read().where(id);
 	}
 
 	/** How a cell is shown, if it differs from the usual. */
@@ -282,13 +313,16 @@ export class Editor {
 	}
 
 	/**
-	 * A cell's kind and its settings as its record holds them, or undefined for a plain cell.
-	 * Whether a plugin here knows the kind makes no difference to this.
+	 * A cell's kind and its settings, or undefined for a plain cell: what `setKind` takes. A
+	 * setting that names cells (a graph's range) reads by where those cells stand now, whatever
+	 * was put in or taken out since it was set. Whether a plugin here knows the kind makes no
+	 * difference to this.
 	 */
-	kindOf(row: number, col: number): CellKind | undefined {
+	kindOf(row: number, col: number): { kind: string; props?: KindProps } | undefined {
 		const cell = this.#cell(row, col);
 		if (cell?.kind === undefined) return undefined;
-		return cell.props ? { kind: cell.kind, props: cell.props } : { kind: cell.kind };
+		if (!cell.refs) return { kind: cell.kind, ...(cell.props ? { props: cell.props } : {}) };
+		return { kind: cell.kind, props: { ...cell.props, ...this.sheet.shownRefs(cell.refs) } };
 	}
 
 	/**
@@ -361,32 +395,63 @@ export class Editor {
 
 	/**
 	 * A record's kind as this editor knows it: its util, and the cell's settings as the util
-	 * checked them. Undefined for a plain cell, a kind no plugin brought, and settings the kind
-	 * refuses.
+	 * checked them, with the cells they name as they read now. Undefined for a plain cell, a
+	 * kind no plugin brought, and settings the kind refuses.
 	 */
 	#kind(
-		record: { kind?: string; props?: KindProps } | undefined
+		record: { kind?: string; props?: KindProps; refs?: CellRefs } | undefined
 	): { util: AnyUtil; props: KindProps } | undefined {
 		if (record?.kind === undefined) return undefined;
 		const util = this.#utils.get(record.kind);
 		if (!util) return undefined;
-		const known = record.props ? this.#checked.get(record.props) : undefined;
-		let props = record.props
-			? known?.kind === record.kind
-				? known.props
-				: undefined
-			: this.#bare.get(record.kind);
-		if (props === undefined) {
+		const check = (given: KindProps): KindProps | null => {
 			try {
-				props = util.checkProps(record.props ?? {}) as KindProps;
+				return util.checkProps(given) as KindProps;
 			} catch {
 				// Settings the kind does not take: the cell is a plain one here.
-				props = null;
+				return null;
 			}
-			if (record.props) this.#checked.set(record.props, { kind: record.kind, props });
-			else this.#bare.set(record.kind, props);
+		};
+		let props: KindProps | null | undefined;
+		if (record.refs) {
+			const rows = this.#reading.rows.stamp;
+			const cols = this.#reading.cols.stamp;
+			const known = this.#named.get(record);
+			if (known?.kind === record.kind && known.rows === rows && known.cols === cols) {
+				props = known.props;
+			} else {
+				props = check({ ...record.props, ...this.sheet.shownRefs(record.refs) });
+				this.#named.set(record, { kind: record.kind, props, rows, cols });
+			}
+		} else if (record.props) {
+			const known = this.#checked.get(record.props);
+			props = known?.kind === record.kind ? known.props : undefined;
+			if (props === undefined) {
+				props = check(record.props);
+				this.#checked.set(record.props, { kind: record.kind, props });
+			}
+		} else {
+			props = this.#bare.get(record.kind);
+			if (props === undefined) this.#bare.set(record.kind, (props = check({})));
 		}
 		return props ? { util, props } : undefined;
+	}
+
+	/**
+	 * A kind's settings as a record keeps them: the ones that name cells (the kind lists them,
+	 * `references`) apart from the rest, so the sheet keeps them on their cells.
+	 */
+	#parted(util: AnyUtil, checked: KindProps): { props: KindProps; refs?: CellRefs } {
+		const names = (util.constructor as CellUtilConstructor).references ?? [];
+		if (names.length === 0) return { props: checked };
+		const props: Record<string, unknown> = { ...checked };
+		const refs: Record<string, string> = {};
+		for (const name of names) {
+			const range = props[name];
+			delete props[name];
+			if (typeof range === 'string' && range !== '') refs[name] = range;
+		}
+		return { props, ...(Object.keys(refs).length > 0 ? { refs } : {}) };
 	}
 
 	#kindCell(record: CellRecord | undefined, row: number, col: number): KindCell | undefined {
@@ -396,7 +461,7 @@ export class Editor {
 			kind: record.kind!,
 			row,
 			col,
-			input: record.input,
+			input: this.#reading.shown(record),
 			value: this.value(row, col),
 			props: kind.props,
 			style: record.style
@@ -457,7 +522,10 @@ export class Editor {
 	 */
 	entryOf(row: number, col: number): string {
 		const cell = this.#cell(row, col);
-		return this.#entryOf(cell, row, col) ?? toEditText(cell?.input ?? '', this.locale);
+		return (
+			this.#entryOf(cell, row, col) ??
+			toEditText(cell ? this.#reading.shown(cell) : '', this.locale)
+		);
 	}
 
 	/** The entry a cell's kind gives it: where the kind holds the cell's value and has one. */
@@ -471,7 +539,8 @@ export class Editor {
 	/** A cell as it is drawn, in the reader's language. */
 	shown(row: number, col: number): Shown {
 		const cell = this.#cell(row, col);
-		return show(this.value(row, col), cell?.input ?? '', cell?.style, this.locale);
+		const input = cell ? this.#reading.shown(cell) : '';
+		return show(this.value(row, col), input, cell?.style, this.locale);
 	}
 
 	/** True when nothing is typed anywhere and no cell has a kind. */
@@ -540,8 +609,9 @@ export class Editor {
 				const cell = found.cells[i];
 				const col = found.cols[i];
 				const value = this.value(row, col);
-				const shown = show(value, cell.input, cell.style, locale);
-				const drawn: DrawnCell = { row, col, input: cell.input, value, shown, style: cell.style };
+				const input = reading.shown(cell);
+				const shown = show(value, input, cell.style, locale);
+				const drawn: DrawnCell = { row, col, input, value, shown, style: cell.style };
 				const kind = this.#kind(cell);
 				if (kind) {
 					drawn.kind = cell.kind;
@@ -643,7 +713,9 @@ export class Editor {
 		const { row, col } = this.anchor.peek();
 		this.focus.set(this.anchor.peek());
 		const record = this.#reading.cell(row, col);
-		const opened = this.#entryOf(record, row, col) ?? toEditText(record?.input ?? '', this.locale);
+		const opened =
+			this.#entryOf(record, row, col) ??
+			toEditText(record ? this.#reading.shown(record) : '', this.locale);
 		this.editing.set({ row, col, from, opened, text: replaceWith ?? opened });
 	}
 
@@ -680,9 +752,10 @@ export class Editor {
 		if (made) {
 			const cell = { top: row, left: col, bottom: row, right: col };
 			const held = made.util.accepts(this.value(row, col), made.props);
+			const { props, refs } = this.#parted(made.util, made.props);
 			this.#act(() =>
 				this.store.transact(() => {
-					this.sheet.setKind(cell, made.kind, made.props);
+					this.sheet.setKind(cell, made.kind, props, refs);
 					if (!held) this.sheet.setInput(row, col, '');
 				})
 			);
@@ -858,7 +931,7 @@ export class Editor {
 	 * settings the kind does not take.
 	 */
 	setKind(kind: string | null, props?: KindProps) {
-		let checked: KindProps | undefined;
+		let checked: { props: KindProps; refs?: CellRefs } | undefined;
 		if (kind !== null) {
 			const util = this.#utils.get(kind);
 			if (!util) {
@@ -868,7 +941,7 @@ export class Editor {
 				);
 			}
 			try {
-				checked = util.checkProps(props ?? {}) as KindProps;
+				checked = this.#parted(util, util.checkProps(props ?? {}) as KindProps);
 			} catch (error) {
 				if (error instanceof SheetError) throw error;
 				throw new SheetError(
@@ -878,7 +951,7 @@ export class Editor {
 			}
 		}
 		this.stopPicking();
-		this.#act(() => this.sheet.setKind(this.#range(), kind, checked));
+		this.#act(() => this.sheet.setKind(this.#range(), kind, checked?.props, checked?.refs));
 	}
 
 	/**
@@ -973,11 +1046,13 @@ export class Editor {
 			const texts: string[] = [];
 			for (let col = left; col <= right; col++) {
 				const cell = this.sheet.cell(row, col);
+				// As the record keeps it: it is read by place when it is pasted.
 				cells.push({
 					input: cell?.input ?? '',
 					style: cell?.style,
 					kind: cell?.kind,
-					props: cell?.props
+					props: cell?.props,
+					refs: cell?.refs
 				});
 				texts.push(this.shown(row, col).text.replace(/[\t\r\n]+/g, ' '));
 			}
@@ -985,7 +1060,7 @@ export class Editor {
 			lines.push(texts.join('\t'));
 		}
 		const text = lines.join('\n');
-		this.#clip = { text, from: { row: top, col: left }, block };
+		this.#clip = { text, from: this.#reading.cellId(top, left), block };
 		return text;
 	}
 
@@ -1007,19 +1082,32 @@ export class Editor {
 		const range = this.#range();
 		const at = { row: range.top, col: range.left };
 		const clip = this.#clip;
+		// Where what was copied stands now. A copy whose first row or column is gone since has
+		// no place to count from: its text is typed in.
+		const from = clip && clip.text === text ? this.#reading.where(clip.from) : undefined;
 		let height: number;
 		let width: number;
-		if (clip && clip.text === text) {
-			const dRow = at.row - clip.from.row;
-			const dCol = at.col - clip.from.col;
-			const moved = dRow !== 0 || dCol !== 0;
+		if (clip && from) {
+			const dRow = at.row - from.row;
+			const dCol = at.col - from.col;
+			const reading = this.#reading;
 			const block = clip.block.map((row) =>
-				row.map((cell) => {
-					const kind = moved ? this.#kind(cell) : undefined;
+				row.map((cell): PasteCell => {
+					const input = reading.shownText(cell.input);
+					const refs = cell.refs && this.sheet.shownRefs(cell.refs);
 					return {
 						...cell,
-						input: isFormula(cell.input) ? shiftFormula(cell.input, dRow, dCol) : cell.input,
-						props: kind ? (kind.util.shift(kind.props, dRow, dCol) as KindProps) : cell.props
+						input: isFormula(input) ? shiftFormula(input, dRow, dCol) : input,
+						// The cells a kind's settings name move along as a formula's do; a range
+						// that would leave the sheet stays where it was.
+						refs:
+							refs &&
+							Object.fromEntries(
+								Object.entries(refs).map(([name, named]) => [
+									name,
+									shiftRange(named, dRow, dCol) ?? named
+								])
+							)
 					};
 				})
 			);
@@ -1038,6 +1126,128 @@ export class Editor {
 		}
 		this.anchor.set(at);
 		this.focus.set(clamp({ row: at.row + height - 1, col: at.col + width - 1 }));
+	}
+
+	// ── Rows and columns ────────────────────────────────────────────────────────────────────
+
+	/**
+	 * Puts empty rows in, as many as the selection has rows, above it or below it, as one
+	 * step. The new rows are selected. No cell is written and every formula keeps pointing at
+	 * its cells. Throws `sheet_full` when there is no room at the end of the sheet.
+	 */
+	insertRows(side: 'above' | 'below' = 'above') {
+		this.#line('row', 'insert', side === 'below');
+	}
+
+	/** Puts empty columns in, as many as the selection has columns, left or right of it. */
+	insertCols(side: 'left' | 'right' = 'left') {
+		this.#line('col', 'insert', side === 'right');
+	}
+
+	/**
+	 * Takes the selection's rows out, with everything in them, as one step. A formula that
+	 * named one of their cells reads #REF!; a range that reached into them reaches as far as
+	 * what is left.
+	 */
+	deleteRows() {
+		this.#line('row', 'delete', false);
+	}
+
+	/** Takes the selection's columns out, with everything in them, as one step. */
+	deleteCols() {
+		this.#line('col', 'delete', false);
+	}
+
+	/**
+	 * Moves the selection's rows so that they stand in front of the row that is at `to` now,
+	 * as one step. The selection goes with them.
+	 */
+	moveRows(to: number) {
+		const { top, bottom } = this.#range();
+		this.commit();
+		this.stopPicking();
+		this.#act(() => this.sheet.moveRows(top, bottom - top + 1, to));
+	}
+
+	/** Moves the selection's columns in front of the column that is at `to` now. */
+	moveCols(to: number) {
+		const { left, right } = this.#range();
+		this.commit();
+		this.stopPicking();
+		this.#act(() => this.sheet.moveCols(left, right - left + 1, to));
+	}
+
+	/** Puts rows or columns in at the selection, or takes the selection's out. */
+	#line(line: 'row' | 'col', what: 'insert' | 'delete', behind: boolean) {
+		this.commit();
+		this.stopPicking();
+		const range = this.#range();
+		const first = line === 'row' ? range.top : range.left;
+		const last = line === 'row' ? range.bottom : range.right;
+		const count = last - first + 1;
+		const at = behind ? last + 1 : first;
+		const anchor = this.anchor.peek();
+		const focus = this.focus.peek();
+		this.#act(() => {
+			if (line === 'row') {
+				if (what === 'insert') this.sheet.insertRows(at, count);
+				else this.sheet.deleteRows(at, count);
+			} else if (what === 'insert') this.sheet.insertCols(at, count);
+			else this.sheet.deleteCols(at, count);
+		});
+		// Put in: the new rows are selected. Taken out: the rows that moved up into their place.
+		const span = what === 'insert' ? count : 1;
+		const to = (pos: Pos, end: number): Pos =>
+			clamp(line === 'row' ? { row: end, col: pos.col } : { row: pos.row, col: end });
+		const forward = (line === 'row' ? anchor.row <= focus.row : anchor.col <= focus.col) ? 1 : 0;
+		this.anchor.set(to(anchor, forward ? at : at + span - 1));
+		this.focus.set(to(focus, forward ? at + span - 1 : at));
+	}
+
+	/**
+	 * Rows or columns are about to stand elsewhere. Notes who the selection, the entry and
+	 * the picker are on, and gives back what puts them on the same cells again. A formula
+	 * half typed is kept the way a record keeps one meanwhile, so what it names so far is
+	 * still what was meant.
+	 */
+	#hold(): () => void {
+		const reading = this.#reading;
+		const id = (pos: Pos) => reading.cellId(pos.row, pos.col);
+		const anchor = id(this.anchor.peek());
+		const focus = id(this.focus.peek());
+		const open = this.picking.peek();
+		const picking = open && id(open);
+		const entry = this.editing.peek();
+		const typed = entry && {
+			id: id(entry),
+			text: reading.kept(entry.text),
+			opened: reading.kept(entry.opened)
+		};
+		return () => {
+			const at = (was: string, pos: Pos) => reading.where(was) ?? clamp(pos);
+			const same = (a: Pos, b: Pos) => a.row === b.row && a.col === b.col;
+			const nowAnchor = at(anchor, this.anchor.peek());
+			if (!same(nowAnchor, this.anchor.peek())) this.anchor.set(nowAnchor);
+			const nowFocus = at(focus, this.focus.peek());
+			if (!same(nowFocus, this.focus.peek())) this.focus.set(nowFocus);
+			if (open && picking) {
+				const now = reading.where(picking);
+				if (!now) this.picking.set(null);
+				else if (!same(now, open)) this.picking.set(now);
+			}
+			if (entry && typed) {
+				const now = reading.where(typed.id);
+				// The cell being typed into is gone: there is nowhere to keep the entry.
+				if (!now) this.editing.set(null);
+				else {
+					const text = reading.shownText(typed.text);
+					const opened = reading.shownText(typed.opened);
+					if (!same(now, entry) || text !== entry.text || opened !== entry.opened) {
+						this.editing.set({ ...entry, row: now.row, col: now.col, text, opened });
+					}
+				}
+			}
+		};
 	}
 }
 

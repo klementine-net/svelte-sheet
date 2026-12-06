@@ -1,14 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-	cellId,
-	colId,
-	DEFAULT_WIDTH,
-	Editor,
-	parseCell,
-	SheetError,
-	type SheetRecord
-} from '../src/lib/core.ts';
+import { colName, DEFAULT_WIDTH, Editor, SheetError, type SheetRecord } from '../src/lib/core.ts';
 
 /*
  * What the editor reads of its sheet is kept up to date change by change (core/reading.ts),
@@ -54,6 +46,14 @@ function fresh(editor: Editor): Editor {
 	return other;
 }
 
+/** A cell's kind as its record holds it, the cells its settings name among the settings. */
+function settings(editor: Editor, row: number, col: number) {
+	const kind = editor.sheet.kind(row, col);
+	if (!kind) return undefined;
+	const props = kind.props || kind.refs ? { ...kind.props, ...kind.refs } : undefined;
+	return { kind: kind.kind, ...(props ? { props } : {}) };
+}
+
 /**
  * The sheet read the long way, from the store itself, record by record: what the editor's own
  * reading must agree with.
@@ -65,7 +65,7 @@ function readSheet(editor: Editor) {
 	const filled = sheet
 		.cells()
 		.filter((cell) => cell.input !== '' || cell.kind !== undefined)
-		.map((cell) => parseCell(cell.id.slice(5))!);
+		.flatMap((cell) => sheet.where(cell.id) ?? []);
 	const bottom = Math.max(0, ...filled.map((pos) => pos.row));
 	const right = Math.max(0, ...filled.map((pos) => pos.col));
 	const cells: unknown[] = [];
@@ -75,7 +75,7 @@ function readSheet(editor: Editor) {
 				sheet.input(row, col),
 				sheet.style(row, col) ?? null,
 				values.value(row, col),
-				sheet.kind(row, col) ?? null
+				settings(editor, row, col) ?? null
 			]);
 		}
 	}
@@ -114,7 +114,7 @@ function same(editor: Editor, after: string) {
 		// A paste near the right edge of the part written to reaches past it.
 		for (let col = 0; col < COLS * 3; col++) {
 			const text = editor.shown(row, col).text;
-			const kind = editor.sheet.kind(row, col);
+			const kind = settings(editor, row, col);
 			let known: string | undefined;
 			if (kind && editor.hasUtil(kind.kind)) {
 				try {
@@ -258,7 +258,7 @@ test('an editor reads the same as one handed its records fresh, whatever was don
 			'a change from someone else': () => {
 				const at = cell();
 				editor.store.put(
-					[{ id: cellId(at.row, at.col), type: 'cell', input: dice.pick(INPUTS) }],
+					[{ id: editor.cellId(at.row, at.col), type: 'cell', input: dice.pick(INPUTS) }],
 					'remote'
 				);
 			},
@@ -271,13 +271,16 @@ test('an editor reads the same as one handed its records fresh, whatever was don
 					{ kind: 'dropdown', props: { options: 'not a list' } }
 				]);
 				editor.store.put(
-					[{ id: cellId(at.row, at.col), type: 'cell', input: dice.pick(INPUTS), ...kind }],
+					[{ id: editor.cellId(at.row, at.col), type: 'cell', input: dice.pick(INPUTS), ...kind }],
 					'remote'
 				);
 			},
 			'a removal from someone else': () => {
 				const at = cell();
-				editor.store.remove([cellId(at.row, at.col), colId(dice.below(COLS))], 'remote');
+				editor.store.remove(
+					[editor.cellId(at.row, at.col), editor.sheet.reading.colId(dice.below(COLS))],
+					'remote'
+				);
 			},
 			'a document loaded': () => {
 				const records: SheetRecord[] = [];
@@ -285,7 +288,7 @@ test('an editor reads the same as one handed its records fresh, whatever was don
 					const at = cell();
 					const [kind, props] = dice.pick(KINDS);
 					records.push({
-						id: cellId(at.row, at.col),
+						id: editor.cellId(at.row, at.col),
 						type: 'cell',
 						input: dice.pick(INPUTS),
 						...(kind ? { kind, ...(props ? { props } : {}) } : {})
@@ -380,7 +383,11 @@ test('a change costs what it changed: typing into a large sheet does not read it
 	const records: SheetRecord[] = [];
 	for (let row = 0; row < 900; row++) {
 		for (let col = 0; col < 40; col++) {
-			records.push({ id: cellId(row, col), type: 'cell', input: String(row + col) });
+			records.push({
+				id: `cell:${colName(col)}${row + 1}`,
+				type: 'cell',
+				input: String(row + col)
+			});
 		}
 	}
 	const editor = new Editor({ records, locale: 'en' });

@@ -1,7 +1,9 @@
 /*
  * The sparkline: a small graph in a cell, of the numbers in a range. The range is the kind's
- * setting, written like in a formula (`B2:E2`, `$B$2:$E$2`); when the cell is copied, the range
- * moves along the way a formula's references do.
+ * setting, written like in a formula (`B2:E2`, `$B$2:$E$2`). It is one of the settings that
+ * name cells (`references`), so the sheet keeps it on its cells: it moves along when the cell
+ * is copied, and when rows or columns are put in or taken out, the way a formula's references
+ * do. A range whose cells are all gone reads `#REF!`, and draws nothing.
  *
  * It is written the way Google Sheets writes it: the cell's entry (in the formula bar, by F2)
  * reads `=SPARKLINE(B2:E2)`, and `=SPARKLINE(B2:E2)` typed into a plain cell makes a graph.
@@ -16,7 +18,7 @@
  * its own tones in `tone`.
  */
 
-import { parseRange, shiftRange } from '../core/address.ts';
+import { parseRange } from '../core/address.ts';
 import { CellUtil, type KindCell, type SheetPlugin } from '../core/cell-util.ts';
 import { SheetError } from '../core/errors.ts';
 import type { Value } from '../core/formula.ts';
@@ -27,6 +29,9 @@ export const SPARKLINE = 'SPARKLINE';
 
 /** `=SPARKLINE(B2:E2)`, in any case and with spaces anywhere: the range in it. */
 const TYPED = /^\s*=\s*SPARKLINE\s*\(\s*([^()]*?)\s*\)\s*$/i;
+
+/** What a range reads once all of its cells are gone. */
+const LOST = '#REF!';
 
 /** A range as a sparkline keeps it, or undefined for text that names no range. */
 function rangeIn(text: string): string | undefined {
@@ -46,6 +51,7 @@ export const MAX_POINTS = 120;
 
 export class SparklineCellUtil extends CellUtil<SparklineProps> {
 	static override kind = 'sparkline';
+	static override references = ['range'];
 
 	/** No range yet: a graph of nothing. */
 	override defaultProps(): SparklineProps {
@@ -53,7 +59,7 @@ export class SparklineCellUtil extends CellUtil<SparklineProps> {
 	}
 
 	override checkProps({ range = '', trend = false }: KindProps): SparklineProps {
-		if (typeof range !== 'string' || (range !== '' && !parseRange(range))) {
+		if (typeof range !== 'string' || (range !== '' && range !== LOST && !parseRange(range))) {
 			throw new SheetError(
 				'kind_invalid',
 				'A sparkline\'s `range` names cells on the sheet, like "B2:E2".'
@@ -91,11 +97,6 @@ export class SparklineCellUtil extends CellUtil<SparklineProps> {
 		return range ? { range } : undefined;
 	}
 
-	/** A range that would leave the sheet stays where it was. */
-	override shift(props: SparklineProps, dRow: number, dCol: number): SparklineProps {
-		return { ...props, range: shiftRange(props.range, dRow, dCol) ?? props.range };
-	}
-
 	/** With `trend`: `up` for a graph that ends above where it began, `down` for one below. */
 	override tone({ props }: KindCell<SparklineProps>): string | undefined {
 		if (!props.trend) return undefined;
@@ -108,7 +109,7 @@ export class SparklineCellUtil extends CellUtil<SparklineProps> {
 
 	/** The numbers the graph draws: those of the range, row by row. */
 	numbers({ range }: SparklineProps): number[] {
-		if (range === '') return [];
+		if (range === '' || range === LOST) return [];
 		return this.editor
 			.values(range)
 			.flat()

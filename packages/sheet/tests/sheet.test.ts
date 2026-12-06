@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
 	applySheetOps,
-	cellId,
 	cellName,
 	checkKind,
 	checkRecord,
@@ -26,6 +25,7 @@ import {
 	recordName,
 	recordsFromRows,
 	Sheet,
+	SHEET_VERSION,
 	SHEET_FORMAT,
 	SheetError,
 	setTracker,
@@ -422,12 +422,15 @@ test('an edit says what it changed, and writing the same again changes nothing',
 		write: [{ at: 'B1', rows: [[20]] }],
 		format: [{ range: 'C1', italic: true }]
 	});
-	assert.deepEqual(edit.remove, [cellId(0, 0)]);
-	assert.deepEqual(edit.put.map((r) => r.id).sort(), [cellId(0, 1), cellId(0, 2)]);
+	assert.deepEqual(edit.remove, ['cell:A1']);
+	assert.deepEqual(edit.put.map((r) => r.id).sort(), ['cell:B1', 'cell:C1']);
 	// What an edit touched is named the way a person names it.
-	assert.deepEqual(edit.remove.map(recordName), ['A1']);
-	assert.deepEqual(edit.put.map((r) => recordName(r.id)).sort(), ['B1', 'C1']);
-	assert.equal(recordName('col:B'), 'column B');
+	assert.deepEqual(
+		edit.remove.map((id) => recordName(sheet, id)),
+		['A1']
+	);
+	assert.deepEqual(edit.put.map((r) => recordName(sheet, r.id)).sort(), ['B1', 'C1']);
+	assert.equal(recordName(sheet, 'col:B'), 'column B');
 });
 
 test('a refusal is a SheetError: a code to branch on, and words for whoever asked', () => {
@@ -560,7 +563,7 @@ test('a file that is not a sheet, or holds a broken cell, is refused', () => {
 		'file_invalid'
 	);
 	assert.equal(
-		code(() => parseSheetFile({ ...file, version: 2 })),
+		code(() => parseSheetFile({ ...file, version: SHEET_VERSION + 1 })),
 		'file_invalid'
 	);
 	assert.equal(
@@ -1124,7 +1127,7 @@ test('a cell’s kind goes into the file and comes back; a reader without kinds 
 	sheet.setKind({ top: 0, left: 2, bottom: 0, right: 2 }, 'rating', { max: 5 });
 	sheet.setStyle({ top: 0, left: 2, bottom: 0, right: 2 }, { bold: true });
 	const file = toSheetFile('Tasks', sheet.store.snapshot());
-	assert.equal(file.version, 1);
+	assert.equal(file.version, SHEET_VERSION);
 	assert.deepEqual(file.cells, {
 		A1: { input: true, kind: 'checkbox' },
 		B1: { input: 'Open', kind: 'dropdown', props: { options: ['Open', 'Done'] } },

@@ -258,8 +258,11 @@ type Lexeme =
 	| { kind: 'text'; value: string }
 	/** A function's name, or TRUE and FALSE: upper case. */
 	| { kind: 'name'; value: string }
-	/** `to` is undefined when the reference names a cell outside the sheet. */
-	| { kind: 'ref'; to: Anchored | undefined }
+	/**
+	 * `to` is undefined when the reference names a cell outside the sheet, and for one that
+	 * names its row and column by who they are. `col` and `row` are the two parts as written.
+	 */
+	| { kind: 'ref'; to: Anchored | undefined; col: string; row: string }
 	/** The error literal #REF!. */
 	| { kind: 'error' }
 	| { kind: 'op'; value: string };
@@ -273,6 +276,10 @@ const TEXT = /"((?:[^"]|"")*)"/y;
 // At most three letters, as in Sheets, so `TOTAL2024` is a name. And not when the word goes on
 // or a bracket follows: LOG10(…) is a function.
 const REF = /(\$?)([A-Za-z]{1,3})(\$?)([0-9]+)(?![A-Za-z0-9_.]|\s*\()/y;
+// The same in a formula as a record keeps it: a row or a column that was put in is named by
+// who it is (`~kfjqhzmt`), which nobody types.
+const KEPT_REF =
+	/(\$?)([A-Za-z]{1,3}|~[a-z]{1,16})(\$?)([0-9]+|~[a-z]{1,16})(?![A-Za-z0-9_.~]|\s*\()/y;
 const NAME = /[A-Za-z_][A-Za-z0-9_.]*/y;
 const ERROR = /#REF!/iy;
 const SIGN = /<>|<=|>=|[-+*/^&=<>%(),;:]/y;
@@ -288,9 +295,11 @@ const inSheet = (row: number, col: number): boolean =>
 
 /**
  * A formula (with its `=`) cut into tokens, each with its place in the text; undefined when a
- * part of it is no token at all. The parser and shiftFormula both start here.
+ * part of it is no token at all. The parser and mapReferences both start here. With `kept`,
+ * the text is a formula as a record keeps it, where a reference may name a row or a column by
+ * who it is.
  */
-function tokenize(raw: string): Token[] | undefined {
+function tokenize(raw: string, kept = false): Token[] | undefined {
 	const tokens: Token[] = [];
 	let at = 1;
 	const next = (pattern: RegExp) => {
@@ -308,14 +317,14 @@ function tokenize(raw: string): Token[] | undefined {
 			lexeme = { kind: 'number', value: Number(found[0]) };
 		} else if ((found = next(TEXT))) {
 			lexeme = { kind: 'text', value: found[1].replaceAll('""', '"') };
-		} else if ((found = next(REF))) {
-			const col = colIndex(found[2]);
+		} else if ((found = next(kept ? KEPT_REF : REF))) {
+			const fixedCol = found[1] !== '';
+			const fixedRow = found[3] !== '';
+			const col = kept ? undefined : colIndex(found[2]);
 			const row = Number(found[4]) - 1;
 			const inside = col !== undefined && inSheet(row, col);
-			const to = inside
-				? { row, col, fixedCol: found[1] !== '', fixedRow: found[3] !== '' }
-				: undefined;
-			lexeme = { kind: 'ref', to };
+			const to = inside ? { row, col, fixedCol, fixedRow } : undefined;
+			lexeme = { kind: 'ref', to, col: found[2], row: found[4] };
 		} else if ((found = next(NAME))) {
 			lexeme = { kind: 'name', value: found[0].toUpperCase() };
 		} else if ((found = next(ERROR))) {
@@ -1180,6 +1189,63 @@ export function createEvaluator(
 	};
 }
 
+// ── References, rewritten ─────────────────────────────────────────────────────────────────
+
+/** One end of a reference as a formula writes it: the column's part, the row's, and their `$`. */
+export type RefEnd = { col: string; row: string; fixedCol: boolean; fixedRow: boolean };
+
+/** One end of a reference as text: `$B$3`. */
+export const refText = (end: RefEnd): string =>
+	`${end.fixedCol ? '$' : ''}${end.col}${end.fixedRow ? '$' : ''}${end.row}`;
+
+/**
+ * A formula with every reference in it rewritten. `rewrite` is handed a reference as it is
+ * written: its one end, or the two ends of a range. It gives back the end or ends that are to
+ * stand there, or `undefined` for a reference that points at nothing any more: #REF! is
+ * written in its place (in a range's place as a whole). Everything else stays as typed.
+ *
+ * With `kept`, the formula is read as a record keeps it: a reference may name a row or a
+ * column by who it is (`B~kfjqhzmt`). Undefined for an input that is no formula, or a formula
+ * that does not tokenize: there is nothing in it to rewrite.
+ */
+export function mapReferences(
+	raw: string,
+	rewrite: (first: RefEnd, last: RefEnd | undefined) => RefEnd | [RefEnd, RefEnd] | undefined,
+	kept = false
+): string | undefined {
+	if (!isFormula(raw)) return undefined;
+	const tokens = tokenize(raw, kept);
+	if (!tokens) return undefined;
+	const end = (token: Token & { kind: 'ref' }): RefEnd => ({
+		col: token.col,
+		row: token.row,
+		fixedCol: raw[token.start] === '$',
+		fixedRow: raw[token.start + (raw[token.start] === '$' ? 1 : 0) + token.col.length] === '$'
+	});
+	let out = '';
+	let copied = 0;
+	for (let i = 0; i < tokens.length; i++) {
+		const token = tokens[i];
+		if (token.kind !== 'ref') continue;
+		const colon: Token | undefined = tokens[i + 1];
+		const other: Token | undefined = tokens[i + 2];
+		out += raw.slice(copied, token.start);
+		if (colon?.kind === 'op' && colon.value === ':' && other?.kind === 'ref') {
+			const found = rewrite(end(token), end(other));
+			out += Array.isArray(found)
+				? refText(found[0]) + raw.slice(token.end, other.start) + refText(found[1])
+				: '#REF!';
+			copied = other.end;
+			i += 2;
+		} else {
+			const found = rewrite(end(token), undefined);
+			out += found && !Array.isArray(found) ? refText(found) : '#REF!';
+			copied = token.end;
+		}
+	}
+	return out + raw.slice(copied);
+}
+
 // ── Copy and paste ────────────────────────────────────────────────────────────────────────
 
 /**
@@ -1189,37 +1255,21 @@ export function createEvaluator(
  * An input that is no formula, or a formula that does not tokenize, comes back unchanged.
  */
 export function shiftFormula(raw: string, dRow: number, dCol: number): string {
-	if (!isFormula(raw)) return raw;
-	const tokens = tokenize(raw);
-	if (!tokens) return raw;
-
-	/** A reference at its new place, or undefined when that is outside the sheet. */
-	const shifted = (to: Anchored | undefined): string | undefined => {
-		if (!to) return undefined;
-		const row = to.fixedRow ? to.row : to.row + dRow;
-		const col = to.fixedCol ? to.col : to.col + dCol;
+	/** One end at its new place, or undefined when that is outside the sheet. */
+	const shifted = (end: RefEnd): RefEnd | undefined => {
+		const at = colIndex(end.col);
+		if (at === undefined) return undefined;
+		const row = end.fixedRow ? Number(end.row) - 1 : Number(end.row) - 1 + dRow;
+		const col = end.fixedCol ? at : at + dCol;
 		if (!inSheet(row, col)) return undefined;
-		return `${to.fixedCol ? '$' : ''}${colName(col)}${to.fixedRow ? '$' : ''}${row + 1}`;
+		return { ...end, col: colName(col), row: String(row + 1) };
 	};
-
-	let out = '';
-	let copied = 0;
-	for (let i = 0; i < tokens.length; i++) {
-		const token = tokens[i];
-		if (token.kind !== 'ref') continue;
-		const first = shifted(token.to);
-		const colon: Token | undefined = tokens[i + 1];
-		const end: Token | undefined = tokens[i + 2];
-		out += raw.slice(copied, token.start);
-		if (colon?.kind === 'op' && colon.value === ':' && end?.kind === 'ref') {
-			const last = shifted(end.to);
-			out += first && last ? first + raw.slice(token.end, end.start) + last : '#REF!';
-			copied = end.end;
-			i += 2;
-		} else {
-			out += first ?? '#REF!';
-			copied = token.end;
-		}
-	}
-	return out + raw.slice(copied);
+	return (
+		mapReferences(raw, (first, last) => {
+			const a = shifted(first);
+			if (!last) return a;
+			const b = shifted(last);
+			return a && b ? [a, b] : undefined;
+		}) ?? raw
+	);
 }

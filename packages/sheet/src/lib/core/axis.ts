@@ -114,6 +114,11 @@ export class Axis {
 		return this.#stamp;
 	}
 
+	/** True while no row says anything: nothing was ever put in, moved or taken out. */
+	get untouched(): boolean {
+		return this.#entries.size === 0;
+	}
+
 	/** True while every row stands where the untouched sheet has it: a key is then its place. */
 	get plain(): boolean {
 		return this.#out.length === 0 && this.#live.length === 0;

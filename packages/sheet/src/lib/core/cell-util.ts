@@ -38,6 +38,7 @@ export interface CellUtilConstructor {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	new (editor: Editor): CellUtil<any>;
 	kind: string;
+	references?: readonly string[];
 }
 
 /** What a plugin brings to the engine: kinds of cells. */
@@ -51,6 +52,16 @@ export interface SheetPlugin {
 export abstract class CellUtil<Props extends object = {}> {
 	/** The `kind` of the cells this util owns, as their records say it. */
 	static kind: string;
+
+	/**
+	 * The settings that name other cells, for a kind that has such: each holds a range as a
+	 * formula writes it (`B2:E2`; '' for none yet). The sheet keeps what they name on its
+	 * cells the way it keeps a formula's references: when a row is put in above, the range
+	 * reads one row further down, and a copy of the cell names the cells as far from it as the
+	 * first did. The kind does nothing for that: it is handed its settings with the ranges as
+	 * they read now. A range whose cells are all gone reads `#REF!`.
+	 */
+	static references: readonly string[] = [];
 
 	readonly editor: Editor;
 
@@ -139,14 +150,5 @@ export abstract class CellUtil<Props extends object = {}> {
 	 */
 	tone(_cell: KindCell<Props>): string | undefined {
 		return undefined;
-	}
-
-	/**
-	 * The settings of a copy of the cell that lands `dRow` rows down and `dCol` columns right.
-	 * For a kind whose settings name other cells: it moves them along, as a formula's
-	 * references move. Any other kind leaves this out.
-	 */
-	shift(props: Props, _dRow: number, _dCol: number): Props {
-		return props;
 	}
 }

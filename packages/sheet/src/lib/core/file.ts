@@ -1,19 +1,20 @@
 import { SheetError } from './errors.ts';
 import { cellName, colIndex, colName, MAX_COLS, MAX_ROWS, parseCell } from './address.ts';
 import { isError, isFormula, parseInput } from './formula.ts';
+import { cellIdOf, colIdOf } from './ids.ts';
 import {
-	cellId,
 	checkInput,
 	checkKind,
 	checkRecord,
 	checkStyle,
-	colId,
 	SHEET_VERSION,
+	type CellRefs,
 	type CellStyle,
 	type KindProps,
 	type Sheet,
 	type SheetRecord
 } from './model.ts';
+import { Reading } from './reading.ts';
 
 /*
  * A sheet as a file, and as CSV.
@@ -23,13 +24,14 @@ import {
  *   {
  *     "format": "svelte-sheet",
  *     "title": "Holiday pre-orders",
- *     "version": 1,
+ *     "version": 2,
  *     "cells": {
  *       "A1": "Channel",
  *       "B2": 21000,
  *       "C2": { "input": "=B2*1.1", "style": { "format": "eur", "bold": true } },
  *       "D2": { "input": true, "kind": "checkbox" },
- *       "E2": { "input": "Open", "kind": "dropdown", "props": { "options": ["Open", "Done"] } }
+ *       "E2": { "input": "Open", "kind": "dropdown", "props": { "options": ["Open", "Done"] } },
+ *       "F2": { "input": "", "kind": "sparkline", "refs": { "range": "B2:B9" } }
  *     },
  *     "columns": { "A": { "width": 180 } }
  *   }
@@ -37,9 +39,15 @@ import {
  * `cells` holds only the cells with something in them, by address, row by row. A value is what
  * was typed: a number, TRUE or FALSE, text, or a formula as text starting with `=`. A cell with
  * a style or a kind is written as an object: `{ "input", "style" }`, and `"kind"` with the
- * kind's settings in `"props"`. Numbers use a decimal point. Downloading a sheet and pushing
- * the file back gives the same sheet. A reader that knows no kinds can leave `kind` and `props`
- * out: the cell's value is its `input` either way.
+ * kind's settings in `"props"` and the cells they name in `"refs"`. Numbers use a decimal
+ * point. Downloading a sheet and pushing the file back gives the same sheet. A reader that
+ * knows no kinds can leave `kind`, `props` and `refs` out: the cell's value is its `input`
+ * either way.
+ *
+ * A file is the sheet as it reads: every cell by where it stands, every formula with its
+ * references by place. Who a row is (a record's business, ids.ts) is not in it, so a file
+ * knows nothing of rows that were put in or taken out, and a sheet read from one is an
+ * untouched sheet again.
  *
  * `format` says whose file it is. An app that has its own name for its sheet files passes it to
  * `toSheetFile` and `parseSheetFile`; the rest of the file is the same.
@@ -55,7 +63,13 @@ export type CellValue = string | number | boolean | null;
 
 export type FileCell =
 	| Exclude<CellValue, null>
-	| { input: Exclude<CellValue, null>; style?: CellStyle; kind?: string; props?: KindProps };
+	| {
+			input: Exclude<CellValue, null>;
+			style?: CellStyle;
+			kind?: string;
+			props?: KindProps;
+			refs?: CellRefs;
+	  };
 
 export type SheetFile = {
 	format: string;
@@ -114,31 +128,24 @@ export function toSheetFile(
 	records: readonly SheetRecord[],
 	format: string = SHEET_FORMAT
 ): SheetFile {
-	const cells = records
-		.flatMap((record) => {
-			const pos = record.type === 'cell' ? parseCell(record.id.slice(5)) : undefined;
-			return record.type === 'cell' && pos ? [{ record, pos }] : [];
-		})
-		.sort((a, b) => a.pos.row - b.pos.row || a.pos.col - b.pos.col);
+	const reading = new Reading(records);
 	const file: SheetFile = { format, title, version: SHEET_VERSION, cells: {} };
-	for (const { record, pos } of cells) {
-		const value = fromInput(record.input) ?? '';
-		file.cells[cellName(pos)] =
-			record.style || record.kind !== undefined
-				? {
-						input: value,
-						...(record.style ? { style: record.style } : {}),
-						...(record.kind !== undefined ? { kind: record.kind } : {}),
-						...(record.props ? { props: record.props } : {})
-					}
-				: value;
+	for (const { row, cols, cells } of reading.filledRows()) {
+		cells.forEach((record, i) => {
+			const value = fromInput(reading.shown(record)) ?? '';
+			file.cells[cellName({ row, col: cols[i] })] =
+				record.style || record.kind !== undefined
+					? {
+							input: value,
+							...(record.style ? { style: record.style } : {}),
+							...(record.kind !== undefined ? { kind: record.kind } : {}),
+							...(record.props ? { props: record.props } : {}),
+							...(record.refs ? { refs: reading.shownRefs(record.refs) } : {})
+						}
+					: value;
+		});
 	}
-	const columns = records
-		.flatMap((record) => {
-			const col = record.type === 'col' ? colIndex(record.id.slice(4)) : undefined;
-			return record.type === 'col' && col !== undefined ? [{ col, width: record.width }] : [];
-		})
-		.sort((a, b) => a.col - b.col);
+	const columns = reading.widths();
 	if (columns.length > 0) {
 		file.columns = Object.fromEntries(columns.map((c) => [colName(c.col), { width: c.width }]));
 	}
@@ -192,10 +199,10 @@ export function parseSheetFile(
 		const styled = isObject(cell);
 		const inputText = toInput(styled ? cell.input : cell, name);
 		const style = styled ? checkStyle(cell.style, name) : undefined;
-		const kind = styled ? checkKind(cell.kind, cell.props, name) : undefined;
+		const kind = styled ? checkKind(cell.kind, cell.props, name, cell.refs) : undefined;
 		if (inputText === '' && !style && !kind) continue;
 		records.push({
-			id: cellId(pos.row, pos.col),
+			id: cellIdOf(pos.row, pos.col),
 			type: 'cell',
 			input: inputText,
 			...(style ? { style } : {}),
@@ -210,7 +217,7 @@ export function parseSheetFile(
 			if (col === undefined || colName(col) !== name || !isObject(column)) {
 				throw new SheetError('cell_invalid', `"${name}" is not a column on the sheet.`);
 			}
-			records.push(checkRecord({ id: colId(col), type: 'col', width: column.width }));
+			records.push(checkRecord({ id: colIdOf(col), type: 'col', width: column.width }));
 		}
 	}
 	return {
