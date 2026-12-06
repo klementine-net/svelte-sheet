@@ -10,6 +10,9 @@
  * framework; a renderer hooks into every tracked read with `setTracker` (the Svelte layer does,
  * in svelte/reactive.ts), which is what makes `editor.anchor.get()` reactive in a template.
  *
+ * The order keys a row or a column that was put in stands by (`indexBetween`, axis.ts) are
+ * svelte-draw's too: the same keys that order its shapes.
+ *
  * This file is the only one that imports them. Only the `/core` entry is used: the package's
  * root would bring Svelte with it.
  */
@@ -18,6 +21,8 @@ export {
 	Atom,
 	atom,
 	History,
+	indexBetween,
+	indexesAbove,
 	setTracker,
 	Store,
 	type ChangeSource,
