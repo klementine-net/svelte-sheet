@@ -74,6 +74,8 @@ const styleOf = (page: Page, name: string) =>
 /** True while the keys are the grid's: its entry field has the focus. */
 const gridHasKeys = (page: Page) =>
 	page.evaluate(() => document.activeElement?.classList.contains('ks-entry') ?? false);
+/** Words without the space around them. */
+const trimmed = (words: string[]) => words.map((word) => word.trim());
 /** The words the drawn cells show, row by row. */
 const drawnText = (page: Page) =>
 	page.locator('.ks-cell').evaluateAll((cells) => cells.map((cell) => cell.textContent?.trim()));
@@ -879,6 +881,87 @@ test('the formula bar shows what is typed in the cell and writes into it', async
 	});
 });
 
+test('the Rows and columns menu puts rows and columns in at the selection and takes them out', async () => {
+	await on(DESK, async (page) => {
+		const menu = page.getByRole('button', { name: 'Rows and columns' });
+		const pick = async (item: string) => {
+			await menu.click();
+			await page.getByRole('menuitem', { name: item, exact: true }).click();
+			// A press is the grid's again once the menu has gone.
+			await page.locator('.sp-menu').waitFor({ state: 'detached' });
+		};
+		// A row above the third: what was there stands a row lower, and every formula still
+		// reads its own cells. The row went into the range that is summed, so the sum holds it.
+		await click(page, 'B3');
+		await pick('Insert row above');
+		assert.deepEqual(
+			[await typed(page, 'A2'), await typed(page, 'A3'), await typed(page, 'A4')],
+			['Notebooks', '', 'Pens']
+		);
+		assert.deepEqual(
+			[await typed(page, 'D4'), await typed(page, 'E2'), await typed(page, 'B7')],
+			['=B4*C4', '=D2/$D$7', '=SUM(B2:B6)']
+		);
+		assert.equal(await shown(page, 'D7'), '€1,245.00');
+		// The new row is selected and the grid has the keys: typing goes into it at once.
+		assert.equal(await selected(page), 'B3');
+		assert.equal(await gridHasKeys(page), true);
+		await page.keyboard.type('80');
+		await page.keyboard.press('Enter');
+		assert.equal(await typed(page, 'B3'), '80');
+		assert.equal(await shown(page, 'B7'), '1200');
+		// The graph of the units draws its cells where they stand now, the new one among them.
+		await click(page, 'D12');
+		assert.equal(
+			await page.getByRole('textbox', { name: 'What goes into D12' }).inputValue(),
+			'=SPARKLINE(B2:B6)'
+		);
+		// What is drawn is the sheet as it stands: the new row's cell, then the row below it.
+		const cells = await drawnText(page);
+		assert.equal(cells.indexOf('80'), cells.indexOf('Pens') - 1);
+		await picture(page, 'row-put-in');
+		// The menu says how many rows and columns the selection has.
+		await click(page, 'A3');
+		await click(page, 'C4', { shift: true });
+		await menu.click();
+		assert.deepEqual(await page.getByRole('menuitem').allTextContents().then(trimmed), [
+			'Insert 2 rows above',
+			'Insert 2 rows below',
+			'Insert 3 columns left',
+			'Insert 3 columns right',
+			'Delete 2 rows',
+			'Delete 3 columns'
+		]);
+		await picture(page, 'rows-menu');
+		await page.getByRole('menuitem', { name: 'Delete 2 rows' }).click();
+		await page.locator('.sp-menu').waitFor({ state: 'detached' });
+		// The new row and Pens are gone, and the sum is that much shorter.
+		assert.deepEqual(
+			[await typed(page, 'A3'), await typed(page, 'B5'), await shown(page, 'B5')],
+			['Envelopes', '=SUM(B2:B4)', '820']
+		);
+		assert.equal(await gridHasKeys(page), true);
+		// Each was one step.
+		await page.keyboard.press('Control+z');
+		assert.deepEqual(
+			[await typed(page, 'B3'), await typed(page, 'A4'), await typed(page, 'B7')],
+			['80', 'Pens', '=SUM(B2:B6)']
+		);
+		// A column left of the units: the first column keeps its width, the new one has the usual.
+		await click(page, 'B1');
+		await pick('Insert column left');
+		assert.deepEqual(
+			[await typed(page, 'B1'), await typed(page, 'C1'), await typed(page, 'E2')],
+			['', 'Units', '=C2*D2']
+		);
+		assert.equal(await page.evaluate(() => [editor.width(0), editor.width(1)].join()), '200,112');
+		assert.equal(await selected(page), 'B1');
+		await pick('Delete column');
+		assert.equal(await typed(page, 'B1'), 'Units');
+		await picture(page, 'rows-and-columns');
+	});
+});
+
 test('the File menu opens a file as the sheet and downloads the sheet', async () => {
 	await on(DESK, async (page) => {
 		const pick = async (name: string, text: string) => {
@@ -1634,7 +1717,7 @@ test('a kind this page does not have is a plain cell, and stays what it is in th
 		);
 		assert.deepEqual(file.cells.A1, { input: 7, kind: 'gauge', props: { most: 100 } });
 		assert.deepEqual(file.cells.B1, { input: '', kind: 'gauge' });
-		assert.equal(file.version, 1);
+		assert.equal(file.version, 2);
 	});
 });
 

@@ -12,8 +12,9 @@
 	/**
 	 * Spreadsheet: the library's grid with the example's controls around it. The tools stand
 	 * above it, flat on the page, then the formula bar, then the cells; the File menu at the
-	 * tools' end opens a CSV, TSV or sheet file and downloads the sheet. Fills its parent: give
-	 * the parent a size.
+	 * tools' end opens a CSV, TSV or sheet file and downloads the sheet. What the sheet refuses
+	 * (a file that is none, a row there is no room for) is said in a line under the tools.
+	 * Fills its parent: give the parent a size.
 	 *
 	 * The sheet is the editor's: make one (`new Editor()`), keep or sync its records by
 	 * listening to `editor.store`, and hand it in. The others in the sheet, where the app knows
@@ -52,7 +53,7 @@
 
 	let grid = $state<{ focus(): void } | null>(null);
 	let picker = $state<HTMLInputElement | null>(null);
-	/** Why the last file did not open, as the engine's error code. */
+	/** Why what was last asked for did not happen (a file, a row put in), as the engine's error code. */
 	let problem = $state<keyof SheetLabels['errors'] | null>(null);
 
 	const toGrid = () => grid?.focus();
@@ -76,7 +77,7 @@
 
 <div class="sp sp-sheet" data-scheme={scheme}>
 	<div class="sp-tools">
-		<SheetToolbar {editor} {labels} onleave={toGrid}>
+		<SheetToolbar {editor} {labels} onleave={toGrid} onrefused={(code) => (problem = code)}>
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger>
 					{#snippet child({ props })}
@@ -125,7 +126,7 @@
 		/>
 		{#if aside}<div class="sp-aside">{@render aside()}</div>{/if}
 	</div>
-	<!-- error: the picked file did not open; the sheet stays as it was -->
+	<!-- error: the picked file did not open, or there was no room for a row; the sheet stays as it was -->
 	{#if problem}<p class="sp-alert" role="alert">{labels.errors[problem]}</p>{/if}
 	<FormulaBar {editor} {labels} onleave={toGrid} />
 	<div class="sp-cells">

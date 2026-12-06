@@ -14,22 +14,27 @@
 		NUMBER_FORMATS,
 		type Align,
 		type NumberFormat,
-		type Editor
+		type Editor,
+		type SheetErrorCode
 	} from '@klementine/svelte-sheet';
 	import Hint from './hint.svelte';
 	import KindTools from './kind-tools.svelte';
 	import { defaultLabels, type SheetLabels } from './labels';
+	import RowTools from './row-tools.svelte';
 	import { isMac, useScheme } from './scheme';
 
 	/**
 	 * SheetToolbar: undo and redo, then how the selected cells are shown (bold, italic,
-	 * alignment, number format, decimal places), then which kind of cell they are (`KindTools`).
-	 * Each acts on the whole selection and reads its state from the selected cell.
+	 * alignment, number format, decimal places), then rows and columns put in and taken out
+	 * (`RowTools`), then which kind of cell they are (`KindTools`). Each acts on the whole
+	 * selection and reads its state from the selected cell.
 	 *
 	 * A press on a tool leaves the keys with the grid: the bar keeps the press from taking the
 	 * focus. A menu takes the focus while it is open, and so does a field that is typed in;
 	 * after that, `onleave` hands the keys back (pass the grid's `focus`). `children` are more
-	 * controls at the bar's end.
+	 * controls at the bar's end. `onrefused` is told when the editor refuses what a tool asked
+	 * for (no room for another row), by the engine's error code, and `null` when the next goes
+	 * through.
 	 *
 	 * @example
 	 * <SheetToolbar {editor} onleave={() => grid?.focus()} />
@@ -37,11 +42,13 @@
 	let {
 		editor,
 		onleave,
+		onrefused,
 		labels = defaultLabels,
 		children
 	}: {
 		editor: Editor;
 		onleave: () => void;
+		onrefused?: (code: SheetErrorCode | null) => void;
 		labels?: SheetLabels;
 		children?: Snippet;
 	} = $props();
@@ -226,6 +233,8 @@
 				</Toolbar.Button>
 			{/snippet}
 		</Hint>
+		<span class="sp-rule" role="separator" aria-orientation="vertical"></span>
+		<RowTools {editor} {labels} {onleave} {onrefused} />
 		<span class="sp-rule" role="separator" aria-orientation="vertical"></span>
 		<KindTools {editor} {labels} {onleave} />
 		{#if children}

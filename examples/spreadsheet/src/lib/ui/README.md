@@ -26,6 +26,7 @@ It needs `bits-ui` (menus, hints and bars that work with a keyboard) and `phosph
 | ---------------------- | -------------------------------------------------------------------------------- |
 | `spreadsheet.svelte`   | the tools, the formula bar and the grid, one under the other, and the File menu  |
 | `sheet-toolbar.svelte` | undo and redo, bold and italic, alignment, number format, decimal places         |
+| `row-tools.svelte`     | a menu that puts rows and columns in at the selection and takes them out         |
 | `kind-tools.svelte`    | which kind of cell the selection is, a menu to set one, and a dropdown's options |
 | `formula-bar.svelte`   | the selection's name, and the field for what is typed in the selected cell       |
 | `hint.svelte`          | an icon's name and key, under it                                                 |

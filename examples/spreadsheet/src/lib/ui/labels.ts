@@ -35,6 +35,18 @@ export const defaultLabels = {
 		sparkline: 'Small graph',
 		rating: 'Rating'
 	} as Record<string, string>,
+	/** The menu that puts rows and columns in at the selection, and takes the selection's out. */
+	rows: {
+		label: 'Rows and columns',
+		insertAbove: (rows: number) => (rows === 1 ? 'Insert row above' : `Insert ${rows} rows above`),
+		insertBelow: (rows: number) => (rows === 1 ? 'Insert row below' : `Insert ${rows} rows below`),
+		insertLeft: (columns: number) =>
+			columns === 1 ? 'Insert column left' : `Insert ${columns} columns left`,
+		insertRight: (columns: number) =>
+			columns === 1 ? 'Insert column right' : `Insert ${columns} columns right`,
+		deleteRows: (rows: number) => (rows === 1 ? 'Delete row' : `Delete ${rows} rows`),
+		deleteCols: (columns: number) => (columns === 1 ? 'Delete column' : `Delete ${columns} columns`)
+	},
 	/** The field for a dropdown's options, and what it says while empty or refused. */
 	options: 'Options of the dropdown',
 	optionsHint: 'Options, separated by commas',
@@ -50,7 +62,10 @@ export const defaultLabels = {
 		download: 'Download the sheet',
 		downloadCsv: 'Download as CSV, values only'
 	},
-	/** Why a file did not open, by the engine's error code; `unknown` for anything else. */
+	/**
+	 * Why what was asked for did not happen (a file did not open, a row was not put in), by the
+	 * engine's error code; `unknown` for anything else.
+	 */
 	errors: {
 		file_invalid:
 			'This file is not a sheet, or holds more than a sheet does. Open a CSV, TSV or sheet file.',
@@ -59,6 +74,8 @@ export const defaultLabels = {
 		kind_invalid: 'A cell of this file is of a kind a sheet cannot keep. Check the file.',
 		kind_unknown: 'A cell of this file is of a kind this sheet does not have. Check the file.',
 		value_invalid: 'A cell of this file holds something its kind does not take. Check the file.',
+		sheet_full:
+			'There is no room for more: the last rows or columns of the sheet have something in them.',
 		unknown: 'The file did not open. Try it again.'
 	} as Record<SheetErrorCode | 'unknown', string>
 };

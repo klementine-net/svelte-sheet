@@ -64,7 +64,9 @@
 		sheet.setKind(cells('F2:F5'), 'checkbox');
 		sheet.setKind(cells('G2:G5'), 'dropdown', { options: ['Open', 'Sent', 'Arrived'] });
 		sheet.setKind(cells('H2:H5'), 'rating', { max: 5 });
-		sheet.setKind(cells('D11'), 'sparkline', { range: 'B2:B5', trend: true });
+		// The cells a kind names are said apart from its other settings, so the sheet keeps
+		// them on those cells whatever rows are put in above.
+		sheet.setKind(cells('D11'), 'sparkline', { trend: true }, { range: 'B2:B5' });
 		return sheet.store.snapshot();
 	}
 
