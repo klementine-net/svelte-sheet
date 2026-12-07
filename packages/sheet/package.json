@@ -1,6 +1,6 @@
 {
 	"name": "@klementine/svelte-sheet",
-	"version": "0.3.0",
+	"version": "0.4.0",
 	"type": "module",
 	"license": "MIT",
 	"description": "A spreadsheet for Svelte: a plain TypeScript engine (formulas, cells as records, undo, files) and a grid that draws it.",
