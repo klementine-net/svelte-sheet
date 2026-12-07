@@ -126,6 +126,12 @@
 	background: var(--ks-head-on);
 	color: var(--ks-ink);
 }
+/* The number of a whole row that is selected, the letter of a whole column: in the selection's colour. */
+.ks-col-head[data-whole],
+.ks-row-head[data-whole] {
+	background: var(--ks-select);
+	color: var(--ks-ground);
+}
 /* The edge of a column's letter: dragged, it makes the column wider or narrower. */
 .ks-resize {
 	position: absolute;

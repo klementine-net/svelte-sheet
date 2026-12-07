@@ -263,3 +263,47 @@ test('a kind without a view, and a kind nobody brought, are drawn as plain cells
 	assert.doesNotMatch(body, /mystery/);
 	assert.match(body, /data-kind="number"[^>]*>\s*4\s*<\/div>/);
 });
+
+test('whole rows are drawn across the sheet, and their numbers are marked', () => {
+	const editor = screen({ A1: 'Item', C3: 'x' });
+	editor.select({ row: 1, col: 1 });
+	editor.selectRows(2, true);
+	let body = html({ editor });
+	const marked = (name: string) =>
+		[
+			...body.matchAll(new RegExp(`class="${name}"[^>]*data-whole="true"[^>]*>\\s*(\\w+)`, 'g'))
+		].map((m) => m[1]);
+	assert.deepEqual(marked('ks-row-head'), ['2', '3']);
+	assert.deepEqual(marked('ks-col-head'), []);
+	// Every letter is in the selection, and none of them is a whole column.
+	assert.equal(body.match(/class="ks-col-head"[^>]*data-selected="true"/g)?.length, 26);
+	// The range is as wide as the columns the grid shows (A is 112 wide here, as all 26 are).
+	assert.match(body, /class="ks-range" style="left: 0px; top: 30px; width: 2912px; height: 60px;"/);
+	// The cell that takes what is typed is ringed in its own column.
+	assert.match(body, /class="ks-active"[^>]*aria-colindex="2"/);
+	// Whole columns: all the way down the rows the grid shows, and no further.
+	editor.selectCols(3);
+	body = html({ editor });
+	assert.deepEqual(marked('ks-col-head'), ['D']);
+	assert.deepEqual(marked('ks-row-head'), []);
+	assert.match(
+		body,
+		/class="ks-range" style="left: 336px; top: 0px; width: 112px; height: 1800px;"/
+	);
+});
+
+test('what an app puts around the grid renders it, with its own attributes on the grid’s element', async () => {
+	const { default: Around } = await import('./fixtures/around.svelte');
+	const editor = screen({ A1: 'Item' });
+	const body = render(Around, { props: { editor } }).body.replace(/<!--.*?-->/g, '');
+	// The grid is inside what was put around it.
+	assert.match(body, /<section data-around="">\s*<div[^>]*class="ks-root"/);
+	const root = body.match(/<div[^>]*class="ks-root"[^>]*>/)?.[0] ?? '';
+	assert.match(root, /id="given"/);
+	assert.match(root, /data-given="yes"/);
+	// What is the grid's own stays the grid's: its class, its role, its name.
+	assert.doesNotMatch(root, /theirs/);
+	assert.match(root, /role="grid"/);
+	assert.match(root, /aria-label="Budget"/);
+	assert.equal(body.match(/class="ks-root"/g)?.length, 1);
+});

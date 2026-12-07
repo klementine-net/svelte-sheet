@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, setContext, tick, untrack } from 'svelte';
+	import { onMount, setContext, tick, untrack, type Snippet } from 'svelte';
 	import './reactive.ts';
 	import {
 		cellName,
@@ -10,10 +10,12 @@
 		MAX_WIDTH,
 		MIN_WIDTH,
 		ROW_HEIGHT,
+		SheetError,
 		type Editor,
 		type KindCell,
 		type Pos,
-		type Range
+		type Range,
+		type SheetErrorCode
 	} from '../core.ts';
 	import { defaultLabels, LABELS, type GridLabels } from './labels.ts';
 	import { defaultPlugins, type CellView, type SheetSveltePlugin } from './plugin.ts';
@@ -34,11 +36,16 @@
 	 * method, dictation) opens the cell with those characters. So typing never depends on which
 	 * key was pressed, only on what text arrived.
 	 *
+	 * A press on a row's number selects the whole row, and a press on a column's letter the
+	 * whole column; with Shift, or dragged, up to it.
+	 *
 	 * Keys while the cell is closed: arrows move (with Shift, stretch the selection), Tab and
 	 * Shift+Tab step sideways, Enter or F2 opens the cell with what is in it, Delete empties,
 	 * ⌘/Ctrl+C, X, V copy, cut and paste, ⌘/Ctrl+Z and Shift+Z (or Y) undo and redo, ⌘/Ctrl+B
-	 * and I set bold and italic. While it is open: Enter keeps the entry and goes down, Tab
-	 * keeps it and goes right, Escape drops it.
+	 * and I set bold and italic. Shift+Space makes the selection's rows whole rows and
+	 * Ctrl+Space its columns whole columns; with those selected, ⌘/Ctrl+Alt+= puts as many in
+	 * before them and ⌘/Ctrl+Alt+- takes them out. While the cell is open: Enter keeps the
+	 * entry and goes down, Tab keeps it and goes right, Escape drops it.
 	 *
 	 * A cell of a kind (a checkbox, a dropdown, an app's own) is drawn by the kind's view, which
 	 * the editor's plugins bring; a button in a view takes a press itself, and the focus stays
@@ -56,6 +63,14 @@
 	 * A control that changes the sheet keeps the keys with the grid by not taking the focus (or
 	 * by calling `focus()` on the grid when it is done).
 	 *
+	 * `around` puts something around the grid, a context menu's trigger for one. It gets the
+	 * grid as a snippet and renders it, handing over the attributes and handlers it wants on the
+	 * grid's element. The grid runs its own handler first and theirs after, unless the event was
+	 * prevented. A right-click selects what is under the pointer before any menu opens: the
+	 * cell, or the whole row or column on a number or a letter, unless it is selected already
+	 * (`editor.selectForMenu`). In the open cell and in what a kind has open, an event is not
+	 * handed on: a right-click there gets the browser's own menu.
+	 *
 	 * @example
 	 * <Grid {editor} label="Budget" />
 	 */
@@ -64,7 +79,9 @@
 		label,
 		labels,
 		scheme = 'light',
-		autofocus = true
+		autofocus = true,
+		around,
+		onrefused
 	}: {
 		editor: Editor;
 		/** The sheet's name for a screen reader. The grid's own word for itself when left out. */
@@ -75,7 +92,17 @@
 		scheme?: 'light' | 'dark' | 'auto';
 		/** Whether the grid takes the keys when it appears. It does unless this is false. */
 		autofocus?: boolean;
+		/** What goes around the grid: it renders the grid, with what it wants on the grid's element. */
+		around?: Snippet<[Snippet<[GridProps?]>]>;
+		/**
+		 * Told why a key did nothing, by the editor's error code: `sheet_full` when there was no
+		 * room for the rows or columns it was to put in.
+		 */
+		onrefused?: (code: SheetErrorCode) => void;
 	} = $props();
+
+	/** What a wrapper hands the grid's element: attributes, handlers, attachments. */
+	type GridProps = Record<string | symbol, unknown>;
 
 	/** How many rows and columns are drawn while the grid's size is not known yet. */
 	const UNMEASURED_ROWS = 30;
@@ -166,13 +193,15 @@
 	const drawn = $derived(editor.drawn(firstRow, lastRow, firstCol, lastCol));
 
 	const selection = $derived(editor.range);
+	/** Whether whole rows or whole columns are selected: their numbers or letters are marked. */
+	const whole = $derived(editor.whole.get());
 	const single = $derived(selection.top === selection.bottom && selection.left === selection.right);
-	/** A range's place on the sheet, in px. */
+	/** A range's place on the sheet, in px: as much of it as the grid shows of the sheet. */
 	const box = (range: Range) => ({
 		left: colX[range.left],
 		top: range.top * ROW_HEIGHT,
 		width: colX[Math.min(cols, range.right + 1)] - colX[range.left],
-		height: (range.bottom - range.top + 1) * ROW_HEIGHT
+		height: (Math.min(rows - 1, range.bottom) - range.top + 1) * ROW_HEIGHT
 	});
 	const rangeBox = $derived(box(selection));
 	const anchorBox = $derived(
@@ -253,21 +282,27 @@
 
 	// The far corner of the selection is kept in view. A cell that does not fit the view (a
 	// column wider than a phone, a grid that has no size yet) is shown from its start, never
-	// from its end.
+	// from its end. Of whole rows only the row is kept in view, and of whole columns only the
+	// column: the grid does not go sideways for a press on a row's number.
 	$effect(() => {
 		const { row, col } = editor.focus.get();
+		const lines = editor.whole.get();
 		untrack(() => {
 			const el = scroller;
 			if (!el) return;
-			const top = row * ROW_HEIGHT;
-			const height = el.clientHeight - HEAD_HEIGHT;
-			if (top < el.scrollTop || ROW_HEIGHT > height) el.scrollTop = top;
-			else if (top + ROW_HEIGHT > el.scrollTop + height) el.scrollTop = top + ROW_HEIGHT - height;
-			const left = colX[col];
-			const right = colX[col + 1] ?? left;
-			const width = el.clientWidth - HEAD_WIDTH;
-			if (left < el.scrollLeft || right - left > width) el.scrollLeft = left;
-			else if (right > el.scrollLeft + width) el.scrollLeft = right - width;
+			if (lines !== 'cols') {
+				const top = row * ROW_HEIGHT;
+				const height = el.clientHeight - HEAD_HEIGHT;
+				if (top < el.scrollTop || ROW_HEIGHT > height) el.scrollTop = top;
+				else if (top + ROW_HEIGHT > el.scrollTop + height) el.scrollTop = top + ROW_HEIGHT - height;
+			}
+			if (lines !== 'rows') {
+				const left = colX[col];
+				const right = colX[col + 1] ?? left;
+				const width = el.clientWidth - HEAD_WIDTH;
+				if (left < el.scrollLeft || right - left > width) el.scrollLeft = left;
+				else if (right > el.scrollLeft + width) el.scrollLeft = right - width;
+			}
 		});
 	});
 
@@ -314,6 +349,70 @@
 		// A finger that lifted has tapped; one that went on to scroll (a cancel) has not.
 		touched = event.type === 'pointerup' && event.pointerType === 'touch';
 		if (!touched) tapped = null;
+	}
+
+	// A press on a row's number or a column's letter selects the whole row or column (with
+	// Shift, up to it); dragging stretches them.
+	let lining: 'rows' | 'cols' | null = null;
+	function selectLine(lines: 'rows' | 'cols', event: PointerEvent, extend: boolean) {
+		const pos = posAt(event);
+		if (lines === 'rows') editor.selectRows(pos.row, extend);
+		else editor.selectCols(pos.col, extend);
+	}
+	function onheaddown(event: PointerEvent, lines: 'rows' | 'cols') {
+		if (event.button !== 0) return;
+		editor.commit();
+		selectLine(lines, event, event.shiftKey);
+		lining = lines;
+		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+		focus();
+	}
+	function onheadmove(event: PointerEvent) {
+		if (lining) selectLine(lining, event, true);
+	}
+	function onheadup(event: PointerEvent) {
+		lining = null;
+		const heads = event.currentTarget as HTMLElement;
+		if (heads.hasPointerCapture(event.pointerId)) heads.releasePointerCapture(event.pointerId);
+	}
+
+	/** True for an event in the open cell or in what a kind has open: theirs alone. */
+	const apart = (event: Event) => (open && event.target === entry) || within(event, PICKER);
+
+	// A right-click selects what it landed on before any menu opens; what that is, and whether
+	// the selection stays, is the editor's to say.
+	function oncontextmenu(event: MouseEvent) {
+		if (apart(event)) return;
+		// From the keys (the menu key, Shift+F10) the event comes from the entry field, and the
+		// menu is for what is selected.
+		if (event.target === entry) return editor.selectForMenu({});
+		const target = event.target instanceof Element ? event.target : null;
+		const pos = posAt(event);
+		if (target?.closest('.ks-row-heads')) editor.selectForMenu({ row: pos.row });
+		else if (target?.closest('.ks-col-heads')) editor.selectForMenu({ col: pos.col });
+		else if (target?.closest('.ks-body')) editor.selectForMenu(pos);
+		else editor.selectForMenu({});
+	}
+
+	function onscroll() {
+		scrollTop = scroller?.scrollTop ?? 0;
+		scrollLeft = scroller?.scrollLeft ?? 0;
+	}
+
+	// The grid's own handlers on its element. A wrapper's handlers run after them, and not at
+	// all for an event in the open cell or in what a kind has open.
+	const own: Record<string, (event: never) => void> = { onscroll, oncontextmenu };
+	function merged(given: GridProps = {}): GridProps {
+		const props: GridProps = { ...given, ...own };
+		for (const [name, theirs] of Object.entries(given)) {
+			if (!name.startsWith('on') || typeof theirs !== 'function') continue;
+			const mine = own[name];
+			props[name] = (event: Event) => {
+				mine?.(event as never);
+				if (!event.defaultPrevented && !apart(event)) theirs(event);
+			};
+		}
+		return props;
 	}
 
 	/**
@@ -372,12 +471,21 @@
 		const before = editor.editing.peek();
 		// An entry in the bar above has its own keys.
 		if (before && before.from !== 'cell') return;
-		const handled = editor.key({
-			key: event.key,
-			shift: event.shiftKey,
-			mod: event.ctrlKey || event.metaKey,
-			page: Math.max(1, Math.floor((viewHeight - HEAD_HEIGHT) / ROW_HEIGHT) - 1)
-		});
+		let handled = true;
+		try {
+			handled = editor.key({
+				key: event.key,
+				shift: event.shiftKey,
+				mod: event.ctrlKey || event.metaKey,
+				// The key that types a third character on a key (AltGr) reads as Ctrl with Alt, and is neither.
+				alt: event.altKey && !event.getModifierState('AltGraph'),
+				page: Math.max(1, Math.floor((viewHeight - HEAD_HEIGHT) / ROW_HEIGHT) - 1)
+			});
+		} catch (error) {
+			// What the editor refuses (no room for a row) is the app's to say; the key was the editor's.
+			if (!(error instanceof SheetError)) throw error;
+			onrefused?.(error.code);
+		}
 		// Anything else is text on its way into the field: `oninput` takes it from there.
 		if (!handled) return;
 		event.preventDefault();
@@ -441,215 +549,239 @@
 	}
 </script>
 
-<div
-	class="ks-root"
-	data-scheme={scheme}
-	bind:this={scroller}
-	bind:clientHeight={viewHeight}
-	bind:clientWidth={viewWidth}
-	onscroll={() => {
-		scrollTop = scroller?.scrollTop ?? 0;
-		scrollLeft = scroller?.scrollLeft ?? 0;
-	}}
-	role="grid"
-	aria-label={label ?? words.grid}
-	aria-rowcount={rows}
-	aria-colcount={cols}
->
+{#snippet grid(given?: GridProps)}
 	<div
-		class="ks-sizer"
-		style:grid-template-columns="{HEAD_WIDTH}px {totalWidth}px"
-		style:grid-template-rows="{HEAD_HEIGHT}px {totalHeight}px"
-		style:--ks-row="{ROW_HEIGHT}px"
+		{...merged(given)}
+		class="ks-root"
+		data-scheme={scheme}
+		bind:this={scroller}
+		bind:clientHeight={viewHeight}
+		bind:clientWidth={viewWidth}
+		role="grid"
+		aria-label={label ?? words.grid}
+		aria-rowcount={rows}
+		aria-colcount={cols}
 	>
-		<div class="ks-corner"></div>
-		<div class="ks-col-heads" role="row">
-			{#each columns as col (col)}
-				<div
-					class="ks-col-head"
-					role="columnheader"
-					aria-colindex={col + 1}
-					data-selected={(col >= selection.left && col <= selection.right) || undefined}
-					style:left="{colX[col]}px"
-					style:width="{colX[col + 1] - colX[col]}px"
-				>
-					{colName(col)}
-					<!-- A pointer affordance; a width is also set from code (`editor.setWidth`). -->
-					<!-- svelte-ignore a11y_no_static_element_interactions -->
-					<span
-						class="ks-resize"
-						title={words.resizeColumn(colName(col))}
-						onpointerdown={(event) => startResize(event, col)}
-					></span>
-				</div>
-			{/each}
-		</div>
-		<div class="ks-row-heads" aria-hidden="true">
-			{#each rowNumbers as row (row)}
-				<div
-					class="ks-row-head"
-					data-selected={(row >= selection.top && row <= selection.bottom) || undefined}
-					style:top="{row * ROW_HEIGHT}px"
-				>
-					{row + 1}
-				</div>
-			{/each}
-		</div>
-		<!-- The pointer's way to what the arrows and Enter do on the grid. -->
-		<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
 		<div
-			class="ks-body"
-			bind:this={body}
-			{onpointerdown}
-			{onpointermove}
-			{onpointerup}
-			onpointercancel={onpointerup}
-			onclickcapture={pressed}
-			{onclick}
-			onmousedown={(event) => {
-				// The focus stays on the entry field; a press in the open cell is the field's own.
-				if (event.target !== entry) event.preventDefault();
-			}}
-			ondblclick={(event) => {
-				// Two presses on a kind's button are two presses, not a wish to type.
-				if (!within(event, PICKER) && !within(event, PRESSED)) openCell();
-			}}
+			class="ks-sizer"
+			style:grid-template-columns="{HEAD_WIDTH}px {totalWidth}px"
+			style:grid-template-rows="{HEAD_HEIGHT}px {totalHeight}px"
+			style:--ks-row="{ROW_HEIGHT}px"
 		>
-			{#each columns as col (col)}
-				<div class="ks-vline" style:left="{colX[col + 1] - 1}px"></div>
-			{/each}
-			{#each drawn as line (line.row)}
-				<div
-					class="ks-row"
-					role="row"
-					aria-rowindex={line.row + 1}
-					style:top="{line.row * ROW_HEIGHT}px"
-				>
-					{#each line.cells as cell (cell.col)}
-						<!-- A cell whose kind holds its value is drawn by the kind's view; any other
-						     cell, and a kind without a view, as its words. -->
-						{@const View = cell.kind && cell.props ? screen.views[cell.kind] : undefined}
-						<div
-							class="ks-cell"
-							class:ks-view={View}
-							role="gridcell"
-							aria-colindex={cell.col + 1}
-							data-kind={cell.shown.kind}
-							data-align={View ? cell.style?.align : cell.shown.align}
-							data-bold={cell.style?.bold}
-							data-italic={cell.style?.italic}
-							data-cell={cell.kind}
-							data-invalid={cell.invalid}
-							data-tone={cell.tone}
-							style:left="{colX[cell.col]}px"
-							style:--ks-w="{colX[cell.col + 1] - colX[cell.col] - 1}px"
-						>
-							{#if View}<View cell={cell as KindCell} {editor} />{:else}{cell.shown.text}{/if}
-						</div>
-					{/each}
-				</div>
-			{/each}
-			{#each shownPeers as peer (peer.id)}
-				<div
-					class="ks-peer"
-					style:--ks-peer={peer.color}
-					style:--ks-peer-wash={peer.wash}
-					aria-hidden="true"
-				>
-					{#if !peer.single}
-						<div
-							class="ks-peer-range"
-							style:left="{peer.range.left}px"
-							style:top="{peer.range.top}px"
-							style:width="{peer.range.width}px"
-							style:height="{peer.range.height}px"
-						></div>
-					{/if}
+			<div class="ks-corner"></div>
+			<!-- The pointer's way to whole columns; the keys' way is Ctrl+Space. -->
+			<!-- svelte-ignore a11y_interactive_supports_focus -->
+			<div
+				class="ks-col-heads"
+				role="row"
+				onpointerdown={(event) => onheaddown(event, 'cols')}
+				onpointermove={onheadmove}
+				onpointerup={onheadup}
+				onpointercancel={onheadup}
+				onmousedown={(event) => event.preventDefault()}
+			>
+				{#each columns as col (col)}
+					{@const selected = col >= selection.left && col <= selection.right}
 					<div
-						class="ks-peer-cell"
-						style:left="{peer.cell.left}px"
-						style:top="{peer.cell.top}px"
-						style:width="{peer.cell.width}px"
+						class="ks-col-head"
+						role="columnheader"
+						aria-colindex={col + 1}
+						data-selected={selected || undefined}
+						data-whole={(selected && whole === 'cols') || undefined}
+						style:left="{colX[col]}px"
+						style:width="{colX[col + 1] - colX[col]}px"
 					>
-						{#key `${peer.row}:${peer.col}:${peer.label}`}
-							<span
-								class="ks-peer-name"
-								data-writing={peer.writing || undefined}
-								data-below={peer.row === 0 || undefined}
-							>
-								{peer.label}
-							</span>
-						{/key}
+						{colName(col)}
+						<!-- A pointer affordance; a width is also set from code (`editor.setWidth`). -->
+						<!-- svelte-ignore a11y_no_static_element_interactions -->
+						<span
+							class="ks-resize"
+							title={words.resizeColumn(colName(col))}
+							onpointerdown={(event) => startResize(event, col)}
+						></span>
 					</div>
-				</div>
-			{/each}
-			{#if !single}
-				<div
-					class="ks-range"
-					style:left="{rangeBox.left}px"
-					style:top="{rangeBox.top}px"
-					style:width="{rangeBox.width}px"
-					style:height="{rangeBox.height}px"
-				></div>
-			{/if}
-			<div class="ks-row" role="row" aria-rowindex={anchor.row + 1} style:top="{anchorBox.top}px">
-				<div
-					class="ks-active"
-					role="gridcell"
-					aria-colindex={anchor.col + 1}
-					aria-selected="true"
-					style:left="{anchorBox.left}px"
-					style:width="{anchorBox.width}px"
-				></div>
+				{/each}
 			</div>
-			<!-- What a kind has open at its cell: a dropdown's list. -->
-			{#if picker}
-				<div
-					class="ks-picker"
-					data-cell={picker.cell.kind}
-					data-above={picker.up || undefined}
-					bind:clientWidth={pickerWidth}
-					style:left="{picker.left}px"
-					style:top={picker.top === undefined ? undefined : `${picker.top}px`}
-					style:bottom={picker.bottom === undefined ? undefined : `${picker.bottom}px`}
-					style:min-width="{picker.minWidth}px"
-					style:max-width={picker.maxWidth === undefined ? undefined : `${picker.maxWidth}px`}
-					style:max-height="{picker.maxHeight}px"
-				>
-					<picker.View cell={picker.cell} {editor} />
+			<!-- The pointer's way to whole rows; the keys' way is Shift+Space. -->
+			<div
+				class="ks-row-heads"
+				aria-hidden="true"
+				onpointerdown={(event) => onheaddown(event, 'rows')}
+				onpointermove={onheadmove}
+				onpointerup={onheadup}
+				onpointercancel={onheadup}
+				onmousedown={(event) => event.preventDefault()}
+			>
+				{#each rowNumbers as row (row)}
+					{@const selected = row >= selection.top && row <= selection.bottom}
+					<div
+						class="ks-row-head"
+						data-selected={selected || undefined}
+						data-whole={(selected && whole === 'rows') || undefined}
+						style:top="{row * ROW_HEIGHT}px"
+					>
+						{row + 1}
+					</div>
+				{/each}
+			</div>
+			<!-- The pointer's way to what the arrows and Enter do on the grid. -->
+			<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+			<div
+				class="ks-body"
+				bind:this={body}
+				{onpointerdown}
+				{onpointermove}
+				{onpointerup}
+				onpointercancel={onpointerup}
+				onclickcapture={pressed}
+				{onclick}
+				onmousedown={(event) => {
+					// The focus stays on the entry field; a press in the open cell is the field's own.
+					if (event.target !== entry) event.preventDefault();
+				}}
+				ondblclick={(event) => {
+					// Two presses on a kind's button are two presses, not a wish to type.
+					if (!within(event, PICKER) && !within(event, PRESSED)) openCell();
+				}}
+			>
+				{#each columns as col (col)}
+					<div class="ks-vline" style:left="{colX[col + 1] - 1}px"></div>
+				{/each}
+				{#each drawn as line (line.row)}
+					<div
+						class="ks-row"
+						role="row"
+						aria-rowindex={line.row + 1}
+						style:top="{line.row * ROW_HEIGHT}px"
+					>
+						{#each line.cells as cell (cell.col)}
+							<!-- A cell whose kind holds its value is drawn by the kind's view; any other
+						     cell, and a kind without a view, as its words. -->
+							{@const View = cell.kind && cell.props ? screen.views[cell.kind] : undefined}
+							<div
+								class="ks-cell"
+								class:ks-view={View}
+								role="gridcell"
+								aria-colindex={cell.col + 1}
+								data-kind={cell.shown.kind}
+								data-align={View ? cell.style?.align : cell.shown.align}
+								data-bold={cell.style?.bold}
+								data-italic={cell.style?.italic}
+								data-cell={cell.kind}
+								data-invalid={cell.invalid}
+								data-tone={cell.tone}
+								style:left="{colX[cell.col]}px"
+								style:--ks-w="{colX[cell.col + 1] - colX[cell.col] - 1}px"
+							>
+								{#if View}<View cell={cell as KindCell} {editor} />{:else}{cell.shown.text}{/if}
+							</div>
+						{/each}
+					</div>
+				{/each}
+				{#each shownPeers as peer (peer.id)}
+					<div
+						class="ks-peer"
+						style:--ks-peer={peer.color}
+						style:--ks-peer-wash={peer.wash}
+						aria-hidden="true"
+					>
+						{#if !peer.single}
+							<div
+								class="ks-peer-range"
+								style:left="{peer.range.left}px"
+								style:top="{peer.range.top}px"
+								style:width="{peer.range.width}px"
+								style:height="{peer.range.height}px"
+							></div>
+						{/if}
+						<div
+							class="ks-peer-cell"
+							style:left="{peer.cell.left}px"
+							style:top="{peer.cell.top}px"
+							style:width="{peer.cell.width}px"
+						>
+							{#key `${peer.row}:${peer.col}:${peer.label}`}
+								<span
+									class="ks-peer-name"
+									data-writing={peer.writing || undefined}
+									data-below={peer.row === 0 || undefined}
+								>
+									{peer.label}
+								</span>
+							{/key}
+						</div>
+					</div>
+				{/each}
+				{#if !single}
+					<div
+						class="ks-range"
+						style:left="{rangeBox.left}px"
+						style:top="{rangeBox.top}px"
+						style:width="{rangeBox.width}px"
+						style:height="{rangeBox.height}px"
+					></div>
+				{/if}
+				<div class="ks-row" role="row" aria-rowindex={anchor.row + 1} style:top="{anchorBox.top}px">
+					<div
+						class="ks-active"
+						role="gridcell"
+						aria-colindex={anchor.col + 1}
+						aria-selected="true"
+						style:left="{anchorBox.left}px"
+						style:width="{anchorBox.width}px"
+					></div>
 				</div>
-			{/if}
-			<!-- The entry field: laid over the selected cell, in the cell's own measure, and
+				<!-- What a kind has open at its cell: a dropdown's list. -->
+				{#if picker}
+					<div
+						class="ks-picker"
+						data-cell={picker.cell.kind}
+						data-above={picker.up || undefined}
+						bind:clientWidth={pickerWidth}
+						style:left="{picker.left}px"
+						style:top={picker.top === undefined ? undefined : `${picker.top}px`}
+						style:bottom={picker.bottom === undefined ? undefined : `${picker.bottom}px`}
+						style:min-width="{picker.minWidth}px"
+						style:max-width={picker.maxWidth === undefined ? undefined : `${picker.maxWidth}px`}
+						style:max-height="{picker.maxHeight}px"
+					>
+						<picker.View cell={picker.cell} {editor} />
+					</div>
+				{/if}
+				<!-- The entry field: laid over the selected cell, in the cell's own measure, and
 			     invisible until the cell is open. Closed, it asks for no on-screen keyboard. -->
-			<input
-				class="ks-entry"
-				class:ks-open={open}
-				bind:this={entry}
-				value={open && editing ? editing.text : ''}
-				aria-label={anchorLabel}
-				inputmode={open ? undefined : 'none'}
-				maxlength={MAX_CELL_TEXT}
-				spellcheck="false"
-				autocomplete="off"
-				style:left="{anchorBox.left}px"
-				style:top="{anchorBox.top}px"
-				style:min-width="{anchorBox.width + 1}px"
-				style:width="{open && editing ? editing.text.length + 3 : 1}ch"
-				style:max-width="{totalWidth - anchorBox.left}px"
-				{onkeydown}
-				{oninput}
-				oncompositionstart={() => {
-					if (!editor.editing.peek()) editor.startEditing('cell', '');
-				}}
-				{oncopy}
-				{oncut}
-				{onpaste}
-				onblur={() => {
-					if (open) editor.commit();
-					// What a kind has open goes with the keys.
-					editor.stopPicking();
-				}}
-			/>
+				<input
+					class="ks-entry"
+					class:ks-open={open}
+					bind:this={entry}
+					value={open && editing ? editing.text : ''}
+					aria-label={anchorLabel}
+					inputmode={open ? undefined : 'none'}
+					maxlength={MAX_CELL_TEXT}
+					spellcheck="false"
+					autocomplete="off"
+					style:left="{anchorBox.left}px"
+					style:top="{anchorBox.top}px"
+					style:min-width="{anchorBox.width + 1}px"
+					style:width="{open && editing ? editing.text.length + 3 : 1}ch"
+					style:max-width="{totalWidth - anchorBox.left}px"
+					{onkeydown}
+					{oninput}
+					oncompositionstart={() => {
+						if (!editor.editing.peek()) editor.startEditing('cell', '');
+					}}
+					{oncopy}
+					{oncut}
+					{onpaste}
+					onblur={() => {
+						if (open) editor.commit();
+						// What a kind has open goes with the keys.
+						editor.stopPicking();
+					}}
+				/>
+			</div>
 		</div>
 	</div>
-</div>
+{/snippet}
+
+{#if around}{@render around(grid)}{:else}{@render grid()}{/if}

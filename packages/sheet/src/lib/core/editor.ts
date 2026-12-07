@@ -738,7 +738,9 @@ export class Editor {
 	#lines(whole: 'rows' | 'cols', at: number, extend: boolean) {
 		this.stopPicking();
 		const anchor = this.anchor.peek();
-		const to = clamp(whole === 'rows' ? { row: at, col: anchor.col } : { row: anchor.row, col: at });
+		const to = clamp(
+			whole === 'rows' ? { row: at, col: anchor.col } : { row: anchor.row, col: at }
+		);
 		this.whole.set(whole);
 		if (!extend) this.anchor.set(to);
 		this.focus.set(to);
