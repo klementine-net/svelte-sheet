@@ -3,12 +3,23 @@
  * right-click menu offer the same, each drawn with its own kind of menu.
  */
 
+import type { Component } from 'svelte';
+import ColumnsPlusLeft from 'phosphor-svelte/lib/ColumnsPlusLeft';
+import ColumnsPlusRight from 'phosphor-svelte/lib/ColumnsPlusRight';
+import RowsPlusBottom from 'phosphor-svelte/lib/RowsPlusBottom';
+import RowsPlusTop from 'phosphor-svelte/lib/RowsPlusTop';
+import Trash from 'phosphor-svelte/lib/Trash';
 import { SheetError, type Editor, type SheetErrorCode } from '@klementine/svelte-sheet';
 import type { SheetLabels } from './labels';
 import { isMac } from './scheme';
 
-/** One row of such a menu: what it says, what it does, and the keys that do the same. */
-export type RowAction = { label: string; run: () => void; keys?: string };
+/** One row of such a menu: its icon, what it says, what it does, and the keys that do the same. */
+export type RowAction = {
+	icon: Component<{ 'aria-hidden'?: 'true' }>;
+	label: string;
+	run: () => void;
+	keys?: string;
+};
 
 /**
  * What a menu offers for the selection, in groups (a rule goes between them): putting in, then
@@ -32,17 +43,45 @@ export function rowActions(editor: Editor, labels: SheetLabels): RowAction[][] {
 	const remove: RowAction[] = [];
 	if (whole !== 'cols') {
 		insert.push(
-			{ label: words.insertAbove(rows), run: () => editor.insertRows('above'), keys: put },
-			{ label: words.insertBelow(rows), run: () => editor.insertRows('below') }
+			{
+				icon: RowsPlusTop,
+				label: words.insertAbove(rows),
+				run: () => editor.insertRows('above'),
+				keys: put
+			},
+			{
+				icon: RowsPlusBottom,
+				label: words.insertBelow(rows),
+				run: () => editor.insertRows('below')
+			}
 		);
-		remove.push({ label: words.deleteRows(rows), run: () => editor.deleteRows(), keys: take });
+		remove.push({
+			icon: Trash,
+			label: words.deleteRows(rows),
+			run: () => editor.deleteRows(),
+			keys: take
+		});
 	}
 	if (whole !== 'rows') {
 		insert.push(
-			{ label: words.insertLeft(cols), run: () => editor.insertCols('left'), keys: put },
-			{ label: words.insertRight(cols), run: () => editor.insertCols('right') }
+			{
+				icon: ColumnsPlusLeft,
+				label: words.insertLeft(cols),
+				run: () => editor.insertCols('left'),
+				keys: put
+			},
+			{
+				icon: ColumnsPlusRight,
+				label: words.insertRight(cols),
+				run: () => editor.insertCols('right')
+			}
 		);
-		remove.push({ label: words.deleteCols(cols), run: () => editor.deleteCols(), keys: take });
+		remove.push({
+			icon: Trash,
+			label: words.deleteCols(cols),
+			run: () => editor.deleteCols(),
+			keys: take
+		});
 	}
 	return [insert, remove];
 }

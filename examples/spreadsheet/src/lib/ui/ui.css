@@ -308,6 +308,14 @@
 	background: var(--sp-rule);
 }
 
+/* A menu row's icon, before its words. */
+.sp-menu-item svg {
+	flex: none;
+	width: 18px;
+	height: 18px;
+	color: var(--sp-ink2);
+}
+
 /* The keys that do what a menu's row does: at the row's end. A touch screen has no keys to name. */
 .sp-menu-item .sp-key {
 	margin-left: auto;

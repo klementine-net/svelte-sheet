@@ -1,7 +1,7 @@
 # Controls for svelte-sheet
 
-A toolbar and a formula bar for a svelte-sheet grid, and `Spreadsheet`, which puts them above
-the grid with a File menu. The library brings no controls of its own: copy this folder into
+A toolbar, a formula bar and a right-click menu for a svelte-sheet grid, and `Spreadsheet`,
+which puts them around the grid with a File menu. The library brings no controls of its own: copy this folder into
 your app and change it.
 
 It needs `bits-ui` (menus, hints and bars that work with a keyboard) and `phosphor-svelte`
@@ -27,6 +27,8 @@ It needs `bits-ui` (menus, hints and bars that work with a keyboard) and `phosph
 | `spreadsheet.svelte`   | the tools, the formula bar and the grid, one under the other, and the File menu  |
 | `sheet-toolbar.svelte` | undo and redo, bold and italic, alignment, number format, decimal places         |
 | `row-tools.svelte`     | a menu that puts rows and columns in at the selection and takes them out         |
+| `cell-menu.svelte`     | the same as a right-click menu, around the grid                                  |
+| `rows.ts`              | what those two menus offer, with icons and keys: one list, by what is selected   |
 | `kind-tools.svelte`    | which kind of cell the selection is, a menu to set one, and a dropdown's options |
 | `formula-bar.svelte`   | the selection's name, and the field for what is typed in the selected cell       |
 | `hint.svelte`          | an icon's name and key, under it                                                 |
@@ -51,6 +53,10 @@ It needs `bits-ui` (menus, hints and bars that work with a keyboard) and `phosph
 - **Who has the keys:** the grid keeps the keyboard. A press on a tool does not take the focus
   (the toolbar prevents it); a menu and the formula bar do take it and hand it back through
   `onleave`. Keep that when you rebuild a control, or typing stops after a click.
+- **The right-click menu:** `CellMenu` goes around the grid, through `Grid`'s `around`. The
+  grid selects what was pressed before it opens, so the menu only acts on the selection. What
+  it offers comes from `rowActions` in `rows.ts`, which the toolbar's menu reads too: add a
+  row to that list and both menus have it.
 - **More tools:** what is inside `<SheetToolbar>` stands at the bar's end, after a rule. The
   File menu is put there by `Spreadsheet`.
 - **Your app's own controls:** `Spreadsheet`'s `aside` snippet stands at the far end of the

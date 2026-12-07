@@ -90,6 +90,15 @@ const wholeHeads = (page: Page) =>
 		.locator('.ks-col-head[data-whole], .ks-row-head[data-whole]')
 		.evaluateAll((heads) => heads.map((head) => head.textContent?.trim()));
 
+/**
+ * Waits until a menu is open and has the keys. A menu takes the focus a moment after it is
+ * drawn; a key pressed before that would still be the grid's.
+ */
+async function menuOpen(page: Page) {
+	await page.locator('.sp-menu').waitFor();
+	await page.waitForFunction(() => !!document.activeElement?.closest('.sp-menu'));
+}
+
 /** What the open menu shows, row by row: the words, and the keys beside them where it names any. */
 const menuRows = (page: Page) =>
 	page
@@ -1099,7 +1108,7 @@ test('a right-click opens a menu for the rows and columns of what was pressed', 
 		const rightClick = async (name: string) => {
 			const at = await point(page, name);
 			await page.mouse.click(at.x, at.y, { button: 'right' });
-			await menu.waitFor();
+			await menuOpen(page);
 			return at;
 		};
 		const close = async () => {
@@ -1161,7 +1170,7 @@ test('a right-click opens a menu for the rows and columns of what was pressed', 
 		assert.equal(await gridHasKeys(page), true);
 		// On a row's number: the whole row, what is done to rows, and the keys that do the same.
 		await clickHead(page, '4', { right: true });
-		await menu.waitFor();
+		await menuOpen(page);
 		assert.equal(await selected(page), '4:4');
 		assert.deepEqual(await wholeHeads(page), ['4']);
 		assert.deepEqual(await menuRows(page), [
@@ -1182,17 +1191,17 @@ test('a right-click opens a menu for the rows and columns of what was pressed', 
 		await clickHead(page, '2');
 		await clickHead(page, '3', { shift: true });
 		await clickHead(page, '3', { right: true });
-		await menu.waitFor();
+		await menuOpen(page);
 		assert.equal(await selected(page), '2:3');
 		assert.equal((await menuRows(page))[0], 'Insert 2 rows above Ctrl Alt =');
 		await close();
 		await clickHead(page, '6', { right: true });
-		await menu.waitFor();
+		await menuOpen(page);
 		assert.equal(await selected(page), '6:6');
 		await close();
 		// On a column's letter: the whole column, and what is done to columns.
 		await clickHead(page, 'C', { right: true });
-		await menu.waitFor();
+		await menuOpen(page);
 		assert.equal(await selected(page), 'C:C');
 		assert.deepEqual(await menuRows(page), [
 			'Insert column left Ctrl Alt =',
@@ -1209,6 +1218,7 @@ test('a right-click opens a menu for the rows and columns of what was pressed', 
 		await page.keyboard.press('Control+z');
 		// The toolbar's menu offers the same for whole columns.
 		await page.getByRole('button', { name: 'Rows and columns' }).click();
+		await menuOpen(page);
 		assert.deepEqual(await menuRows(page), [
 			'Insert column left Ctrl Alt =',
 			'Insert column right',
@@ -1238,7 +1248,7 @@ test('the menu opens from the keys too, for what is selected', async () => {
 		await click(page, 'B3');
 		await click(page, 'C4', { shift: true });
 		await page.keyboard.press('Shift+F10');
-		await menu.waitFor();
+		await menuOpen(page);
 		assert.equal(await selected(page), 'B3:C4');
 		assert.equal((await menuRows(page))[0], 'Insert 2 rows above');
 		// It opens at the cell that takes what is typed, with its first row marked, and the

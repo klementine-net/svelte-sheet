@@ -62,6 +62,7 @@
 				{#if at > 0}<div class="sp-menu-rule" role="separator"></div>{/if}
 				{#each group as action (action.label)}
 					<ContextMenu.Item class="sp-menu-item" onSelect={() => attempt(action.run, onrefused)}>
+						<action.icon aria-hidden="true" />
 						{action.label}
 						{#if action.keys}<kbd class="sp-key">{action.keys}</kbd>{/if}
 					</ContextMenu.Item>
