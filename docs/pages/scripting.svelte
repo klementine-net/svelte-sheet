@@ -61,9 +61,9 @@
 <h2>Put a row in</h2>
 <p>
 	<code>insertRows</code> and <code>insertCols</code> put in as many empty rows or columns as the
-	selection has; <code>deleteRows</code> and <code>deleteCols</code> take the selection's out. What
-	is below moves down and every formula keeps pointing at its cells, without one of them being written
-	again: the sum of the units reaches over the new row because the row went into its range.
+	selection has; <code>deleteRows</code> and <code>deleteCols</code> take the selection's out. What is
+	below moves down and every formula keeps pointing at its cells, without one of them being written again:
+	the sum of the units reaches over the new row because the row went into its range.
 </p>
 <Runner code={rowsCode} run={() => rows(editor)} />
 
@@ -85,8 +85,8 @@
 
 <h2>Undo</h2>
 <p>
-	Everything done through the editor is one step. The first example and the one before last write
-	to the sheet directly, so they mark the history themselves.
+	Everything done through the editor is one step. The first example and the one before last write to
+	the sheet directly, so they mark the history themselves.
 </p>
 <Runner code={undoCode} run={() => undo(editor)} />
 

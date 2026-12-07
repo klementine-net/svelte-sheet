@@ -185,8 +185,8 @@ const editor = new Editor({ plugins: [...defaultPlugins, ratingPlugin] });
 			<tr>
 				<td><code>static references</code></td>
 				<td>
-					the settings that name other cells, like <code>['range']</code>, for the sheet to keep
-					on those cells
+					the settings that name other cells, like <code>['range']</code>, for the sheet to keep on
+					those cells
 				</td>
 				<td>no setting names cells</td>
 			</tr>
@@ -279,9 +279,8 @@ const editor = new Editor({
 <h2>A kind that reads other cells</h2>
 <p>
 	A view may read any cell: <code>editor.value(row, col)</code>, or
-	<code>editor.values('B2:E2')</code> for a range, row by row. Both are reactive in a view, so the
-	cell is drawn again when what it reads changes. A kind whose settings name cells says which ones
-	do:
+	<code>editor.values('B2:E2')</code> for a range, row by row. Both are reactive in a view, so the cell
+	is drawn again when what it reads changes. A kind whose settings name cells says which ones do:
 </p>
 <pre class="code"><code
 		>{`class SparklineCellUtil extends CellUtil<SparklineProps> {

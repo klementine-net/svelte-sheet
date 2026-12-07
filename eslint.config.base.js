@@ -1,5 +1,5 @@
-// The ESLint config the workspace's SvelteKit packages share. A package's eslint.config.js passes its own
-// folder (for its .gitignore) and any extra ignores:
+// The ESLint config the workspace shares: its Svelte packages (no SvelteKit), and the root for
+// docs/. Each eslint.config.js passes its own folder (for its .gitignore) and any extra ignores:
 //   export default svelteApp(import.meta.dirname);
 import prettier from 'eslint-config-prettier';
 import path from 'node:path';
@@ -34,7 +34,7 @@ export function svelteApp(appDir, ignores = []) {
 			}
 		},
 		{
-			// SvelteKit 3 keeps the Svelte config in vite.config.ts, so there is no svelte.config.js to pass.
+			// No svelte.config.js to pass: each package gives the Svelte plugin its options in vite.config.ts.
 			files: ['**/*.svelte', '**/*.svelte.ts', '**/*.svelte.js'],
 			languageOptions: {
 				parserOptions: {

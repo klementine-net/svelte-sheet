@@ -1,0 +1,20 @@
+/*
+ * Type-checks the docs folder, for an editor and for ESLint (eslint.config.js). The docs site
+ * builds docs/ with its own config; the package and the example have their own.
+ */
+{
+	"compilerOptions": {
+		"strict": true,
+		"module": "esnext",
+		"target": "esnext",
+		"moduleResolution": "bundler",
+		"lib": ["ESNext", "DOM", "DOM.Iterable"],
+		"verbatimModuleSyntax": true,
+		"isolatedModules": true,
+		"allowImportingTsExtensions": true,
+		"erasableSyntaxOnly": true,
+		"skipLibCheck": true,
+		"noEmit": true
+	},
+	"include": ["docs/**/*.ts", "docs/**/*.svelte"]
+}
