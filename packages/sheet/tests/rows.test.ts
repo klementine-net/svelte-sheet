@@ -838,6 +838,37 @@ test('when someone else puts a row in, the selection and what is being typed sta
 	assert.equal(editor.input(3, 2), '');
 });
 
+test('whole rows that are selected stay whole, and with their rows, when someone else puts one in', () => {
+	const editor = screen({ A1: '1', A2: '2', A3: '3', A4: '4' });
+	editor.select({ row: 1, col: 2 });
+	editor.selectRows(2, true);
+	assert.equal(editor.rangeLabel, '2:3');
+	fromSomeoneElse(editor, (theirs) => theirs.insertRows(0, 2));
+	assert.equal(editor.rangeLabel, '4:5');
+	assert.equal(editor.whole.peek(), 'rows');
+	assert.deepEqual(editor.anchor.peek(), { row: 3, col: 2 });
+	// A row put in between them is one of them.
+	fromSomeoneElse(editor, (theirs) => theirs.insertRows(4));
+	assert.equal(editor.rangeLabel, '4:6');
+	// A column put in before the cell that takes what is typed moves that cell, and no row.
+	fromSomeoneElse(editor, (theirs) => theirs.insertCols(0));
+	assert.equal(editor.rangeLabel, '4:6');
+	assert.deepEqual(editor.anchor.peek(), { row: 3, col: 3 });
+	assert.deepEqual(editor.focus.peek(), { row: 5, col: 3 });
+	// Moved by this person, they are still the whole rows selected.
+	editor.moveRows(0);
+	assert.equal(editor.rangeLabel, '1:3');
+	assert.equal(editor.whole.peek(), 'rows');
+	assert.deepEqual(shownIn(editor, 6, 2), [
+		['', '2'],
+		['', ''],
+		['', '3'],
+		['', ''],
+		['', ''],
+		['', '1']
+	]);
+});
+
 test('an open list stays at its cell, and closes when the cell goes', () => {
 	const editor = screen();
 	editor.select({ row: 1, col: 1 });
@@ -1062,6 +1093,8 @@ function everything(editor: Editor) {
 		widths: Array.from({ length: AREA.cols }, (_, col) => editor.width(col)),
 		anchor: editor.anchor.peek(),
 		focus: editor.focus.peek(),
+		whole: editor.whole.peek(),
+		range: editor.range,
 		editing: editor.editing.peek(),
 		picking: editor.picking.peek(),
 		label: editor.rangeLabel,
@@ -1335,6 +1368,59 @@ test('a sheet whose rows and columns were shuffled reads, by place, as one where
 				return (editor) => {
 					editor.select(at);
 					editor.moveCols(to);
+				};
+			},
+			'whole rows by their numbers, and a key': () => {
+				const [at, more] = [cell(), dice.below(3)];
+				const key = dice.pick(['=', '-', ' ']);
+				return (editor) => {
+					editor.selectRows(at.row);
+					editor.selectRows(at.row + more, true);
+					editor.key({ key, mod: true, alt: true });
+				};
+			},
+			'whole columns by key, and a key': () => {
+				const [a, b] = [cell(), cell()];
+				const key = dice.pick(['+', '–']);
+				return (editor) => {
+					editor.select(a);
+					editor.select({ row: b.row, col: Math.min(a.col + 1, b.col) }, true);
+					editor.key({ key: ' ', mod: true });
+					editor.key({ key, mod: true, alt: true });
+				};
+			},
+			'a right-click, and what a menu does': () => {
+				const at = dice.pick([cell(), { row: dice.below(12) }, { col: dice.below(8) }]);
+				// What the dice say is said once, for both.
+				const [row, col] = [dice.below(12), dice.below(8)];
+				const act = dice.pick([
+					(editor: Editor) => editor.insertRows('below'),
+					(editor: Editor) => editor.insertCols('right'),
+					(editor: Editor) => editor.deleteRows(),
+					(editor: Editor) => editor.deleteCols(),
+					(editor: Editor) => editor.moveRows(row),
+					(editor: Editor) => editor.moveCols(col)
+				]);
+				return (editor) => {
+					editor.selectForMenu(at);
+					act(editor);
+				};
+			},
+			'whole rows styled, of a kind, copied and emptied': () => {
+				const [at, to] = [cell(), cell()];
+				const rows = dice.chance(0.5);
+				const kind = dice.pick(SET);
+				return (editor) => {
+					editor.select(at);
+					editor.key({ key: ' ', shift: rows, mod: !rows });
+					editor.setStyle({ italic: true });
+					editor.setKind(...kind);
+					const text = editor.copy();
+					editor.key({ key: 'Delete' });
+					editor.key({ key: 'ArrowDown', shift: true });
+					editor.key({ key: 'ArrowRight', shift: true });
+					editor.select(to);
+					editor.paste(text);
 				};
 			},
 			'typing while someone else changes the rows': () => {

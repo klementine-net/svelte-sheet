@@ -4,7 +4,7 @@
  * a grid. A renderer reads from it and tells it what happened (a key, a press, text that
  * arrived); a script or a test calls the same methods, with no screen at all.
  *
- * What changes is held in signals (`anchor`, `focus`, `editing`, `peers`): `.get()` reads and
+ * What changes is held in signals (`anchor`, `focus`, `whole`, `editing`, `peers`): `.get()` reads and
  * is reactive where a renderer tracks reads, `.peek()` reads without tracking, `.set()` writes.
  * What is read from the sheet (`value`, `shown`, `drawn`, …) follows one signal, the sheet's
  * version, so a reader is told once per change, however many cells it looked at. The cells
@@ -22,6 +22,7 @@
 
 import {
 	cellName,
+	colName,
 	MAX_COLS,
 	MAX_ROWS,
 	parseRange,
@@ -110,6 +111,8 @@ export type KeyInfo = {
 	shift?: boolean;
 	/** Ctrl, or ⌘ on a Mac. */
 	mod?: boolean;
+	/** Alt, or Option on a Mac. Not the key that types a third character on a key (AltGr). */
+	alt?: boolean;
 	/**
 	 * How many rows PageUp and PageDown step: what the screen shows, which only the renderer
 	 * knows. Without it those two keys are not the editor's.
@@ -140,6 +143,13 @@ export type Peer = {
 	/** True while they type in their cell: the flag stays instead of fading. */
 	writing?: boolean;
 };
+
+/**
+ * Whether the selection is whole rows or whole columns: the rows from the anchor's to the far
+ * corner's, across the sheet, or the columns between them, all the way down. Null for a cell or
+ * a range of cells.
+ */
+export type Whole = 'rows' | 'cols' | null;
 
 /** A sheet as it is saved: its records, and the version of their shape. */
 export type DocumentFile = { version: number; records: SheetRecord[] };
@@ -188,6 +198,12 @@ export class Editor {
 	readonly anchor = atom<Pos>({ row: 0, col: 0 });
 	/** The far corner of the selection; the anchor's place when one cell is selected. */
 	readonly focus = atom<Pos>({ row: 0, col: 0 });
+	/**
+	 * Whether whole rows or whole columns are selected, and which of the two. The anchor is
+	 * still the cell that takes what is typed; of the far corner only its row counts while whole
+	 * rows are selected, and only its column while whole columns are.
+	 */
+	readonly whole = atom<Whole>(null);
 	/** The entry being typed, if a cell is open. */
 	readonly editing = atom<Entry | null>(null);
 	/** The other people in the sheet right now, for a grid to draw. The app sets them. */
@@ -548,14 +564,21 @@ export class Editor {
 		return this.#read().used === null;
 	}
 
-	/** The selection as a range. */
+	/**
+	 * The selection as a range. Whole rows reach across the sheet and whole columns all the way
+	 * down: a range of many cells, of which most hold nothing.
+	 */
 	get range(): Range {
-		return rangeOf(this.anchor.get(), this.focus.get());
+		return across(rangeOf(this.anchor.get(), this.focus.get()), this.whole.get());
 	}
 
-	/** The selection by name: "B3" or "B3:D8". */
+	/** The selection by name: "B3" or "B3:D8"; "3:5" for whole rows, "B:D" for whole columns. */
 	get rangeLabel(): string {
-		return rangeName(this.range);
+		const range = this.range;
+		const whole = this.whole.get();
+		if (whole === 'rows') return `${range.top + 1}:${range.bottom + 1}`;
+		if (whole === 'cols') return `${colName(range.left)}:${colName(range.right)}`;
+		return rangeName(range);
 	}
 
 	/** How many rows a grid shows: what is used and some room below, never past the sheet's edge. */
@@ -677,14 +700,72 @@ export class Editor {
 
 	// ── Selecting ───────────────────────────────────────────────────────────────────────────
 
-	/** Selects a cell; with `extend`, stretches the selection from the anchor to it. */
+	/**
+	 * Selects a cell; with `extend`, stretches the selection from the anchor to it. Whole rows
+	 * that are selected stretch by rows and stay whole, and whole columns by columns.
+	 */
 	select(pos: Pos, extend = false) {
 		const to = clamp(pos);
 		// What a kind has open belongs to its cell: it closes when the selection goes elsewhere.
 		const open = this.picking.peek();
 		if (open && (extend || open.row !== to.row || open.col !== to.col)) this.picking.set(null);
+		if (!extend) {
+			this.whole.set(null);
+			this.anchor.set(to);
+			this.focus.set(to);
+			return;
+		}
+		const whole = this.whole.peek();
+		const anchor = this.anchor.peek();
+		if (whole === 'rows') this.focus.set({ row: to.row, col: anchor.col });
+		else if (whole === 'cols') this.focus.set({ row: anchor.row, col: to.col });
+		else this.focus.set(to);
+	}
+
+	/**
+	 * Selects a whole row, across the sheet; with `extend`, the rows from the anchor's to it.
+	 * The cell that takes what is typed is the one of that row in the anchor's column.
+	 */
+	selectRows(row: number, extend = false) {
+		this.#lines('rows', row, extend);
+	}
+
+	/** Selects a whole column, all the way down; with `extend`, the columns from the anchor's to it. */
+	selectCols(col: number, extend = false) {
+		this.#lines('cols', col, extend);
+	}
+
+	#lines(whole: 'rows' | 'cols', at: number, extend: boolean) {
+		this.stopPicking();
+		const anchor = this.anchor.peek();
+		const to = clamp(whole === 'rows' ? { row: at, col: anchor.col } : { row: anchor.row, col: at });
+		this.whole.set(whole);
 		if (!extend) this.anchor.set(to);
 		this.focus.set(to);
+	}
+
+	/**
+	 * A right-click landed here, and a menu is about to open: on a cell (`row` and `col`), on a
+	 * row's number (`row` alone) or on a column's letter (`col` alone). What is selected stays
+	 * where the place is part of it (a cell inside the selection, the number of a row among
+	 * whole rows that are selected); anywhere else the cell, the whole row or the whole column
+	 * is selected first, so the menu acts on what was pressed. An entry being typed is kept
+	 * first.
+	 */
+	selectForMenu(at: { row?: number; col?: number }) {
+		this.commit();
+		const { row, col } = at;
+		const whole = this.whole.peek();
+		const range = across(this.#corners(), whole);
+		const inRows = row !== undefined && row >= range.top && row <= range.bottom;
+		const inCols = col !== undefined && col >= range.left && col <= range.right;
+		if (row !== undefined && col !== undefined) {
+			if (!inRows || !inCols) this.select({ row, col });
+		} else if (row !== undefined) {
+			if (whole !== 'rows' || !inRows) this.selectRows(row);
+		} else if (col !== undefined) {
+			if (whole !== 'cols' || !inCols) this.selectCols(col);
+		}
 	}
 
 	/** Steps the selection (or, with `extend`, its far corner) by rows and columns. */
@@ -697,6 +778,7 @@ export class Editor {
 	selectAll() {
 		this.stopPicking();
 		const used = this.#reading.used;
+		this.whole.set(null);
 		this.anchor.set({ row: 0, col: 0 });
 		this.focus.set(used ? { row: used.bottom, col: used.right } : { row: 0, col: 0 });
 	}
@@ -711,7 +793,7 @@ export class Editor {
 		if (this.editing.peek()) return;
 		this.stopPicking();
 		const { row, col } = this.anchor.peek();
-		this.focus.set(this.anchor.peek());
+		this.#one();
 		const record = this.#reading.cell(row, col);
 		const opened =
 			this.#entryOf(record, row, col) ??
@@ -815,7 +897,7 @@ export class Editor {
 		const found = this.#kindAt(at);
 		if (!found || !found.util.canPick(found.cell)) return false;
 		this.commit();
-		this.focus.set(at);
+		this.#one();
 		this.picking.set(at);
 		return true;
 	}
@@ -834,9 +916,13 @@ export class Editor {
 	 * PageDown step a screen, Home goes to column A (with Ctrl or ⌘, to A1), Tab and Shift+Tab
 	 * step sideways, Enter or F2 opens the cell with what is in it, Delete and Backspace empty
 	 * the selection, Escape makes the selection one cell, Ctrl or ⌘ with A selects everything
-	 * used, with Z, Shift+Z or Y undoes and redoes, with B and I sets bold and italic. While an
-	 * entry is open: Enter keeps it and goes down (with Shift, up), Tab keeps it and goes right
-	 * (with Shift, left), Escape drops it.
+	 * used, with Z, Shift+Z or Y undoes and redoes, with B and I sets bold and italic.
+	 * Shift+Space makes the selection's rows whole rows, Ctrl+Space its columns whole columns,
+	 * and both together select everything used. With whole rows or whole columns selected, Ctrl
+	 * or ⌘ with Alt and `=` puts as many in before them (it throws `sheet_full` where there is no
+	 * room), and with `-` takes them out; with cells selected those two are not the editor's.
+	 * While an entry is open: Enter keeps it and goes down (with Shift, up), Tab keeps it and
+	 * goes right (with Shift, left), Escape drops it.
 	 *
 	 * A cell of a kind gets the key first (`CellUtil.key`: Space on a checkbox). Enter opens
 	 * what its kind has to pick from, where it has something, in place of the entry; F2 and
@@ -845,7 +931,7 @@ export class Editor {
 	 * Delete and Backspace on a selection with nothing typed in it take the cells' kinds off.
 	 */
 	key(info: KeyInfo): boolean {
-		const { key, shift = false, mod = false, page } = info;
+		const { key, shift = false, mod = false, alt = false, page } = info;
 		if (this.editing.peek()) {
 			if (key === 'Enter') {
 				this.commit();
@@ -878,7 +964,20 @@ export class Editor {
 		else if (key === 'Enter' || key === 'F2') this.startEditing('cell');
 		else if (key === 'Delete' || key === 'Backspace') this.clearSelection();
 		else if (key === 'Escape') this.select(this.anchor.peek());
-		else if (letter === 'a') this.selectAll();
+		else if (key === ' ' && (shift || mod)) {
+			if (shift && mod) this.selectAll();
+			else if (shift) this.selectRows(this.focus.peek().row, true);
+			else this.selectCols(this.focus.peek().col, true);
+		} else if (mod && alt && (PLUS.includes(key) || MINUS.includes(key))) {
+			const whole = this.whole.peek();
+			// Rows or columns: with cells selected there is no telling which was meant.
+			if (!whole) return false;
+			if (PLUS.includes(key)) {
+				if (whole === 'rows') this.insertRows('above');
+				else this.insertCols('left');
+			} else if (whole === 'rows') this.deleteRows();
+			else this.deleteCols();
+		} else if (letter === 'a') this.selectAll();
 		else if (letter === 'z') {
 			if (shift) this.redo();
 			else this.undo();
@@ -898,9 +997,31 @@ export class Editor {
 		this.history.mark();
 	}
 
-	/** The selection as a range, for an action: read without tracking. */
-	#range(): Range {
+	/** The selection from corner to corner, read without tracking: one column wide while whole rows are selected. */
+	#corners(): Range {
 		return rangeOf(this.anchor.peek(), this.focus.peek());
+	}
+
+	/**
+	 * The selection as a range, for an action: read without tracking. Whole rows reach as far
+	 * across as the sheet is used, and to the anchor's column; whole columns as far down as it
+	 * is used, and to the anchor's row. An action writes no cell beyond, so a whole column
+	 * costs what the sheet holds and not what a sheet can hold.
+	 */
+	#range(): Range {
+		const range = this.#corners();
+		const whole = this.whole.peek();
+		if (!whole) return range;
+		const used = this.#reading.used;
+		return whole === 'rows'
+			? { ...range, left: 0, right: Math.max(used?.right ?? 0, range.right) }
+			: { ...range, top: 0, bottom: Math.max(used?.bottom ?? 0, range.bottom) };
+	}
+
+	/** Makes the selection the one cell that takes what is typed. */
+	#one() {
+		this.whole.set(null);
+		this.focus.set(this.anchor.peek());
 	}
 
 	/**
@@ -1124,6 +1245,7 @@ export class Editor {
 			height = rows.length;
 			width = Math.max(...rows.map((row) => row.length));
 		}
+		this.whole.set(null);
 		this.anchor.set(at);
 		this.focus.set(clamp({ row: at.row + height - 1, col: at.col + width - 1 }));
 	}
@@ -1134,6 +1256,9 @@ export class Editor {
 	 * Puts empty rows in, as many as the selection has rows, above it or below it, as one
 	 * step. The new rows are selected. No cell is written and every formula keeps pointing at
 	 * its cells. Throws `sheet_full` when there is no room at the end of the sheet.
+	 *
+	 * Whole columns that are selected count as one row here, the anchor's, and whole rows as
+	 * one column where columns are put in, taken out or moved.
 	 */
 	insertRows(side: 'above' | 'below' = 'above') {
 		this.#line('row', 'insert', side === 'below');
@@ -1163,7 +1288,7 @@ export class Editor {
 	 * as one step. The selection goes with them.
 	 */
 	moveRows(to: number) {
-		const { top, bottom } = this.#range();
+		const { top, bottom } = this.#corners();
 		this.commit();
 		this.stopPicking();
 		this.#act(() => this.sheet.moveRows(top, bottom - top + 1, to));
@@ -1171,7 +1296,7 @@ export class Editor {
 
 	/** Moves the selection's columns in front of the column that is at `to` now. */
 	moveCols(to: number) {
-		const { left, right } = this.#range();
+		const { left, right } = this.#corners();
 		this.commit();
 		this.stopPicking();
 		this.#act(() => this.sheet.moveCols(left, right - left + 1, to));
@@ -1181,7 +1306,7 @@ export class Editor {
 	#line(line: 'row' | 'col', what: 'insert' | 'delete', behind: boolean) {
 		this.commit();
 		this.stopPicking();
-		const range = this.#range();
+		const range = this.#corners();
 		const first = line === 'row' ? range.top : range.left;
 		const last = line === 'row' ? range.bottom : range.right;
 		const count = last - first + 1;
@@ -1257,6 +1382,20 @@ function clamp(pos: Pos): Pos {
 		col: Math.min(MAX_COLS - 1, Math.max(0, pos.col))
 	};
 }
+
+/** A selection's range once its rows, or its columns, are whole: across the sheet, or all the way down. */
+function across(range: Range, whole: Whole): Range {
+	if (whole === 'rows') return { ...range, left: 0, right: MAX_COLS - 1 };
+	if (whole === 'cols') return { ...range, top: 0, bottom: MAX_ROWS - 1 };
+	return range;
+}
+
+/**
+ * The keys that put rows in and take them out, by what they type: `=` or `+`, and `-`. With
+ * Option held, a Mac makes another character of them, which is listed too.
+ */
+const PLUS = ['=', '+', '≠', '±'];
+const MINUS = ['-', '–', '—'];
 
 function rangeOf(anchor: Pos, focus: Pos): Range {
 	return {

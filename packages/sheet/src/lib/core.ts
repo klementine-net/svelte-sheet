@@ -141,7 +141,8 @@ export {
 	type EditorOptions,
 	type Entry,
 	type KeyInfo,
-	type Peer
+	type Peer,
+	type Whole
 } from './core/editor.ts';
 
 // A sheet changed and read from outside the screen (an agent's tool, a script, an import).

@@ -546,9 +546,10 @@ test('whoever reads the sheet follows one signal, however many cells it looked a
 		read.clear();
 		void editor.rows;
 		void editor.range;
-		assert.equal(read.size, 3);
+		assert.equal(read.size, 4);
 		assert.ok(read.has(editor.anchor as Atom<unknown>));
 		assert.ok(read.has(editor.focus as Atom<unknown>));
+		assert.ok(read.has(editor.whole as Atom<unknown>));
 	} finally {
 		setTracker(null);
 	}
@@ -920,8 +921,14 @@ test('the checkbox: Space ticks and unticks every box in the selection', () => {
 		]
 	);
 	press(editor, ' ');
-	// With Ctrl or ⌘ held, Space is not the box's.
-	assert.equal(press(editor, { key: ' ', mod: true }), false);
+	// With Shift, Ctrl or ⌘ held, Space is the selection's and not the box's.
+	editor.select({ row: 2, col: 1 });
+	assert.equal(press(editor, { key: ' ', mod: true }), true);
+	assert.equal(press(editor, { key: ' ', shift: true }), true);
+	assert.deepEqual(
+		[0, 1, 2, 3].map((row) => editor.input(row, 1)),
+		['FALSE', 'FALSE', 'FALSE', 'FALSE']
+	);
 	// A box that holds something else is ticked by Space all the same.
 	editor.select({ row: 0, col: 1 });
 	type(editor, 'maybe');
@@ -1709,4 +1716,354 @@ test('a document loaded closes what a kind has open, and its kinds are read at o
 	assert.equal(drawnAt(editor, 0, 0)?.kind, 'checkbox');
 	assert.deepEqual(drawnAt(editor, 1, 0)?.props, { options: ['Open'] });
 	assert.equal(editor.getDocument().version, SHEET_VERSION);
+});
+
+// ── Whole rows and columns ────────────────────────────────────────────────────────────────
+
+/** What is selected: its name, whether it is whole rows or columns, and the cell that takes the typing. */
+const held = (editor: Editor) => [
+	editor.rangeLabel,
+	editor.whole.peek(),
+	cellName(editor.anchor.peek())
+];
+
+test('a whole row is selected by its number and a whole column by its letter, and they stretch', () => {
+	const editor = screen({ A1: '1', D9: 'x' });
+	editor.select({ row: 4, col: 2 });
+	editor.selectRows(6);
+	// The cell that takes what is typed is the row's, in the column it was in.
+	assert.deepEqual(held(editor), ['7:7', 'rows', 'C7']);
+	assert.deepEqual(editor.range, { top: 6, bottom: 6, left: 0, right: MAX_COLS - 1 });
+	editor.selectRows(3, true);
+	assert.deepEqual(held(editor), ['4:7', 'rows', 'C7']);
+	assert.deepEqual(editor.range, { top: 3, bottom: 6, left: 0, right: MAX_COLS - 1 });
+	editor.selectCols(1);
+	assert.deepEqual(held(editor), ['B:B', 'cols', 'B7']);
+	assert.deepEqual(editor.range, { top: 0, bottom: MAX_ROWS - 1, left: 1, right: 1 });
+	editor.selectCols(3, true);
+	assert.deepEqual(held(editor), ['B:D', 'cols', 'B7']);
+	// A grid shows no more of the sheet for it: what is used and some room, as before.
+	assert.equal(editor.rows, 60);
+	assert.equal(editor.cols, 26);
+	// With Shift, a cell stretches whole rows by rows and whole columns by columns.
+	editor.select({ row: 40, col: 5 }, true);
+	assert.deepEqual(held(editor), ['B:F', 'cols', 'B7']);
+	assert.deepEqual(editor.focus.peek(), { row: 6, col: 5 });
+	editor.selectRows(2);
+	editor.select({ row: 5, col: 9 }, true);
+	assert.deepEqual(held(editor), ['3:6', 'rows', 'B3']);
+	assert.deepEqual(editor.focus.peek(), { row: 5, col: 1 });
+	// From a range of cells, with `extend`: the rows from the anchor's to that one.
+	span(editor, [1, 1], [2, 3]);
+	editor.selectRows(4, true);
+	assert.deepEqual(held(editor), ['2:5', 'rows', 'B2']);
+	// Past the sheet's edge is its edge.
+	editor.selectRows(MAX_ROWS + 5);
+	assert.equal(editor.rangeLabel, `${MAX_ROWS}:${MAX_ROWS}`);
+	editor.selectCols(-3);
+	assert.equal(editor.rangeLabel, 'A:A');
+});
+
+test('the keys make the selection whole rows or whole columns, and stretch them', () => {
+	const editor = screen({ A1: '1', C3: 'x' });
+	span(editor, [1, 1], [3, 2]);
+	assert.equal(press(editor, { key: ' ', shift: true }), true);
+	assert.deepEqual(held(editor), ['2:4', 'rows', 'B2']);
+	// Shift with an arrow stretches the rows; sideways there is nowhere to stretch to.
+	press(editor, { key: 'ArrowDown', shift: true });
+	assert.deepEqual(held(editor), ['2:5', 'rows', 'B2']);
+	press(editor, { key: 'ArrowRight', shift: true }, { key: 'Home', shift: true });
+	assert.deepEqual(held(editor), ['2:5', 'rows', 'B2']);
+	press(editor, { key: 'PageDown', shift: true, page: 10 });
+	assert.deepEqual(held(editor), ['2:15', 'rows', 'B2']);
+	// The columns of a range of cells.
+	span(editor, [1, 1], [3, 2]);
+	assert.equal(press(editor, { key: ' ', mod: true }), true);
+	assert.deepEqual(held(editor), ['B:C', 'cols', 'B2']);
+	press(editor, { key: 'ArrowRight', shift: true });
+	assert.deepEqual(held(editor), ['B:D', 'cols', 'B2']);
+	press(editor, { key: 'ArrowDown', shift: true });
+	assert.deepEqual(held(editor), ['B:D', 'cols', 'B2']);
+	// Both together: everything used, as cells.
+	assert.equal(press(editor, { key: ' ', mod: true, shift: true }), true);
+	assert.deepEqual(held(editor), ['A1:C3', null, 'A1']);
+	// A plain Space is text on its way into the cell, and Space in an open cell is the cell's.
+	assert.equal(press(editor, ' '), false);
+	editor.startEditing('cell', 'a');
+	assert.equal(press(editor, { key: ' ', shift: true }), false);
+	assert.equal(editor.whole.peek(), null);
+});
+
+test('whole rows are cells again as soon as a cell is what is meant', () => {
+	const whole = () => {
+		const editor = screen({ A1: '1', B2: 'TRUE', C3: 'x' });
+		editor.select({ row: 1, col: 1 });
+		editor.selectRows(2, true);
+		assert.deepEqual(held(editor), ['2:3', 'rows', 'B2']);
+		return editor;
+	};
+	const exits: Record<string, [(editor: Editor) => void, string]> = {
+		'a press on a cell': [(editor) => editor.select({ row: 5, col: 5 }), 'F6'],
+		'an arrow': [(editor) => press(editor, 'ArrowDown'), 'B3'],
+		Tab: [(editor) => press(editor, 'Tab'), 'C2'],
+		Home: [(editor) => press(editor, 'Home'), 'A3'],
+		Escape: [(editor) => press(editor, 'Escape'), 'B2'],
+		Enter: [(editor) => press(editor, 'Enter'), 'B2'],
+		F2: [(editor) => press(editor, 'F2'), 'B2'],
+		'text that arrives': [(editor) => editor.type('a'), 'B2'],
+		'an entry in the bar': [(editor) => editor.startEditing('bar'), 'B2'],
+		'everything used': [(editor) => press(editor, { key: 'a', mod: true }), 'A1:C3'],
+		'a paste': [(editor) => editor.paste('1\t2\n3\t4'), 'A2:B3'],
+		'a document loaded': [(editor) => editor.loadDocument([]), 'A1'],
+		'a list opened': [
+			(editor) => {
+				editor.setKind('dropdown', { options: ['a', 'b'] });
+				assert.equal(editor.whole.peek(), 'rows');
+				assert.equal(editor.startPicking(), true);
+			},
+			'B2'
+		]
+	};
+	for (const [name, [exit, label]] of Object.entries(exits)) {
+		const editor = whole();
+		exit(editor);
+		assert.equal(editor.whole.peek(), null, name);
+		assert.equal(editor.rangeLabel, label, name);
+	}
+	// What leaves them whole: a style, a kind, Delete, a copy, undo.
+	const editor = whole();
+	editor.toggle('bold');
+	editor.setKind('checkbox');
+	press(editor, 'Delete');
+	editor.copy();
+	editor.undo();
+	assert.deepEqual(held(editor), ['2:3', 'rows', 'B2']);
+});
+
+test('a right-click selects what it landed on, unless that is selected already', () => {
+	const editor = screen({ A1: '1' });
+	span(editor, [1, 1], [3, 2]);
+	// On a cell of the selection: the selection stays.
+	editor.selectForMenu({ row: 2, col: 2 });
+	assert.deepEqual(held(editor), ['B2:C4', null, 'B2']);
+	// On a cell outside it: that cell.
+	editor.selectForMenu({ row: 5, col: 0 });
+	assert.deepEqual(held(editor), ['A6', null, 'A6']);
+	// On a row's number: the whole row, also when a cell of that row was selected.
+	editor.selectForMenu({ row: 5 });
+	assert.deepEqual(held(editor), ['6:6', 'rows', 'A6']);
+	editor.selectRows(7, true);
+	// On the number of a row among the whole rows selected, and on a cell of them: they stay.
+	editor.selectForMenu({ row: 6 });
+	assert.deepEqual(held(editor), ['6:8', 'rows', 'A6']);
+	editor.selectForMenu({ row: 7, col: 30 });
+	assert.deepEqual(held(editor), ['6:8', 'rows', 'A6']);
+	// On another row's number: that row alone.
+	editor.selectForMenu({ row: 2 });
+	assert.deepEqual(held(editor), ['3:3', 'rows', 'A3']);
+	// On a column's letter while whole rows are selected: the column, though every column is in them.
+	editor.selectForMenu({ col: 3 });
+	assert.deepEqual(held(editor), ['D:D', 'cols', 'D3']);
+	editor.selectCols(5, true);
+	editor.selectForMenu({ col: 4 });
+	assert.deepEqual(held(editor), ['D:F', 'cols', 'D3']);
+	editor.selectForMenu({ col: 0 });
+	assert.deepEqual(held(editor), ['A:A', 'cols', 'A3']);
+	// Nowhere in particular (the corner): what is selected stays.
+	editor.selectForMenu({});
+	assert.deepEqual(held(editor), ['A:A', 'cols', 'A3']);
+	// An entry being typed is kept before the menu opens.
+	editor.select({ row: 0, col: 1 });
+	editor.startEditing('cell', '7');
+	editor.selectForMenu({ row: 4, col: 4 });
+	assert.equal(editor.editing.peek(), null);
+	assert.equal(editor.input(0, 1), '7');
+	assert.deepEqual(held(editor), ['E5', null, 'E5']);
+});
+
+test('with whole rows or columns selected, keys put as many in and take them out', () => {
+	const editor = screen({ A1: '1', A2: '2', A3: '3', B1: '=SUM(A1:A3)', C3: '=A2' });
+	const put = { key: '=', mod: true, alt: true };
+	const take = { key: '-', mod: true, alt: true };
+	// With cells selected there is no telling rows from columns: the keys are not the editor's.
+	span(editor, [1, 0], [2, 0]);
+	assert.equal(press(editor, put), false);
+	assert.equal(press(editor, take), false);
+	assert.equal(editor.history.canUndo.peek(), false);
+	// Two whole rows: two are put in above them, and are the whole rows selected.
+	press(editor, { key: ' ', shift: true });
+	assert.equal(press(editor, put), true);
+	assert.deepEqual(held(editor), ['2:3', 'rows', 'A2']);
+	assert.deepEqual(
+		[0, 1, 2, 3, 4].map((row) => editor.input(row, 0)),
+		['1', '', '', '2', '3']
+	);
+	assert.equal(editor.input(0, 1), '=SUM(A1:A5)');
+	assert.equal(editor.input(4, 2), '=A4');
+	// One step each.
+	assert.equal(press(editor, take), true);
+	assert.deepEqual(held(editor), ['2:2', 'rows', 'A2']);
+	assert.deepEqual(
+		[0, 1, 2].map((row) => editor.input(row, 0)),
+		['1', '2', '3']
+	);
+	editor.undo();
+	assert.equal(editor.input(3, 0), '2');
+	editor.undo();
+	assert.equal(editor.input(1, 0), '2');
+	assert.equal(editor.history.canUndo.peek(), false);
+	// Whole columns: left of them, and out again.
+	editor.selectCols(1);
+	assert.equal(press(editor, { key: '+', mod: true, alt: true, shift: true }), true);
+	assert.deepEqual(held(editor), ['B:B', 'cols', 'B2']);
+	assert.equal(editor.input(0, 2), '=SUM(A1:A3)');
+	assert.equal(press(editor, take), true);
+	assert.equal(editor.input(0, 1), '=SUM(A1:A3)');
+	// With Option held, a Mac makes another character of the key.
+	editor.selectRows(0);
+	assert.equal(press(editor, { key: '≠', mod: true, alt: true }), true);
+	assert.equal(editor.input(1, 0), '1');
+	assert.equal(press(editor, { key: '–', mod: true, alt: true }), true);
+	assert.equal(editor.input(0, 0), '1');
+	// Any other key, and these without Alt or without Ctrl, are not the editor's here.
+	for (const other of [
+		{ key: 'ß', mod: true, alt: true },
+		{ key: '\\', mod: true, alt: true },
+		{ key: '=', mod: true },
+		{ key: '-', alt: true }
+	]) {
+		assert.equal(press(editor, other), false, JSON.stringify(other));
+	}
+	assert.deepEqual(held(editor), ['1:1', 'rows', 'B1']);
+	assert.equal(editor.input(0, 0), '1');
+});
+
+test('with no room at the end of the sheet, the key that puts a row in says so', () => {
+	const editor = screen({ [`A${MAX_ROWS}`]: 'last' });
+	editor.selectRows(2);
+	const before = editor.getDocument().records;
+	assert.throws(
+		() => editor.key({ key: '=', mod: true, alt: true }),
+		(error: unknown) => error instanceof SheetError && error.code === 'sheet_full'
+	);
+	assert.deepEqual(editor.getDocument().records, before);
+	assert.deepEqual(held(editor), ['3:3', 'rows', 'A3']);
+	assert.equal(editor.history.canUndo.peek(), false);
+});
+
+test('whole rows count as one column where columns are put in, and whole columns as one row', () => {
+	const editor = screen({ A1: 'a', B1: 'b', C1: 'c', A2: '1', A3: '2' });
+	editor.select({ row: 0, col: 1 });
+	editor.selectRows(1, true);
+	// A menu's "column left" with whole rows selected: one column, at the cell that takes typing.
+	editor.insertCols('left');
+	assert.deepEqual(
+		[0, 1, 2, 3].map((col) => editor.input(0, col)),
+		['a', '', 'b', 'c']
+	);
+	assert.deepEqual(held(editor), ['1:2', 'rows', 'B1']);
+	editor.deleteCols();
+	assert.deepEqual(
+		[0, 1, 2].map((col) => editor.input(0, col)),
+		['a', 'b', 'c']
+	);
+	editor.moveCols(0);
+	assert.deepEqual(
+		[0, 1, 2].map((col) => editor.input(0, col)),
+		['b', 'a', 'c']
+	);
+	assert.deepEqual(held(editor), ['1:2', 'rows', 'A1']);
+	// And the other way round.
+	editor.select({ row: 1, col: 0 });
+	editor.selectCols(1, true);
+	editor.insertRows('above');
+	assert.deepEqual(
+		[0, 1, 2, 3].map((row) => editor.input(row, 1)),
+		['a', '', '1', '2']
+	);
+	assert.deepEqual(held(editor), ['A:B', 'cols', 'A2']);
+	editor.deleteRows();
+	assert.deepEqual(
+		[0, 1, 2].map((row) => editor.input(row, 1)),
+		['a', '1', '2']
+	);
+});
+
+test('what is done to a whole column costs what the sheet holds, not what a sheet can hold', () => {
+	const editor = screen({ A1: 'a', B1: 'b', B2: '2', B3: '=B2*2', C3: 'c' });
+	const count = () => editor.getDocument().records.length;
+	const written = (change: () => void) => {
+		let records = 0;
+		const stop = editor.store.listen((diff) => {
+			records +=
+				Object.keys(diff.added).length +
+				Object.keys(diff.updated).length +
+				Object.keys(diff.removed).length;
+		});
+		const started = performance.now();
+		change();
+		stop();
+		assert.ok(performance.now() - started < 200, 'a whole column was gone through cell by cell');
+		return records;
+	};
+	assert.equal(count(), 5);
+	editor.selectCols(1);
+	// A style reaches as far down as the sheet is used: three cells, and none below.
+	assert.equal(
+		written(() => editor.toggle('bold')),
+		3
+	);
+	assert.deepEqual(editor.styleOf(2, 1), { bold: true });
+	assert.equal(editor.styleOf(3, 1), undefined);
+	assert.equal(count(), 5);
+	// So does a kind.
+	assert.equal(
+		written(() => editor.setKind('checkbox')),
+		3
+	);
+	assert.equal(count(), 5);
+	// A copy is the three cells.
+	assert.equal(
+		written(() => assert.equal(editor.copy(), 'b\n2\n4')),
+		0
+	);
+	// Delete empties what is typed, a cut takes the cells.
+	assert.equal(
+		written(() => editor.clearSelection()),
+		3
+	);
+	editor.undo();
+	assert.equal(
+		written(() => editor.cut()),
+		3
+	);
+	assert.equal(count(), 2);
+	editor.undo();
+	// A whole row reaches as far across as the sheet is used.
+	editor.selectRows(0);
+	assert.equal(
+		written(() => editor.setStyle({ align: 'right' })),
+		3
+	);
+	assert.equal(editor.styleOf(0, 2)?.align, 'right');
+	assert.equal(editor.styleOf(0, 3), undefined);
+	assert.equal(editor.copy(), 'a\tb\t');
+	// On an empty part of the sheet it reaches to the cell that takes what is typed, so that
+	// the cell shows what was set.
+	editor.select({ row: 9, col: 6 });
+	editor.selectRows(9);
+	assert.equal(
+		written(() => editor.toggle('italic')),
+		7
+	);
+	assert.deepEqual(editor.styleOf(9, 6), { italic: true });
+	assert.equal(
+		written(() => editor.toggle('italic')),
+		7
+	);
+	assert.equal(editor.styleOf(9, 6), undefined);
+	// A paste lands at the start of the row.
+	editor.paste('x\ty');
+	assert.equal(editor.input(9, 0), 'x');
+	assert.deepEqual(held(editor), ['A10:B10', null, 'A10']);
 });

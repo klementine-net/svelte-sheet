@@ -17,9 +17,12 @@ export class CheckboxCellUtil extends CellUtil {
 		return value === null || typeof value === 'boolean';
 	}
 
-	/** Space ticks or unticks every checkbox in the selection, going by the selected cell. */
-	override key(cell: KindCell, { key, mod }: KeyInfo) {
-		if (key !== ' ' || mod) return false;
+	/**
+	 * Space ticks or unticks every checkbox in the selection, going by the selected cell. With
+	 * Shift, Ctrl or ⌘ held, Space is the selection's and not the box's.
+	 */
+	override key(cell: KindCell, { key, mod, shift }: KeyInfo) {
+		if (key !== ' ' || mod || shift) return false;
 		const to = !isTicked(cell.value);
 		this.editor.setValues(
 			this.editor
