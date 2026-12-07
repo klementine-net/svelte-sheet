@@ -3,6 +3,7 @@
 	import CaretDown from 'phosphor-svelte/lib/CaretDown';
 	import { DropdownMenu, Toolbar } from 'bits-ui';
 	import { Grid, SheetError, type Editor, type GridLabels } from '@klementine/svelte-sheet';
+	import CellMenu from './cell-menu.svelte';
 	import { downloadCsv, downloadSheet, recordsFromFile, replaceSheet } from './files';
 	import FormulaBar from './formula-bar.svelte';
 	import { defaultLabels, type SheetLabels } from './labels';
@@ -12,8 +13,9 @@
 	/**
 	 * Spreadsheet: the library's grid with the example's controls around it. The tools stand
 	 * above it, flat on the page, then the formula bar, then the cells; the File menu at the
-	 * tools' end opens a CSV, TSV or sheet file and downloads the sheet. What the sheet refuses
-	 * (a file that is none, a row there is no room for) is said in a line under the tools.
+	 * tools' end opens a CSV, TSV or sheet file and downloads the sheet. A right-click on the
+	 * cells opens a menu for their rows and columns. What the sheet refuses (a file that is
+	 * none, a row there is no room for) is said in a line under the tools.
 	 * Fills its parent: give the parent a size.
 	 *
 	 * The sheet is the editor's: make one (`new Editor()`), keep or sync its records by
@@ -57,6 +59,9 @@
 	let problem = $state<keyof SheetLabels['errors'] | null>(null);
 
 	const toGrid = () => grid?.focus();
+
+	// What was refused is said until the sheet next changes.
+	$effect(() => editor.store.listen(() => (problem = null)));
 
 	/** The picked file becomes the sheet; a file that is none says why, under the tools. */
 	async function open(event: Event) {
@@ -130,7 +135,25 @@
 	{#if problem}<p class="sp-alert" role="alert">{labels.errors[problem]}</p>{/if}
 	<FormulaBar {editor} {labels} onleave={toGrid} />
 	<div class="sp-cells">
-		<Grid bind:this={grid} {editor} label={title} {scheme} {autofocus} labels={gridLabels} />
+		<Grid
+			bind:this={grid}
+			{editor}
+			label={title}
+			{scheme}
+			{autofocus}
+			labels={gridLabels}
+			onrefused={(code) => (problem = code)}
+		>
+			{#snippet around(cells)}
+				<CellMenu
+					{editor}
+					{labels}
+					grid={cells}
+					onleave={toGrid}
+					onrefused={(code) => (problem = code)}
+				/>
+			{/snippet}
+		</Grid>
 		<!-- empty: a sheet with nothing typed says how it fills -->
 		{#if editor.empty && !editor.editing.get()}<p class="sp-hint">{labels.empty}</p>{/if}
 	</div>

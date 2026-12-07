@@ -1,15 +1,17 @@
 <script lang="ts">
 	import CaretDown from 'phosphor-svelte/lib/CaretDown';
 	import { DropdownMenu, Toolbar } from 'bits-ui';
-	import { SheetError, type Editor, type SheetErrorCode } from '@klementine/svelte-sheet';
+	import type { Editor, SheetErrorCode } from '@klementine/svelte-sheet';
 	import { defaultLabels, type SheetLabels } from './labels';
+	import { attempt, rowActions } from './rows';
 	import { useScheme } from './scheme';
 
 	/**
 	 * RowTools: a menu that puts empty rows and columns in at the selection, as many as it has
 	 * (above or below it, left or right of it), and takes the selection's rows or columns out.
-	 * Goes inside a `SheetToolbar`. Each is one step to undo, and every formula keeps pointing
-	 * at its cells.
+	 * With whole rows selected it offers what is done to rows, with whole columns what is done
+	 * to columns. Goes inside a `SheetToolbar`. Each is one step to undo, and every formula
+	 * keeps pointing at its cells.
 	 *
 	 * A sheet whose last rows have something in them has no room for another: the editor
 	 * refuses. `onrefused` is told why (the engine's error code) so the app can say so, and
@@ -31,21 +33,7 @@
 	} = $props();
 
 	const scheme = useScheme();
-
-	const range = $derived(editor.range);
-	const rows = $derived(range.bottom - range.top + 1);
-	const cols = $derived(range.right - range.left + 1);
-
-	/** Does it; what the editor refuses is handed on, anything else is a fault and thrown. */
-	function act(change: () => void) {
-		try {
-			change();
-			onrefused?.(null);
-		} catch (error) {
-			if (!(error instanceof SheetError)) throw error;
-			onrefused?.(error.code);
-		}
-	}
+	const groups = $derived(rowActions(editor, labels));
 </script>
 
 <DropdownMenu.Root>
@@ -71,34 +59,15 @@
 				onleave();
 			}}
 		>
-			<DropdownMenu.Item
-				class="sp-menu-item"
-				onSelect={() => act(() => editor.insertRows('above'))}
-			>
-				{labels.rows.insertAbove(rows)}
-			</DropdownMenu.Item>
-			<DropdownMenu.Item
-				class="sp-menu-item"
-				onSelect={() => act(() => editor.insertRows('below'))}
-			>
-				{labels.rows.insertBelow(rows)}
-			</DropdownMenu.Item>
-			<DropdownMenu.Item class="sp-menu-item" onSelect={() => act(() => editor.insertCols('left'))}>
-				{labels.rows.insertLeft(cols)}
-			</DropdownMenu.Item>
-			<DropdownMenu.Item
-				class="sp-menu-item"
-				onSelect={() => act(() => editor.insertCols('right'))}
-			>
-				{labels.rows.insertRight(cols)}
-			</DropdownMenu.Item>
-			<div class="sp-menu-rule" role="separator"></div>
-			<DropdownMenu.Item class="sp-menu-item" onSelect={() => act(() => editor.deleteRows())}>
-				{labels.rows.deleteRows(rows)}
-			</DropdownMenu.Item>
-			<DropdownMenu.Item class="sp-menu-item" onSelect={() => act(() => editor.deleteCols())}>
-				{labels.rows.deleteCols(cols)}
-			</DropdownMenu.Item>
+			{#each groups as group, at (at)}
+				{#if at > 0}<div class="sp-menu-rule" role="separator"></div>{/if}
+				{#each group as action (action.label)}
+					<DropdownMenu.Item class="sp-menu-item" onSelect={() => attempt(action.run, onrefused)}>
+						{action.label}
+						{#if action.keys}<kbd class="sp-key">{action.keys}</kbd>{/if}
+					</DropdownMenu.Item>
+				{/each}
+			{/each}
 		</DropdownMenu.Content>
 	</DropdownMenu.Portal>
 </DropdownMenu.Root>

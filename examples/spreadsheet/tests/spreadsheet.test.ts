@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import type { Browser, BrowserContextOptions, Page } from 'playwright';
 import type { Editor } from '@klementine/svelte-sheet';
 import { parseCell } from '@klementine/svelte-sheet/core';
-import { launch, open, picture, problems } from './chrome.ts';
+import { BROWSER, launch, open, picture, problems } from './chrome.ts';
 
 /*
  * The example in a real browser (`pnpm test:browser`): the grid and the controls around it,
@@ -53,6 +53,50 @@ function point(page: Page, name: string) {
 		return { x: body.left + x + editor.width(col) / 2, y: body.top + row * 30 + 15 };
 	}, pos(name));
 }
+
+/**
+ * The middle of a row's number (`3`) or of a column's letter (`B`) on the page. The numbers
+ * stay at the grid's left edge and the letters at its top, however far the cells are scrolled.
+ */
+function headPoint(page: Page, name: string) {
+	return page.evaluate((name) => {
+		const root = document.querySelector('.ks-root')!.getBoundingClientRect();
+		const body = document.querySelector('.ks-body')!.getBoundingClientRect();
+		if (/^\d+$/.test(name)) {
+			return { x: root.left + 23, y: body.top + (Number(name) - 1) * 30 + 15 };
+		}
+		const col = name.charCodeAt(0) - 65;
+		let x = 0;
+		for (let c = 0; c < col; c++) x += editor.width(c);
+		return { x: body.left + x + editor.width(col) / 2, y: root.top + 15 };
+	}, name);
+}
+
+/** A press on a row's number or a column's letter: with Shift, or with the right button. */
+async function clickHead(
+	page: Page,
+	name: string,
+	options: { shift?: boolean; right?: boolean } = {}
+) {
+	const at = await headPoint(page, name);
+	if (options.shift) await page.keyboard.down('Shift');
+	await page.mouse.click(at.x, at.y, { button: options.right ? 'right' : 'left' });
+	if (options.shift) await page.keyboard.up('Shift');
+}
+
+/** The numbers and letters that are marked as whole rows or whole columns. */
+const wholeHeads = (page: Page) =>
+	page
+		.locator('.ks-col-head[data-whole], .ks-row-head[data-whole]')
+		.evaluateAll((heads) => heads.map((head) => head.textContent?.trim()));
+
+/** What the open menu shows, row by row: the words, and the keys beside them where it names any. */
+const menuRows = (page: Page) =>
+	page
+		.getByRole('menuitem')
+		.evaluateAll((items) =>
+			items.map((item) => (item as HTMLElement).innerText.replace(/\s+/g, ' ').trim())
+		);
 
 async function click(page: Page, name: string, options: { shift?: boolean; twice?: boolean } = {}) {
 	const at = await point(page, name);
@@ -961,6 +1005,361 @@ test('the Rows and columns menu puts rows and columns in at the selection and ta
 		await picture(page, 'rows-and-columns');
 	});
 });
+
+test('a press on a row’s number or a column’s letter selects it whole; Shift, a drag and the keys stretch it', async () => {
+	await on(DESK, async (page) => {
+		const scroller = () =>
+			page.evaluate(() => {
+				const root = document.querySelector('.ks-root')!;
+				return [root.scrollWidth, root.scrollHeight, root.scrollLeft, root.scrollTop];
+			});
+		const before = await scroller();
+		await click(page, 'C2');
+		// A row's number: the whole row, across the sheet. The cell that takes what is typed is
+		// the row's, in the column it was in, and the keys stay with the grid.
+		await clickHead(page, '3');
+		assert.equal(await selected(page), '3:3');
+		assert.equal(await gridHasKeys(page), true);
+		assert.deepEqual(await wholeHeads(page), ['3']);
+		assert.equal(
+			await page.getByRole('textbox', { name: 'What goes into C3' }).inputValue(),
+			'1.2'
+		);
+		const body = (await page.locator('.ks-body').boundingBox())!;
+		let range = (await page.locator('.ks-range').boundingBox())!;
+		assert.deepEqual(
+			[range.x, range.y, range.width, range.height],
+			[body.x, body.y + 60, body.width, 30]
+		);
+		await picture(page, 'row-selected');
+		// With Shift, up to another number.
+		await clickHead(page, '5', { shift: true });
+		assert.equal(await selected(page), '3:5');
+		assert.deepEqual(await wholeHeads(page), ['3', '4', '5']);
+		// Letters, dragged: whole columns, all the way down, and the grid is no taller for it.
+		const from = await headPoint(page, 'B');
+		const to = await headPoint(page, 'D');
+		await page.mouse.move(from.x, from.y);
+		await page.mouse.down();
+		await page.mouse.move(to.x, to.y, { steps: 6 });
+		await page.mouse.up();
+		assert.equal(await selected(page), 'B:D');
+		assert.deepEqual(await wholeHeads(page), ['B', 'C', 'D']);
+		range = (await page.locator('.ks-range').boundingBox())!;
+		assert.deepEqual(
+			[range.x, range.y, range.width, range.height],
+			[body.x + 200, body.y, 336, body.height]
+		);
+		assert.deepEqual(await scroller(), before);
+		await picture(page, 'columns-selected');
+		// What the toolbar does, it does to them as far as the sheet is used: bold down to the
+		// last row with something in it, and no cell written below.
+		await page.getByRole('button', { name: 'Bold', exact: true }).click();
+		assert.deepEqual(await styleOf(page, 'C11'), { bold: true });
+		assert.deepEqual(await styleOf(page, 'C12'), {});
+		assert.equal(await selected(page), 'B:D');
+		await page.keyboard.press('Control+z');
+		// A press on a number does not send the grid sideways.
+		await page.locator('.ks-root').evaluate((root) => (root.scrollLeft = 900));
+		await clickHead(page, '2');
+		assert.equal(await selected(page), '2:2');
+		assert.deepEqual((await scroller()).slice(2), [900, 0]);
+		await page.locator('.ks-root').evaluate((root) => (root.scrollLeft = 0));
+		// The keys: Shift+Space the rows of the selection, Ctrl+Space its columns, and Shift
+		// with an arrow stretches them.
+		await click(page, 'B3');
+		await click(page, 'C4', { shift: true });
+		await page.keyboard.press('Shift+Space');
+		assert.equal(await selected(page), '3:4');
+		await page.keyboard.press('Shift+ArrowDown');
+		assert.equal(await selected(page), '3:5');
+		await click(page, 'B3');
+		await click(page, 'C4', { shift: true });
+		await page.keyboard.press('Control+Space');
+		assert.equal(await selected(page), 'B:C');
+		await page.keyboard.press('Shift+ArrowRight');
+		assert.equal(await selected(page), 'B:D');
+		// Neither typed a space into the cell.
+		assert.equal(await page.evaluate(() => editor.editing.peek()), null);
+		// What is typed goes into the cell that takes it, and the selection is that cell again.
+		await page.keyboard.type('77');
+		assert.equal(await selected(page), 'B3');
+		await page.keyboard.press('Escape');
+		assert.equal(await typed(page, 'B3'), '300');
+		// Dark: the whole row's number is in the selection's colour there too.
+		await page.emulateMedia({ colorScheme: 'dark' });
+		await clickHead(page, '4');
+		await picture(page, 'row-selected-dark');
+	});
+});
+
+test('a right-click opens a menu for the rows and columns of what was pressed', async () => {
+	await on(DESK, async (page) => {
+		const menu = page.locator('.sp-menu');
+		const rightClick = async (name: string) => {
+			const at = await point(page, name);
+			await page.mouse.click(at.x, at.y, { button: 'right' });
+			await menu.waitFor();
+			return at;
+		};
+		const close = async () => {
+			await page.keyboard.press('Escape');
+			await menu.waitFor({ state: 'detached' });
+		};
+		const pick = async (item: string) => {
+			await page.getByRole('menuitem', { name: item }).click();
+			await menu.waitFor({ state: 'detached' });
+		};
+		// On a cell: the cell is selected, and the menu opens where the pointer is, with what
+		// is done to rows and to columns.
+		await click(page, 'A1');
+		const at = await rightClick('B3');
+		assert.equal(await selected(page), 'B3');
+		assert.deepEqual(await menuRows(page), [
+			'Insert row above',
+			'Insert row below',
+			'Insert column left',
+			'Insert column right',
+			'Delete row',
+			'Delete column'
+		]);
+		let box = (await menu.boundingBox())!;
+		assert.ok(
+			Math.abs(box.x - at.x) <= 8 && Math.abs(box.y - at.y) <= 8,
+			'the menu is at the pointer'
+		);
+		await picture(page, 'cell-menu');
+		// A right-click elsewhere while it is open: the menu and the selection go there.
+		const next = await rightClick('D5');
+		await page.waitForTimeout(300);
+		assert.equal(await selected(page), 'D5');
+		assert.equal(await menu.count(), 1);
+		box = (await menu.boundingBox())!;
+		assert.ok(Math.abs(box.x - next.x) <= 8 && Math.abs(box.y - next.y) <= 8, 'the menu moved');
+		// What it does, it does to the sheet, and the keys are the grid's again.
+		await pick('Insert row above');
+		assert.deepEqual(
+			[await typed(page, 'A4'), await typed(page, 'A5'), await typed(page, 'A6')],
+			['Envelopes', '', 'Stamps']
+		);
+		assert.equal(await selected(page), 'D5');
+		assert.equal(await gridHasKeys(page), true);
+		await page.keyboard.press('Control+z');
+		assert.equal(await typed(page, 'A5'), 'Stamps');
+		// On a cell of the selection, the selection stays, and the menu counts it.
+		await click(page, 'B2');
+		await click(page, 'C4', { shift: true });
+		await rightClick('C3');
+		assert.equal(await selected(page), 'B2:C4');
+		assert.deepEqual((await menuRows(page)).slice(0, 2), [
+			'Insert 3 rows above',
+			'Insert 3 rows below'
+		]);
+		// Escape closes it and changes nothing.
+		await close();
+		assert.equal(await selected(page), 'B2:C4');
+		assert.equal(await gridHasKeys(page), true);
+		// On a row's number: the whole row, what is done to rows, and the keys that do the same.
+		await clickHead(page, '4', { right: true });
+		await menu.waitFor();
+		assert.equal(await selected(page), '4:4');
+		assert.deepEqual(await wholeHeads(page), ['4']);
+		assert.deepEqual(await menuRows(page), [
+			'Insert row above Ctrl Alt =',
+			'Insert row below',
+			'Delete row Ctrl Alt −'
+		]);
+		await picture(page, 'row-menu');
+		await pick('Delete row');
+		assert.deepEqual(
+			[await typed(page, 'A3'), await typed(page, 'A4'), await typed(page, 'B5')],
+			['Pens', 'Stamps', '=SUM(B2:B4)']
+		);
+		assert.equal(await selected(page), '4:4');
+		await page.keyboard.press('Control+z');
+		assert.equal(await typed(page, 'A4'), 'Envelopes');
+		// On the number of a row among the whole rows selected, they stay; on another, that one.
+		await clickHead(page, '2');
+		await clickHead(page, '3', { shift: true });
+		await clickHead(page, '3', { right: true });
+		await menu.waitFor();
+		assert.equal(await selected(page), '2:3');
+		assert.equal((await menuRows(page))[0], 'Insert 2 rows above Ctrl Alt =');
+		await close();
+		await clickHead(page, '6', { right: true });
+		await menu.waitFor();
+		assert.equal(await selected(page), '6:6');
+		await close();
+		// On a column's letter: the whole column, and what is done to columns.
+		await clickHead(page, 'C', { right: true });
+		await menu.waitFor();
+		assert.equal(await selected(page), 'C:C');
+		assert.deepEqual(await menuRows(page), [
+			'Insert column left Ctrl Alt =',
+			'Insert column right',
+			'Delete column Ctrl Alt −'
+		]);
+		await picture(page, 'column-menu');
+		await pick('Insert column right');
+		assert.deepEqual(
+			[await typed(page, 'C1'), await typed(page, 'D1'), await typed(page, 'E1')],
+			['Price', '', 'Total']
+		);
+		assert.equal(await selected(page), 'D:D');
+		await page.keyboard.press('Control+z');
+		// The toolbar's menu offers the same for whole columns.
+		await page.getByRole('button', { name: 'Rows and columns' }).click();
+		assert.deepEqual(await menuRows(page), [
+			'Insert column left Ctrl Alt =',
+			'Insert column right',
+			'Delete column Ctrl Alt −'
+		]);
+		await close();
+		// In a cell that is open for typing, a right-click is the browser's: no menu of ours,
+		// and what is typed stays.
+		await click(page, 'A8', { twice: true });
+		await page.keyboard.type('!');
+		const entry = (await page.locator('.ks-entry').boundingBox())!;
+		await page.mouse.click(entry.x + 12, entry.y + 12, { button: 'right' });
+		await page.waitForTimeout(300);
+		assert.equal(await menu.count(), 0);
+		assert.equal(await page.evaluate(() => editor.editing.peek()?.text), 'Average price per unit!');
+		// A right-click on another cell keeps what was typed first, as a press does.
+		await rightClick('B8');
+		assert.equal(await typed(page, 'A8'), 'Average price per unit!');
+		assert.equal(await selected(page), 'B8');
+		await close();
+	});
+});
+
+test('the menu opens from the keys too, for what is selected', async () => {
+	await on(DESK, async (page) => {
+		const menu = page.locator('.sp-menu');
+		await click(page, 'B3');
+		await click(page, 'C4', { shift: true });
+		await page.keyboard.press('Shift+F10');
+		await menu.waitFor();
+		assert.equal(await selected(page), 'B3:C4');
+		assert.equal((await menuRows(page))[0], 'Insert 2 rows above');
+		// It opens at the cell that takes what is typed, with its first row marked, and the
+		// arrows and Enter work it.
+		const b3 = await point(page, 'B3');
+		const box = (await menu.boundingBox())!;
+		assert.ok(
+			Math.abs(box.x - b3.x) <= 60 && Math.abs(box.y - b3.y) <= 20,
+			'the menu is at the cell'
+		);
+		const marked = () => page.locator('.sp-menu-item[data-highlighted]').allInnerTexts();
+		assert.deepEqual(await marked(), ['Insert 2 rows above']);
+		await page.keyboard.press('ArrowDown');
+		assert.deepEqual(await marked(), ['Insert 2 rows below']);
+		await page.keyboard.press('Enter');
+		await menu.waitFor({ state: 'detached' });
+		assert.deepEqual(
+			[await typed(page, 'A4'), await typed(page, 'A5'), await typed(page, 'A6')],
+			['Envelopes', '', '']
+		);
+		assert.equal(await selected(page), 'B5:C6');
+		assert.equal(await gridHasKeys(page), true);
+	});
+});
+
+test('with whole rows or columns selected, keys put as many in and take them out', async () => {
+	await on(DESK, async (page) => {
+		// With cells selected the keys do nothing: they could mean rows or columns.
+		await click(page, 'B3');
+		await page.keyboard.press('Control+Alt+Equal');
+		await page.keyboard.press('Control+Alt+Minus');
+		assert.equal(await typed(page, 'A3'), 'Pens');
+		// Two whole rows: two are put in above them and are the ones selected.
+		await clickHead(page, '3');
+		await clickHead(page, '4', { shift: true });
+		await page.keyboard.press('Control+Alt+Equal');
+		assert.equal(await selected(page), '3:4');
+		assert.deepEqual(
+			[await typed(page, 'A3'), await typed(page, 'A4'), await typed(page, 'A5')],
+			['', '', 'Pens']
+		);
+		assert.equal(await typed(page, 'B8'), '=SUM(B2:B7)');
+		assert.equal(await gridHasKeys(page), true);
+		await picture(page, 'rows-put-in-by-key');
+		// And taken out again; each was one step.
+		await page.keyboard.press('Control+Alt+Minus');
+		assert.equal(await typed(page, 'A3'), 'Pens');
+		assert.equal(await typed(page, 'B6'), '=SUM(B2:B5)');
+		await page.keyboard.press('Control+z');
+		await page.keyboard.press('Control+z');
+		assert.deepEqual([await typed(page, 'A3'), await typed(page, 'A4')], ['Pens', 'Envelopes']);
+		// A whole column, by the keys alone.
+		await click(page, 'C2');
+		await page.keyboard.press('Control+Space');
+		await page.keyboard.press('Control+Alt+Equal');
+		assert.equal(await selected(page), 'C:C');
+		assert.deepEqual([await typed(page, 'C1'), await typed(page, 'D1')], ['', 'Price']);
+		await page.keyboard.press('Control+Alt+Minus');
+		assert.equal(await typed(page, 'C1'), 'Price');
+		// A sheet whose last row has something in it has no room for another: the page says so,
+		// and the sheet stays as it was.
+		await page.evaluate(() => editor.sheet.setInput(99_999, 0, 'last'));
+		await clickHead(page, '3');
+		await page.keyboard.press('Control+Alt+Equal');
+		const alert = page.getByRole('alert');
+		assert.match((await alert.textContent()) ?? '', /no room for more/);
+		assert.equal(await typed(page, 'A3'), 'Pens');
+		await picture(page, 'no-room-by-key');
+		// It is said until the sheet next changes.
+		await page.keyboard.press('Control+Alt+Minus');
+		assert.equal(await alert.count(), 0);
+		assert.equal(await typed(page, 'A3'), 'Envelopes');
+	});
+});
+
+test(
+	'on a touch screen a tap on a number selects the row, and a long press opens the menu',
+	// A finger held down is sent through Chrome's own protocol: the test tool has only a tap.
+	{ skip: BROWSER !== 'chrome' && 'a long press is sent through Chrome’s own protocol' },
+	async () => {
+		const phone = {
+			...DESK,
+			viewport: { width: 390, height: 844 },
+			hasTouch: true,
+			isMobile: true
+		};
+		await on(phone, async (page) => {
+			const menu = page.locator('.sp-menu');
+			const client = await page.context().newCDPSession(page);
+			const hold = async (at: { x: number; y: number }) => {
+				await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+				await menu.waitFor();
+				await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+			};
+			const three = await headPoint(page, '3');
+			await page.touchscreen.tap(three.x, three.y);
+			assert.equal(await selected(page), '3:3');
+			// A long press on a cell: the cell under the finger, and the menu.
+			await hold(await point(page, 'A5'));
+			assert.equal(await selected(page), 'A5');
+			assert.deepEqual((await menuRows(page)).slice(0, 2), [
+				'Insert row above',
+				'Insert row below'
+			]);
+			await picture(page, 'phone-cell-menu');
+			const item = (await page.getByRole('menuitem', { name: 'Insert row above' }).boundingBox())!;
+			await page.touchscreen.tap(item.x + 20, item.y + item.height / 2);
+			await menu.waitFor({ state: 'detached' });
+			assert.deepEqual([await typed(page, 'A5'), await typed(page, 'A6')], ['', 'Stamps']);
+			// A long press on a row's number: the whole row, and what is done to rows. A touch
+			// screen has no keys, so the menu names none.
+			await hold(await headPoint(page, '2'));
+			assert.equal(await selected(page), '2:2');
+			assert.deepEqual(await menuRows(page), [
+				'Insert row above',
+				'Insert row below',
+				'Delete row'
+			]);
+		});
+	}
+);
 
 test('the File menu opens a file as the sheet and downloads the sheet', async () => {
 	await on(DESK, async (page) => {

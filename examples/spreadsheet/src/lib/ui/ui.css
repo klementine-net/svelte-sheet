@@ -243,7 +243,10 @@
 	box-sizing: border-box;
 	min-width: 180px;
 	max-width: calc(100vw - 32px);
-	max-height: var(--bits-dropdown-menu-content-available-height, calc(100dvh - 32px));
+	max-height: var(
+		--bits-context-menu-content-available-height,
+		var(--bits-dropdown-menu-content-available-height, calc(100dvh - 32px))
+	);
 	padding: 6px;
 	overflow-y: auto;
 	border-radius: 12px;
@@ -303,6 +306,16 @@
 	height: 1px;
 	margin: 6px 10px;
 	background: var(--sp-rule);
+}
+
+/* The keys that do what a menu's row does: at the row's end. A touch screen has no keys to name. */
+.sp-menu-item .sp-key {
+	margin-left: auto;
+}
+@media (pointer: coarse) {
+	.sp-menu-item .sp-key {
+		display: none;
+	}
 }
 
 /* A key, as it is printed on the keyboard. */
