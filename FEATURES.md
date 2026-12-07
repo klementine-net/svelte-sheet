@@ -232,22 +232,21 @@ follows them:
   numbers and a jump to the last row are each drawn in the next frame, with fewer than 400
   cells in the page.
 
-The documentation site has 10 tests of its own in the same run, on the built pages: every page
-opens with its title, and at a phone's width none is wider than the screen; the sheet on the
-home page does not take the keys when the page opens,
-and works when pressed (a number typed, the totals following, undo from the toolbar); light,
-dark and a phone's width with the pages behind Menu; every example on the scripting page runs
-the code it shows; so does every example on the page about kinds, where the kind the page
-writes is drawn and worked on the page's own sheet; the formulas page works its examples out
-and lists the engine's own functions; the reference has the editor, the sheet, the class a
-kind extends and the grid from the source; the demo opens beside the site; an address with no
-page says so. Three more tests read the built pages
-as files, with no browser: every page says where to change it, and every link into the
-repository names a file that is there.
+The documentation pages are tested where they are built, in the repository of the
+documentation site, on the built pages in Chrome: every page opens at its address with its
+title, and at a phone's width none is wider than the screen, with the pages behind Menu; the
+sheet on the home page does not take the keys when the page opens, and works when pressed (a
+number typed, the totals following, undo from the toolbar); every example on the scripting
+page runs the code it shows; so does every example on the page about kinds, where the kind
+the page writes is drawn and worked on the page's own sheet; the formulas page works its
+examples out and lists the engine's own functions; the reference has the editor, the sheet,
+the class a kind extends and the grid from the source; the demo opens beside the pages; an
+address with no page says so. More tests there read the built pages as files, with no
+browser: every page says where to change it, and every link inside the site leads to a file
+that is there.
 
-**Types and build**: the package, the example and the site type-check (`pnpm check`), the
-package is built by svelte-package and passes publint, and the example and the site build with
-Vite.
+**Types and build**: the package and the example type-check (`pnpm check`), the package is
+built by svelte-package and passes publint, and the example builds with Vite.
 
 Not checked:
 
