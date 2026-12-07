@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0
+## 0.4.0 (2026-12-07)
 
 Rows and columns are put in, taken out and moved, and every formula keeps pointing at its
 cells. A row is who it is, wherever it stands: one that is put in gets a name of its own and
