@@ -1,5 +1,72 @@
 # Changelog
 
+## Unreleased
+
+Rows and columns are put in, taken out and moved, and every formula keeps pointing at its
+cells. A row is who it is, wherever it stands: one that is put in gets a name of its own and
+one record that says where it stands, so no cell below it is named anew and no formula is
+rewritten, however large the sheet is.
+
+- **On the sheet**: `insertRows(at, count)`, `insertCols`, `deleteRows`, `deleteCols`,
+  `moveRows(from, count, to)`, `moveCols`. On the editor, at the selection and one undo step
+  each: `insertRows('above' | 'below')`, `insertCols('left' | 'right')`, `deleteRows()`,
+  `deleteCols()`, `moveRows(to)`, `moveCols(to)`. What was put in or moved is selected.
+- **A formula follows its cells.** `=SUM(B2:B5)` reads `=SUM(B2:B6)` once a row went in
+  between. A formula that named a cell of a row that was taken out reads `#REF!`, a range that
+  reached into it reaches what is left, and undo brings the row, its cells and every reference
+  back as they were.
+- **A kind's settings follow too.** A kind lists the settings that name cells
+  (`static references = ['range']`), and the sheet keeps those on the cell's record beside
+  `props`, as `refs`. The sparkline's range is one.
+- **Two people at once.** A row put in is one record: two who put a row in at the same place
+  both keep theirs, in the same order for both, and what one of them types further down
+  meanwhile is in its cell for the other.
+- **Holding on to a cell.** `cellId(row, col)` and `where(id)`, on the sheet and on the
+  editor: the id of the cell that stands at a place, and where that cell stands now. For a
+  cursor, a comment, anything an app keeps on a cell while the sheet changes.
+- **In the records**: a row has a record once it was put in, moved or taken out (`row:7`,
+  `row:~kfjqhzmt`), with `after`, `index` and `gone`; a column's record has the same three
+  beside `width`; a cell's has `refs`. A cell in a row that was put in is named by it
+  (`cell:B~kfjqhzmt`), and so is a reference to it in a formula's record. The version of the
+  records is 2. A sheet of version 1 is a sheet of version 2 as it is: no record changes
+  until a row or a column does.
+- **In the sheet file**: `"version": 2`, with `refs` beside `props`. A file is the sheet by
+  place, and no row in it knows that it was put in. A file of version 1 is read.
+- **From an agent**: `applySheetOps` takes `delete` (`["3:4", "B"]`) and `insert`
+  (`[{ "rows": 2, "before": 5 }]`), and does them before everything else in the edit.
+- **One error code**: `sheet_full`, when rows or columns are to be put in and the last ones
+  of the sheet hold something.
+- **In the example**: a Rows and columns menu in the toolbar (`RowTools`), which puts in and
+  takes out at the selection.
+
+What changes for an app on 0.3.0:
+
+- The functions `cellId(row, col)` and `colId(col)` are gone: a place no longer says which
+  record is there. Ask the sheet or the editor, `cellId(row, col)` and `where(id)`.
+- A sync must let a row's record through (`row:…`), and a column's record with no width.
+  `checkRecord` takes both.
+- An app that hands out an editor nobody may write with, by replacing the methods that
+  write, has six more to replace: `insertRows`, `insertCols`, `deleteRows`, `deleteCols`,
+  `moveRows`, `moveCols`.
+- `CellUtil.shift` is gone. A kind whose settings name cells lists them in
+  `static references`, and is handed its settings with the ranges as they read now.
+  `Editor.setKind` and `Editor.kindOf` take and give such a setting among the others, as
+  before; on the record it is in `refs`, and `Sheet.setKind` takes it as a fourth argument.
+  A graph that 0.3.0 saved, its range in `props`, still draws; the range follows its cells
+  once it is set again.
+- `recordName` takes the sheet first, `recordName(sheet, id)`, and `byRow` takes every
+  record of a sheet, not its cells alone: both need the rows' records to say where a cell
+  stands.
+- A reference is written one way whatever was typed: `=a1+B02` is kept, and shown, as
+  `=A1+B2`.
+- `SheetErrorCode` has one more member, and `SHEET_VERSION` is 2. Version 0.3.0 refuses a
+  file of version 2, and reads a sheet's records wrongly once a row was put in. Apps that
+  sync a sheet with each other must run the same version.
+
+Not in this release: moving a row from the screen, dragging a row's number or a column's
+letter, a right-click menu, keys. A row or column that was taken out leaves its record in the
+store, and so does a cell someone else typed into it meanwhile; a sheet file has neither.
+
 ## 0.3.0 (2026-12-01)
 
 Kinds of cells: a cell can be a checkbox, a dropdown, a small graph, or a kind an app writes

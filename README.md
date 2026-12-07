@@ -6,7 +6,7 @@ Svelte and without a browser, so a server, a script or an AI agent's tool reads 
 same sheet the screen shows. Every cell is a record in a store, so a sheet is saved and synced
 cell by cell.
 
-![The svelte-sheet demo: a sheet of items with units, prices, totals and shares worked out by formulas, a column of boxes to tick, a column of dropdowns and a column of ratings in stars. The total is selected and the formula bar shows its formula, =SUM(D2:D5), and under the table a small graph of the units, under a toolbar with undo and redo, bold and italic, alignment, a number format, a menu for the kind of cell and a File menu](docs/static/sheet.png)
+![The svelte-sheet demo: a sheet of items with units, prices, totals and shares worked out by formulas, a column of boxes to tick, a column of dropdowns and a column of ratings in stars. The total is selected and the formula bar shows its formula, =SUM(D2:D5), and under the table a small graph of the units, under a toolbar with undo and redo, bold and italic, alignment, a number format, a menu for rows and columns, a menu for the kind of cell and a File menu](docs/static/sheet.png)
 
 > [!WARNING]
 > **Early development.** svelte-sheet works, and it is young. Its API will change between
@@ -94,6 +94,21 @@ editor.setKind('rating', { max: 3 }); // on the selected cells, one undo step
 A kind never changes what a cell holds: a ticked box is `TRUE` to a formula, to a copy and to
 a CSV file. The [package's README](packages/sheet/README.md#kinds-of-cells) has a kind written
 out, and the documentation a page with one that runs.
+
+## Rows and columns
+
+Rows and columns are put in, taken out and moved, and every formula keeps pointing at its
+cells.
+
+```ts
+editor.insertRows('above'); // at the selection, as many as it has: one undo step
+editor.sheet.deleteCols(2); // column C, with everything in it
+```
+
+A row is who it is, wherever it stands: putting one in at the top of a large sheet writes one
+record and rewrites no cell. So two people who put a row in at once both keep theirs, and what
+one of them types further down meanwhile stays in its cell. The
+[package's README](packages/sheet/README.md#rows-and-columns-keep-who-they-are) says how.
 
 ## What the library brings, and what you build
 

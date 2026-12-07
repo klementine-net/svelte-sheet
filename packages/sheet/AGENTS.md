@@ -22,6 +22,17 @@ Read README.md first (the two layers, a sheet as records, what the grid does).
   (`store.snapshot()`, `sheet.cells()`, `sheet.used()`): `tests/reading.test.ts` holds the
   index against the store after every kind of change, and counts the snapshots. A function
   over a range reads only where the sheet is used (`createEvaluator`'s `used`).
+- **A row is who it is, wherever it stands.** A record is named by who its row and its column
+  are (`core/ids.ts`: `cell:B3`, and `cell:B~kfjqhzmt` in a row that was put in), and where
+  those stand is the axes' to know (`core/axis.ts`, held by the reading). Nothing reads a
+  place out of an id or makes an id from a place except through the reading (`sheet.cellId`,
+  `sheet.where`). A formula's record keeps its references by who they are (`reading.kept`)
+  and is shown and worked out by place (`reading.shown`); a kind's settings that name cells
+  are kept the same way, as `refs` (`CellUtil.references`). Everything public on `Sheet` and
+  on `Editor` takes and gives places. Putting a row in writes one record and no cell:
+  `tests/rows.test.ts` counts that, holds two sheets that change at once to one end, and
+  takes a sheet whose rows were shuffled through everything a person does beside one where
+  they never were. A new thing a person can do gets its step there.
 - **Erasable TypeScript only** in the core (no enums, no parameter properties): the tests run
   the `.ts` files directly with Node. Import with the `.ts` extension.
 - **Every change to a sheet goes through `Sheet`** (`core/model.ts`), which writes to the
@@ -32,7 +43,8 @@ Read README.md first (the two layers, a sheet as records, what the grid does).
   `store` and `history` stay public on `Sheet` and on `Editor`, a write from elsewhere is
   `remote`, and `tests/sheet.test.ts` holds the interface a sync expects.
 - **Contracts, never renamed once released:** the error codes (`core/errors.ts`), the record
-  shapes and their ids (`cell:B3`, `col:B`), `SHEET_VERSION`, the sheet file's shape. A change
+  shapes and their ids (`cell:B3`, `col:B`, `row:7`, and `~` with eight letters for a row or a
+  column that was put in), `SHEET_VERSION`, the sheet file's shape. A change
   to the records' shape that an older version would read wrongly raises `SHEET_VERSION` and
   reads the older one. An optional key that an older version can leave out and still show a
   right sheet does not raise it (a cell's `kind` and `props`: a kind never changes what a
@@ -79,9 +91,9 @@ Read README.md first (the two layers, a sheet as records, what the grid does).
   (the bridge), which is why that file is listed under `sideEffects` in package.json. Anything public is exported from one of them;
   `tests/package.test.ts` holds the list. Inside the library, import the engine from
   `core.ts`, never from `index.ts`.
-- **Tests run in Node.** `formula.test.ts`, `sheet.test.ts` and `editor.test.ts` read the
-  source's core entry, with no Svelte anywhere: a new thing a person can do on the grid gets
-  its case in `editor.test.ts`. `kind.test.ts` writes a kind from outside, against the built
+- **Tests run in Node.** `formula.test.ts`, `sheet.test.ts`, `editor.test.ts`, `reading.test.ts`,
+  `axis.test.ts` and `rows.test.ts` read the source's core entry, with no Svelte anywhere: a
+  new thing a person can do on the grid gets its case in `editor.test.ts`. `kind.test.ts` writes a kind from outside, against the built
   package. `package.test.ts` and `svelte-layer.test.ts` read the built
   package by its name, so build first; the second compiles `Grid` for the server as Node loads
   it (`tests/svelte-on-node.ts`) and renders it to HTML. What needs a real screen (layout, the
