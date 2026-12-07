@@ -126,6 +126,7 @@ Where a formula behaves differently from Sheets, beyond what is missing above:
 | A sync               | No     | The library sends nothing anywhere. An app listens to the store and puts in what arrives; the README shows how.                                                                                                                                                       |
 | Conflicts            | No     | That is the sync's to decide. With records per cell, the usual rule is last write wins per cell. A row one person takes out while another types into it is out for both; what was typed stays in the store, in no cell.                                               |
 | The others' cells    | Yes    | The grid draws each peer's range, cell and name flag in their colour. Where they are is the app's to know.                                                                                                                                                            |
+| Pins on cells        | Yes    | What an app pinned to a cell or a range (`editor.pins`) shows as a flag at its corner and a frame around a range; a press tells the app. Nothing moves a pin: an app that keeps it by `cellId` and asks `where` has it stay on its cell.                              |
 | Comments, history    | No     |                                                                                                                                                                                                                                                                       |
 | Edits from code      | Partly | `applySheetOps`: rows and columns taken out and put in, then clear, write, format and widths by address, from unchecked JSON, refused with a code when wrong. It cannot move a row or set a cell's kind; `Sheet.moveRows`, `Sheet.setKind` and the editor's do.       |
 | Reading from code    | Yes    | `readSheet` gives what is typed and what it shows; `sheetErrors` lists the cells that show an error.                                                                                                                                                                  |
@@ -133,7 +134,7 @@ Where a formula behaves differently from Sheets, beyond what is missing above:
 
 ## How it was checked
 
-In Node (`pnpm test`), 220 tests:
+In Node (`pnpm test`), 222 tests:
 
 - **The formula engine**: 63 tests, written against what Google Sheets does: operators and
   their order, coercions, every function, errors, circles, a chain down all 100,000 rows,
@@ -147,11 +148,11 @@ In Node (`pnpm test`), 220 tests:
   settings are refused (`kind_invalid`), the trip into a file and back, CSV unchanged by a
   kind, a kind synced between an app that has it and one that has not, and a range's name
   moved like a formula's references.
-- **The editor**: 57 tests drive it as the grid and a toolbar do, on the source with no Svelte
+- **The editor**: 58 tests drive it as the grid and a toolbar do, on the source with no Svelte
   and no browser: typing and keeping an entry, the selection, every key, the reader's
   language, formats, copy, cut and paste, undo steps, a document loaded whole, the cells of
-  the columns in view, and that a reader of the sheet follows one signal however many cells
-  it looked at. Eight are whole rows and columns: selected by number, letter and key and
+  the columns in view, pins found by cell and selected as a press does, and that a reader of
+  the sheet follows one signal however many cells it looked at. Eight are whole rows and columns: selected by number, letter and key and
   stretched; everything that makes them cells again (a press, an arrow, typing, a paste, a
   list opened, a document loaded); what a right-click selects and what it leaves selected;
   the keys that put them in and take them out, what a Mac makes of those keys, and
@@ -200,12 +201,13 @@ In Node (`pnpm test`), 220 tests:
   the engine imports nothing from outside but the store.
 - **A kind from outside**: 2 tests write a kind against the built package and its public names only: its class worked in Node (with an entry of its own), and its view drawn by the grid from the plugin the editor
   was given.
-- **The grid's markup**: 8 tests render `Grid` to HTML on the server and read it: the sheet,
-  the words, the others, the library's own kinds with their views, a list open at its cell and
+- **The grid's markup**: 9 tests render `Grid` to HTML on the server and read it: the sheet,
+  the words, the others, the pins (a flag, a framed range, the one being looked at, a title
+  said on its cell), the library's own kinds with their views, a list open at its cell and
   a marked cell, a kind without a view and a kind nobody brought, whole rows and columns with
   their numbers and letters marked, and a grid rendered by what an app put around it.
 
-In a browser (`pnpm test:browser`), 38 tests work the built example in Chrome, with a pointer
+In a browser (`pnpm test:browser`), 39 tests work the built example in Chrome, with a pointer
 and keys, and save pictures of what they saw to `pictures/`. All but two pass in Firefox, where
 they run only when asked for (`pnpm test:browsers`), and the two are not run there: the long
 press, which is sent through Chrome's own protocol, and the menu opened from the keys, because
@@ -268,6 +270,11 @@ follows them:
   and with cells selected they do nothing; with no room at the end of the sheet the page says
   so until the sheet next changes.
 - **Other people**: their cell, range and flag in their colour, out of the pointer's way.
+- **Pins**: a flag at the top right corner of one cell, a frame around a range in the pin's
+  colour, a labelled flag on the line above its cell and inside it in the first row; a press on
+  a flag selects the pin's cells, tells the app and leaves the keys with the grid; with Shift
+  it stretches the selection and tells nothing; the rest of a pinned cell is pressed as any
+  cell.
 - **A phone's width** (the browser's emulation of a touch screen): the page fits, the tools
   scroll sideways and are larger, a tap selects, two taps open a cell. A tap on the cell beside
   it first, or a second tap a moment later, do not. A tap ticks a box, two taps tick and

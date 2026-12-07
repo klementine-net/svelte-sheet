@@ -2,7 +2,13 @@
 	import type { Snippet } from 'svelte';
 	import CaretDown from 'phosphor-svelte/lib/CaretDown';
 	import { DropdownMenu, Toolbar } from 'bits-ui';
-	import { Grid, SheetError, type Editor, type GridLabels } from '@klementine/svelte-sheet';
+	import {
+		Grid,
+		SheetError,
+		type Editor,
+		type GridLabels,
+		type Pin
+	} from '@klementine/svelte-sheet';
 	import CellMenu from './cell-menu.svelte';
 	import { downloadCsv, downloadSheet, recordsFromFile, replaceSheet } from './files';
 	import FormulaBar from './formula-bar.svelte';
@@ -20,7 +26,8 @@
 	 *
 	 * The sheet is the editor's: make one (`new Editor()`), keep or sync its records by
 	 * listening to `editor.store`, and hand it in. The others in the sheet, where the app knows
-	 * of any, are the editor's too (`editor.peers`).
+	 * of any, are the editor's too (`editor.peers`), and so is what the app pins to cells
+	 * (`editor.pins`); `onpin` says which pin was pressed.
 	 *
 	 * `aside` is what the app puts at the far end of the tools' row, apart from the sheet's own
 	 * tools: a link, a share button, who is signed in.
@@ -35,6 +42,7 @@
 		autofocus = true,
 		labels = defaultLabels,
 		gridLabels,
+		onpin,
 		aside
 	}: {
 		editor: Editor;
@@ -47,6 +55,8 @@
 		labels?: SheetLabels;
 		/** The grid's own words in another language. */
 		gridLabels?: Partial<GridLabels>;
+		/** A pin's flag was pressed in the grid. */
+		onpin?: (pin: Pin) => void;
 		/** The app's own controls, at the far end of the tools' row. */
 		aside?: Snippet;
 	} = $props();
@@ -143,6 +153,7 @@
 			{autofocus}
 			labels={gridLabels}
 			onrefused={(code) => (problem = code)}
+			{onpin}
 		>
 			{#snippet around(cells)}
 				<CellMenu

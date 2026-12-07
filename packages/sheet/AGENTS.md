@@ -11,7 +11,8 @@ Read README.md first (the two layers, a sheet as records, what the grid does).
   it. `Grid` keeps only what needs a screen: pixels, scrolling, the caret, composition, the
   pointer's drag, how many rows a page is.
 - **State is signals, not runes.** What changes on the editor is an `Atom` (`anchor`, `focus`,
-  `whole`, `editing`, `peers`; `.get()`, `.peek()`, `.set()`, `.listen()`), written whole, never
+  `whole`, `editing`, `peers`, `pins`; `.get()`, `.peek()`, `.set()`, `.listen()`), written
+  whole, never
   mutated. `svelte/reactive.ts` hooks the reads into Svelte. Inside the editor, a method that
   acts uses `.peek()`; a getter that a template reads uses `.get()`. What is read from the
   sheet follows one signal, the sheet's version, and takes the records without tracking each

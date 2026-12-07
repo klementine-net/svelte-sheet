@@ -107,6 +107,30 @@ A place is only good until a row is put in above it. Send who the cell is instea
 `editor.where(id)` is where that cell stands now (undefined once its row or column is gone).
 The same goes for anything an app pins to a cell, like a comment.
 
+## Pins on cells
+
+What your app has to show on cells (a comment, a finding, a question) is a pin, on one cell or
+on a range. Like the others in the sheet, the pins are yours to know and the grid's to draw:
+
+```ts
+editor.pins.set([
+	// One cell: a flag at its corner, with the label on it.
+	{ id: 'c1', top: 2, left: 1, bottom: 2, right: 1, label: '1', title: 'Comment 1: check this' },
+	// A range: a frame around its cells as well.
+	{ id: 'c2', top: 4, left: 1, bottom: 6, right: 2, label: '2', tone: 'answered' }
+]);
+```
+
+A pin shows as a flag at the top right corner of its cells, a plain corner or its `label` on a
+small tab; a range is framed too, and so is the pin with `active: true`. A press on a flag
+selects the pin's cells and tells you which pin it was (`<Grid onpin={…} />`).
+`editor.pinsAt(row, col)` gives the pins a cell is under.
+
+A pin is no part of the sheet: it is in no record, no file and no undo step. Keep it where you
+keep what it stands for, and set the pins again when that changes. Nothing that changes the
+sheet moves a pin: keep it by `editor.cellId`, as above, and ask `editor.where` when you set
+the pins, and it stays on its cell when a row is put in above.
+
 ## Agents and scripts
 
 A script or an AI agent's tool changes the same sheet through `applySheetOps`: an edit as

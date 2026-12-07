@@ -48,6 +48,8 @@
 	--ks-select: var(--ks-ink);
 	/* The mark on a cell whose kind does not hold its value. */
 	--ks-mark: var(--ks-ink);
+	/* What an app pinned to cells: its flag and its frame. A pin may bring a colour of its own. */
+	--ks-pin: var(--ks-light, #a8660c) var(--ks-dark, #e8b563);
 	/* What a kind colours by a condition: a graph that rises, and one that falls. */
 	--ks-up: var(--ks-light, #2f7d52) var(--ks-dark, #7ccb99);
 	--ks-down: var(--ks-light, #b23a2e) var(--ks-dark, #f0796f);
@@ -470,6 +472,60 @@
 	.ks-peer-name {
 		animation-timing-function: steps(1, end);
 	}
+}
+
+/* What an app pinned to cells (editor.pins), in the pin's colour (--ks-pin): over the others'
+   ranges, under this person's own selection. One cell has the flag alone; a range, and the pin
+   being looked at, a frame as well. Only the flag takes a press. */
+.ks-pin {
+	position: absolute;
+	pointer-events: none;
+}
+.ks-pin:is([data-range], [data-active]) {
+	background: color-mix(in oklab, var(--ks-pin) 8%, transparent);
+	border: 1px solid var(--ks-pin);
+}
+.ks-pin[data-active] {
+	background: color-mix(in oklab, var(--ks-pin) 16%, transparent);
+}
+/* The flag at the top right corner: a plain corner, or its label on a small tab. The tab sits
+   on the line above the cell, half over each row, where neither row has anything written; in
+   the first row, where the letters would cover it, it hangs inside. */
+.ks-pin-flag {
+	position: absolute;
+	top: 0;
+	right: 0;
+	width: 8px;
+	height: 8px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: var(--ks-pin);
+	clip-path: polygon(0 0, 100% 0, 100% 100%);
+	color: var(--ks-ground);
+	font: inherit;
+	font-size: 10px;
+	font-weight: 600;
+	line-height: 14px;
+	cursor: pointer;
+	pointer-events: auto;
+}
+.ks-pin-flag[data-label] {
+	top: -7px;
+	width: auto;
+	min-width: 14px;
+	height: 14px;
+	padding: 0 4px;
+	border-radius: 7px 0 0 7px;
+	clip-path: none;
+}
+.ks-pin[data-first] > .ks-pin-flag[data-label] {
+	top: 0;
+	border-radius: 0 0 0 7px;
+}
+/* A framed pin's flag stands on the frame's corner, not inside it. */
+.ks-pin:is([data-range], [data-active]) > .ks-pin-flag {
+	margin: -1px -1px 0 0;
 }
 
 /* The entry field: on the selected cell the whole time, and to be seen only while it is open. */

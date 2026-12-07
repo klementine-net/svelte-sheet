@@ -111,7 +111,8 @@
 
 	// For poking at it from the console: `editor` is the sheet on the screen. This example has
 	// no connection to anyone, so nobody else is in the sheet until `editor.peers.set([…])` says
-	// so, as an app with a connection would.
+	// so, as an app with a connection would. It has no comments either: `editor.pins.set([…])`
+	// pins something to cells, and a pressed pin is written to the console.
 	Object.assign(globalThis, { editor });
 
 	const documentation = {
@@ -125,7 +126,7 @@
 </script>
 
 <div style="height: 100%">
-	<Spreadsheet {editor} title={TITLE}>
+	<Spreadsheet {editor} title={TITLE} onpin={(pin) => console.info(`pin ${pin.id}`)}>
 		<!-- The ways to the documentation and to the code, at the far end of the tools. Each
 		     opens in a new tab: the sheet stays open. A press on one leaves the keys with the
 		     grid, as a press on a tool does. -->

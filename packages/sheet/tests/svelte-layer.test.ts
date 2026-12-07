@@ -93,6 +93,31 @@ test('the grid says its words in the app’s language, and shows a range and an 
 	assert.doesNotMatch(open, /inputmode="none"/);
 });
 
+test('pins are drawn on their cells: a flag, a frame around a range, their title on the cell', () => {
+	const editor = screen();
+	editor.pins.set([
+		{ id: 'one', top: 1, left: 1, bottom: 1, right: 1, label: '1', title: 'Comment 1' },
+		{ id: 'many', top: 2, left: 0, bottom: 4, right: 1, tone: 'answered', color: '#2e9455' },
+		{ id: 'seen', top: 6, left: 0, bottom: 6, right: 0, active: true },
+		{ id: 'far', top: 500, left: 0, bottom: 500, right: 0, label: 'far' }
+	]);
+	editor.select({ row: 1, col: 1 });
+	const body = html({ editor });
+	// One cell: the flag alone, with its label and its hint.
+	assert.match(body, /class="ks-pin"[^>]*><button class="ks-pin-flag"[^>]*title="Comment 1"/);
+	assert.match(body, /data-label="true"[^>]*>1<\/button>/);
+	// A range is framed, and carries the app's tone and colour; a plain corner has no label.
+	assert.match(body, /class="ks-pin" data-range="true" data-tone="answered"/);
+	assert.match(body, /--ks-pin: #2e9455/);
+	// The one being looked at is framed though it is one cell.
+	assert.match(body, /class="ks-pin" data-active="true"/);
+	// The flag is the pointer's way only; a screen reader hears the pin's title on its cell.
+	assert.match(body, /class="ks-pin-flag" type="button" tabindex="-1" aria-hidden="true"/);
+	assert.match(body, /aria-label="[^"]*, Comment 1"/);
+	// A pin beyond the part of the sheet this screen draws is not drawn.
+	assert.doesNotMatch(body, />far</);
+});
+
 test('the others in the sheet are drawn in their colour, with their flag', () => {
 	const editor = screen();
 	editor.peers.set([

@@ -69,7 +69,8 @@ into calls on the editor, and keeps only what needs a screen: pixels, scrolling,
 
 ## Reactivity
 
-What changes on the editor is held in small signals: `anchor`, `focus`, `editing`, `peers`.
+What changes on the editor is held in small signals: `anchor`, `focus`, `whole`, `editing`,
+`peers`, `pins`.
 A signal has `.get()`, `.peek()`, `.set()` and `.listen()`. The Svelte layer hooks their reads
 into Svelte, so `editor.anchor.get()` in a template is reactive, with no stores and no
 wrappers. What the editor reads from the sheet (`editor.shown(row, col)`, `editor.empty`)

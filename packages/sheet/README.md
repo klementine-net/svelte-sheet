@@ -208,6 +208,7 @@ editor.undo();
 | `anchor`, `focus`, `editing`, `peers`, `picking`                   | signals: the cell that takes typing, the selection's far corner, the entry being typed (or null), the others in the sheet, the cell whose kind has something open (or null) |
 | `whole`                                                            | a signal: `'rows'` or `'cols'` while whole rows or whole columns are selected, else null                                                                                    |
 | `range`, `rangeLabel`                                              | the selection as a range, and by name (`B3:D8`; `3:5` and `B:D` for whole rows and columns, whose range reaches across the sheet)                                           |
+| `pins`, `pinsAt(row, col)`, `selectPin(id)`                        | what the app pinned to cells (a signal the app sets), the pins a cell is under, and a pin's cells selected                                                                  |
 | `select(pos, extend?)`, `move(dRow, dCol, extend?)`, `selectAll()` | change the selection                                                                                                                                                        |
 | `selectRows(row, extend?)`, `selectCols(col, extend?)`             | select a whole row or a whole column; with `extend`, from the anchor's to it                                                                                                |
 | `selectForMenu({ row?, col? })`                                    | a right-click landed on a cell, a row's number (`row` alone) or a column's letter (`col` alone): selects it, unless it is selected already                                  |
@@ -361,6 +362,7 @@ around the grid does not reach it.) The typeface is the page's.
 | `--ks-line-strong` | the line under the letters and beside the numbers       |
 | `--ks-select`      | the selection, and the cell open for typing             |
 | `--ks-mark`        | the mark on a cell whose kind does not hold its value   |
+| `--ks-pin`         | what an app pinned to cells: its flag and its frame     |
 | `--ks-up`          | what a kind colours as risen: a graph with a trend      |
 | `--ks-down`        | what a kind colours as fallen                           |
 | `--ks-float`       | the shadow of the cell open for typing                  |
@@ -408,6 +410,39 @@ editor.peers.set([
 
 The flag fades a moment after they move; `writing: true` keeps it while they type. `wash` sets
 the flag's ground when a mix of `color` is not what you want.
+
+### Pins on cells
+
+What your app has to show on cells (a comment, a finding, a question) is a pin: on one cell or
+on a range. Tell the editor, and the grid draws each one:
+
+```ts
+editor.pins.set([
+	// One cell: a flag at its corner, with the label on it.
+	{ id: 'c1', top: 2, left: 1, bottom: 2, right: 1, label: '1', title: 'Comment 1: check this' },
+	// A range: a frame around its cells as well.
+	{ id: 'c2', top: 4, left: 1, bottom: 6, right: 2, label: '2', tone: 'answered' }
+]);
+```
+
+A pin shows as a flag at the top right corner of its cells: a plain corner, or its `label` on a
+small tab. A range is framed too, and so is the pin with `active: true` (the one being looked
+at), whether one cell or many. `color` is the pin's own colour, `--ks-pin` the default; `tone`
+is a word of your app's that the pin carries as `data-tone`, to colour by in your stylesheet
+(`.ks-pin[data-tone='answered'] { --ks-pin: … }`).
+
+A press on a flag selects the pin's cells and tells you which pin it was:
+
+```svelte
+<Grid {editor} onpin={(pin) => openComment(pin.id)} />
+```
+
+`editor.pinsAt(row, col)` gives the pins a cell is under, and `editor.selectPin(id)` selects a
+pin's cells from code. The flag is the pointer's way; a screen reader hears a pin's `title`
+after the cell it is on.
+
+A pin is no part of the sheet: it is in no record, no file and no undo step, so it is yours to
+keep where you keep what it stands for. Nothing that changes the sheet moves a pin.
 
 ## Kinds of cells
 

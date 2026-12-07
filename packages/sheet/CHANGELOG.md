@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-Whole rows and whole columns are selected, a menu can go around the grid, and keys put rows
-and columns in and take them out.
+Whole rows and whole columns are selected, a menu can go around the grid, keys put rows and
+columns in and take them out, and an app pins what it has to show to cells.
 
 - **Whole rows and columns.** A press on a row's number selects the whole row and a press on
   a column's letter the whole column; with Shift, or dragged, up to it. From the keys:
@@ -24,6 +24,13 @@ and columns in and take them out.
   list, the browser's own menu stays.
 - **A key that was refused.** `Grid` takes `onrefused`, which is told the error's code when a
   key did nothing: `sheet_full`, when there was no room for the rows it was to put in.
+- **Pins on cells.** What an app has to show on cells (a comment, a finding) is a pin, on one
+  cell or on a range: `editor.pins` (a signal the app sets), `Pin`, `editor.pinsAt(row, col)`
+  and `editor.selectPin(id)`. The grid draws a pin as a flag at the top right corner of its
+  cells, with its label on it, and frames a range and the pin that is `active`. A press on a
+  flag selects the pin's cells and tells the app (`onpin` on `Grid`). `--ks-pin` is its colour;
+  a pin may bring its own, and a `tone` to colour by. A pin is no part of the sheet: no record,
+  no file, no undo step.
 - **In the example**: a right-click menu (`CellMenu`) that puts rows and columns in and takes
   them out: on a row's number what is done to rows, on a column's letter what is done to
   columns, on a cell both. The toolbar's menu offers the same, from one list (`rowActions`),

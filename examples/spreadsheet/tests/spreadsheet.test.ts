@@ -2250,6 +2250,99 @@ test('the others in the sheet show in their colour, with their name on a flag', 
 	});
 });
 
+// ── Pins ──────────────────────────────────────────────────────────────────────────────────
+
+test('what the app pinned shows on its cells; a press on a flag selects them and tells the app', async () => {
+	await on(DESK, async (page) => {
+		const told: string[] = [];
+		page.on('console', (message) => {
+			if (message.text().startsWith('pin ')) told.push(message.text());
+		});
+		await page.evaluate(() =>
+			editor.pins.set([
+				{ id: 'one', top: 2, left: 1, bottom: 2, right: 1, label: '1', title: 'Comment 1' },
+				{ id: 'many', top: 4, left: 1, bottom: 6, right: 2, label: '2', color: '#2e9455' },
+				{ id: 'plain', top: 2, left: 3, bottom: 2, right: 3 }
+			])
+		);
+		const flags = page.locator('.ks-pin-flag');
+		await flags.nth(2).waitFor();
+		// One cell: the flag alone, at the cell's top right corner, with its label. A label's tab
+		// sits on the line above the cell, where it covers nothing written in either row.
+		const b3 = await point(page, 'B3');
+		const one = (await flags.first().boundingBox())!;
+		assert.deepEqual([one.x + one.width, one.y + one.height / 2], [b3.x + 56, b3.y - 15]);
+		assert.equal(await flags.first().textContent(), '1');
+		assert.equal(await flags.first().getAttribute('title'), 'Comment 1');
+		const frames = page.locator('.ks-pin');
+		assert.equal(
+			await frames.first().evaluate((el) => getComputedStyle(el).borderTopWidth),
+			'0px',
+			'one cell has no frame'
+		);
+		// A range: a frame around its cells in the pin's colour, the flag on its top right corner.
+		const range = (await frames.nth(1).boundingBox())!;
+		const b5 = await point(page, 'B5');
+		assert.deepEqual(
+			[range.x, range.y, range.width, range.height],
+			[b5.x - 56, b5.y - 15, 224, 90]
+		);
+		assert.equal(
+			await frames.nth(1).evaluate((el) => getComputedStyle(el).borderTopColor),
+			'rgb(46, 148, 85)'
+		);
+		const many = (await flags.nth(1).boundingBox())!;
+		assert.deepEqual(
+			[many.x + many.width, many.y + many.height / 2],
+			[range.x + range.width, range.y]
+		);
+		// Without a label the flag is a plain corner, inside the cell.
+		const plain = (await flags.nth(2).boundingBox())!;
+		const d3 = await point(page, 'D3');
+		assert.deepEqual(
+			[plain.x + plain.width, plain.y, plain.width, plain.height],
+			[d3.x + 56, d3.y - 15, 8, 8]
+		);
+		await picture(page, 'pins');
+		// In the first row, where the letters would cover a tab on the line, it hangs inside.
+		await page.evaluate(() =>
+			editor.pins.set([
+				...editor.pins.peek(),
+				{ id: 'first', top: 0, left: 5, bottom: 0, right: 5, label: '3' }
+			])
+		);
+		await flags.nth(3).waitFor();
+		const f1 = await point(page, 'F1');
+		assert.equal((await flags.nth(3).boundingBox())!.y, f1.y - 15);
+
+		// A press on a flag selects the pin's cells and tells the app; the keys stay the grid's.
+		await page.mouse.click(many.x + many.width / 2, many.y + many.height / 2);
+		assert.equal(await selected(page), 'B5:C7');
+		assert.deepEqual(told, ['pin many']);
+		assert.ok(await gridHasKeys(page));
+		await page.mouse.click(one.x + one.width / 2, one.y + one.height / 2);
+		assert.equal(await selected(page), 'B3');
+		assert.deepEqual(told, ['pin many', 'pin one']);
+		// With Shift the press stretches the selection, as on any cell, and tells nothing.
+		await page.keyboard.down('Shift');
+		await page.mouse.click(plain.x + plain.width / 2 - 1, plain.y + plain.height / 2 - 1);
+		await page.keyboard.up('Shift');
+		assert.equal(await selected(page), 'B3:D3');
+		assert.deepEqual(told, ['pin many', 'pin one']);
+		// The rest of a pinned cell is a cell like any other: a press selects it, and no more.
+		await click(page, 'C6');
+		assert.equal(await selected(page), 'C6');
+		assert.deepEqual(told, ['pin many', 'pin one']);
+		// The pin being looked at is framed, though it is one cell.
+		await page.evaluate(() =>
+			editor.pins.set(editor.pins.peek().map((pin) => ({ ...pin, active: pin.id === 'one' })))
+		);
+		await page.locator('.ks-pin[data-active]').waitFor();
+		assert.equal(await frames.first().evaluate((el) => getComputedStyle(el).borderTopWidth), '1px');
+		await picture(page, 'pins-active');
+	});
+});
+
 // ── A phone ───────────────────────────────────────────────────────────────────────────────
 
 test('at a phone’s width the page still fits, a tap selects and the tools scroll', async () => {

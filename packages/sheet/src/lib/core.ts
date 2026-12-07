@@ -142,6 +142,7 @@ export {
 	type Entry,
 	type KeyInfo,
 	type Peer,
+	type Pin,
 	type Whole
 } from './core/editor.ts';
 

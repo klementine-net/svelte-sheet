@@ -13,6 +13,7 @@
 		SheetError,
 		type Editor,
 		type KindCell,
+		type Pin,
 		type Pos,
 		type Range,
 		type SheetErrorCode
@@ -59,6 +60,11 @@
 	 * washed, their cell ringed, their name on a flag that shows when they move and fades after
 	 * a moment (it stays while they type there).
 	 *
+	 * What the app has pinned to cells (`editor.pins`: a comment, a finding) shows as a flag in
+	 * the top right corner of its cells, with its label on it, and as a frame around a range. A
+	 * press on a flag selects the pin's cells and tells the app (`onpin`); the flag is the
+	 * pointer's way only, and what a screen reader hears of a pin is its title on its cells.
+	 *
 	 * Fills its parent: give the parent a size. The controls are the app's: the grid brings none.
 	 * A control that changes the sheet keeps the keys with the grid by not taking the focus (or
 	 * by calling `focus()` on the grid when it is done).
@@ -81,7 +87,8 @@
 		scheme = 'light',
 		autofocus = true,
 		around,
-		onrefused
+		onrefused,
+		onpin
 	}: {
 		editor: Editor;
 		/** The sheet's name for a screen reader. The grid's own word for itself when left out. */
@@ -99,6 +106,8 @@
 		 * room for the rows or columns it was to put in.
 		 */
 		onrefused?: (code: SheetErrorCode) => void;
+		/** A pin's flag was pressed (its cells are selected by then). */
+		onpin?: (pin: Pin) => void;
 	} = $props();
 
 	/** What a wrapper hands the grid's element: attributes, handlers, attachments. */
@@ -224,14 +233,43 @@
 				single: p.top === p.bottom && p.left === p.right
 			}))
 	);
+	// The pins on the part of the sheet in view: a pin is drawn where its top right cell is, so
+	// one that begins beyond the sheet this screen draws is not.
+	const shownPins = $derived(
+		editor.pins
+			.get()
+			.filter(
+				(pin) =>
+					pin.top < rows &&
+					pin.left < cols &&
+					pin.top < lastRow &&
+					pin.bottom >= firstRow &&
+					pin.left < lastCol &&
+					pin.right >= firstCol
+			)
+			.map((pin) => ({
+				pin,
+				box: box({
+					top: pin.top,
+					left: pin.left,
+					bottom: Math.min(rows - 1, pin.bottom),
+					right: Math.min(cols - 1, pin.right)
+				}),
+				range: pin.top !== pin.bottom || pin.left !== pin.right
+			}))
+	);
 	const anchorName = $derived(cellName(anchor));
 	const anchorText = $derived(editor.shown(anchor.row, anchor.col).text);
+	// What the selected cell is called: its name and what it shows, then what is pinned to it.
 	const anchorLabel = $derived(
-		!anchorText
-			? words.emptyCell(anchorName)
-			: editor.invalid(anchor.row, anchor.col)
-				? words.invalidCell(anchorName, anchorText)
-				: words.cell(anchorName, anchorText)
+		[
+			!anchorText
+				? words.emptyCell(anchorName)
+				: editor.invalid(anchor.row, anchor.col)
+					? words.invalidCell(anchorName, anchorText)
+					: words.cell(anchorName, anchorText),
+			...editor.pinsAt(anchor.row, anchor.col).flatMap((pin) => (pin.title ? [pin.title] : []))
+		].join(', ')
 	);
 
 	/** How tall what a kind opens may be, and how little room under a cell sends it above. */
@@ -317,6 +355,8 @@
 	/** What a press landed on, when it is a kind's own to take: its open picker, a button in its view. */
 	const PICKER = '.ks-picker';
 	const PRESSED = '.ks-view :is(button, [data-ks-press])';
+	/** A pin's flag: a press on it is the pin's. */
+	const FLAG = '.ks-pin-flag';
 	const within = (event: Event, selector: string) =>
 		event.target instanceof Element && event.target.closest(selector) !== null;
 
@@ -335,6 +375,8 @@
 		// half out of view would move away from under the pointer before the press is over.
 		// With Shift the press is for the selection, as on any cell, and the button is left alone.
 		if (within(event, PRESSED) && !event.shiftKey) return;
+		// A pin's flag takes the press itself too (`pinned`); with Shift it is the cell under it.
+		if (within(event, FLAG) && !event.shiftKey) return;
 		editor.select(posAt(event), event.shiftKey);
 		dragging = true;
 		body?.setPointerCapture(event.pointerId);
@@ -425,6 +467,17 @@
 		if (event.shiftKey) return event.stopPropagation();
 		editor.select(posAt(event));
 		focus();
+	}
+
+	/** A press on a pin's flag is done: its cells are selected, and the app is told. */
+	function pinned(event: MouseEvent, pin: Pin) {
+		// The press is the pin's alone: not a tap on the cell under it.
+		event.stopPropagation();
+		// With Shift the press stretched the selection, as on any cell.
+		if (event.shiftKey) return;
+		const now = editor.selectPin(pin.id);
+		focus();
+		if (now) onpin?.(now);
 	}
 
 	/** A cell that was opened with what is in it gets the caret after it. */
@@ -710,6 +763,34 @@
 								</span>
 							{/key}
 						</div>
+					</div>
+				{/each}
+				{#each shownPins as { pin, box: at, range } (pin.id)}
+					<!-- A pin: a frame around a range, or around the one being looked at, and its
+					     flag in the top right corner, which is the pointer's way to it. -->
+					<div
+						class="ks-pin"
+						data-range={range || undefined}
+						data-first={pin.top === 0 || undefined}
+						data-active={pin.active || undefined}
+						data-tone={pin.tone}
+						style:--ks-pin={pin.color}
+						style:left="{at.left}px"
+						style:top="{at.top}px"
+						style:width="{at.width}px"
+						style:height="{at.height}px"
+					>
+						<button
+							class="ks-pin-flag"
+							type="button"
+							tabindex="-1"
+							aria-hidden="true"
+							title={pin.title}
+							data-label={pin.label ? true : undefined}
+							onclick={(event) => pinned(event, pin)}
+						>
+							{pin.label ?? ''}
+						</button>
 					</div>
 				{/each}
 				{#if !single}

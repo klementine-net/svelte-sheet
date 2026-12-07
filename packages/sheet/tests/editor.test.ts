@@ -21,6 +21,7 @@ import {
 	type KindCell,
 	type KindProps,
 	type Peer,
+	type Pin,
 	type SheetRecord,
 	type Value
 } from '../src/lib/core.ts';
@@ -484,6 +485,36 @@ test('a copy made before a document was loaded is pasted as text, not as its old
 	editor.paste(text);
 	assert.equal(editor.input(3, 3), '2');
 	assert.equal(editor.styleOf(3, 3), undefined);
+});
+
+// ── Pins ──────────────────────────────────────────────────────────────────────────────────
+
+test('pins: what an app pinned to cells is a signal, found by cell, and selected by a press', () => {
+	const editor = screen();
+	const told: number[] = [];
+	editor.pins.listen(() => told.push(editor.pins.peek().length));
+	const one: Pin = { id: 'one', top: 1, left: 1, bottom: 1, right: 1, label: '1' };
+	const many: Pin = { id: 'many', top: 1, left: 1, bottom: 3, right: 2, title: 'Comment 2' };
+	editor.pins.set([one, many]);
+	assert.deepEqual(told, [2]);
+	// A cell is under every pin whose cells it is among, in the order they were given.
+	assert.deepEqual(editor.pinsAt(1, 1), [one, many]);
+	assert.deepEqual(editor.pinsAt(3, 2), [many]);
+	assert.deepEqual(editor.pinsAt(4, 2), []);
+	// A press selects the pin's cells, from its top left cell.
+	assert.equal(editor.selectPin('many'), many);
+	assert.equal(editor.rangeLabel, 'B2:C4');
+	assert.deepEqual(editor.anchor.peek(), { row: 1, col: 1 });
+	assert.equal(editor.selectPin('one'), one);
+	assert.equal(editor.rangeLabel, 'B2');
+	// No pin of that id: nothing is selected anew.
+	assert.equal(editor.selectPin('gone'), undefined);
+	assert.equal(editor.rangeLabel, 'B2');
+	// A pin is no part of the sheet: no record, no undo step, and a change to the sheet leaves it.
+	assert.equal(editor.store.snapshot().length, 0);
+	assert.equal(editor.history.canUndo.peek(), false);
+	type(editor, 'x');
+	assert.deepEqual(editor.pins.peek(), [one, many]);
 });
 
 // ── Signals ───────────────────────────────────────────────────────────────────────────────

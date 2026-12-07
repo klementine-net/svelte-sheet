@@ -4,8 +4,9 @@
  * a grid. A renderer reads from it and tells it what happened (a key, a press, text that
  * arrived); a script or a test calls the same methods, with no screen at all.
  *
- * What changes is held in signals (`anchor`, `focus`, `whole`, `editing`, `peers`): `.get()` reads and
- * is reactive where a renderer tracks reads, `.peek()` reads without tracking, `.set()` writes.
+ * What changes is held in signals (`anchor`, `focus`, `whole`, `editing`, `peers`, `pins`):
+ * `.get()` reads and is reactive where a renderer tracks reads, `.peek()` reads without
+ * tracking, `.set()` writes.
  * What is read from the sheet (`value`, `shown`, `drawn`, …) follows one signal, the sheet's
  * version, so a reader is told once per change, however many cells it looked at. The cells
  * themselves are read from an index kept beside the store (reading.ts), which takes in each
@@ -151,6 +152,33 @@ export type Peer = {
  */
 export type Whole = 'rows' | 'cols' | null;
 
+/**
+ * A pin on a cell or on a range: something an app has to show there (a comment, a finding, a
+ * question). The grid draws it, a flag in the top right corner of its cells and a frame around
+ * a range, and says when it is pressed. What a pin means is the app's, and so is where the pins
+ * come from: it sets `editor.pins`. A pin is no part of the sheet: it is in no record, no file
+ * and no undo step, and nothing that changes the sheet moves it.
+ */
+export type Pin = {
+	/** Which: the same for one pin as long as it is there. */
+	id: string;
+	/** Its cells, counted from zero: `top` to `bottom`, `left` to `right` (one cell where they meet). */
+	top: number;
+	left: number;
+	bottom: number;
+	right: number;
+	/** What stands on its flag: a number, a count. A plain corner when left out. */
+	label?: string;
+	/** What it is, in words: the flag's hint, and what a screen reader hears on its cells. */
+	title?: string;
+	/** How it stands, in the app's own word: the pin carries it as `data-tone`, for a stylesheet. */
+	tone?: string;
+	/** Its colour, as CSS (`#b7791f`, `var(--my-amber)`). The stylesheet's `--ks-pin` when left out. */
+	color?: string;
+	/** The one being looked at: its cells are framed, whether one or many. */
+	active?: boolean;
+};
+
 /** A sheet as it is saved: its records, and the version of their shape. */
 export type DocumentFile = { version: number; records: SheetRecord[] };
 
@@ -208,6 +236,8 @@ export class Editor {
 	readonly editing = atom<Entry | null>(null);
 	/** The other people in the sheet right now, for a grid to draw. The app sets them. */
 	readonly peers = atom<readonly Peer[]>([]);
+	/** What the app has pinned to cells and ranges, for a grid to draw. The app sets them. */
+	readonly pins = atom<readonly Pin[]>([]);
 	/**
 	 * The cell whose kind has something of its own open to pick from (a dropdown's list), or
 	 * null. A renderer shows the kind's picker at that cell.
@@ -581,6 +611,13 @@ export class Editor {
 		return rangeName(range);
 	}
 
+	/** The pins a cell is under, in the order the app gave them. */
+	pinsAt(row: number, col: number): readonly Pin[] {
+		return this.pins
+			.get()
+			.filter((pin) => row >= pin.top && row <= pin.bottom && col >= pin.left && col <= pin.right);
+	}
+
 	/** How many rows a grid shows: what is used and some room below, never past the sheet's edge. */
 	get rows(): number {
 		const used = this.#read().used;
@@ -783,6 +820,20 @@ export class Editor {
 		this.whole.set(null);
 		this.anchor.set({ row: 0, col: 0 });
 		this.focus.set(used ? { row: used.bottom, col: used.right } : { row: 0, col: 0 });
+	}
+
+	/**
+	 * A pin was pressed: its cells are selected, from its top left cell. Nothing where no pin
+	 * has that id. What else a press means is the app's (a grid tells it: `onpin`).
+	 */
+	selectPin(id: string): Pin | undefined {
+		const pin = this.pins.peek().find((one) => one.id === id);
+		if (!pin) return undefined;
+		this.select({ row: pin.top, col: pin.left });
+		if (pin.bottom !== pin.top || pin.right !== pin.left) {
+			this.select({ row: pin.bottom, col: pin.right }, true);
+		}
+		return pin;
 	}
 
 	// ── Typing ──────────────────────────────────────────────────────────────────────────────
