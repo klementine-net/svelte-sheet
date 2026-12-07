@@ -106,11 +106,11 @@ alignment, column widths, rows and columns put in and taken out, the clipboard.
 **Copy the example's.** The
 [spreadsheet example](https://github.com/klementine-net/svelte-sheet/tree/main/examples/spreadsheet/src/lib/ui)
 has a toolbar with undo and redo, bold and italic, alignment, number formats and
-decimal places, and a menu that puts rows and columns in and takes them out; a formula bar; a File menu that opens CSV, TSV and sheet files and downloads
-the sheet; and `Spreadsheet`, which puts them above the grid. The [demo](../../demo/) is that
-example. They are Svelte components on [bits-ui](https://bits-ui.com) (menus, hints and bars
-that work with a keyboard) and one plain stylesheet whose colours are a handful of properties.
-Copy the folder and make it yours. [Look and controls](../styling/) shows the seams.
+decimal places, and a menu that puts rows and columns in and takes them out; a formula bar; a
+File menu that opens CSV, TSV and sheet files and downloads the sheet; and `Spreadsheet`, which
+puts them above the grid. The [demo](../../demo/) is that example. They are Svelte components
+on [bits-ui](https://bits-ui.com) (menus, hints and bars that work with a keyboard) and one
+plain stylesheet whose colours are a handful of properties. Copy the folder and make it yours. [Look and controls](../styling/) shows the seams.
 
 ## Keep the sheet
 

@@ -133,7 +133,7 @@ Where a formula behaves differently from Sheets, beyond what is missing above:
 
 ## How it was checked
 
-In Node (`pnpm test`), 208 tests:
+In Node (`pnpm test`), 209 tests:
 
 - **The formula engine**: 63 tests, written against what Google Sheets does: operators and
   their order, coercions, every function, errors, circles, a chain down all 100,000 rows,
@@ -169,7 +169,7 @@ In Node (`pnpm test`), 208 tests:
   spliced the same way has it; a row that is gone keeps the place it had; two rows put in at
   one spot at one moment stand in the same order for both who put them in, and a third
   goes between them.
-- **Rows and columns**: 27 tests. On the sheet: a row put in moves what is below it and
+- **Rows and columns**: 28 tests. On the sheet: a row put in moves what is below it and
   writes one record; a row taken out takes its cells, a formula that named one reads
   `#REF!`, a range reaches what is left; columns the same, a width going with its column;
   rows and columns moved; `sheet_full`; a cell's id and where it stands; that nothing typed
@@ -181,7 +181,8 @@ In Node (`pnpm test`), 208 tests:
   it. On the editor: rows put in at the selection, as many as it has, each one undo step;
   the selection, an entry being typed and an open list staying with their cells when
   someone else puts a row in; what was copied pasted as it stands now; a graph's range
-  following its cells. Last, two editors are taken through the same 1,500 steps by chance
+  following its cells; a graph and a file saved by the version before, read as they are (that
+  graph's range stays words until it is set again). Last, two editors are taken through the same 1,500 steps by chance
   (everything a person does, rows and columns put in, taken out and moved among it), one on
   a fresh sheet, one on a sheet whose rows and columns were put in, taken out and moved
   while it was still empty: after every step both read the same by place (cells, what is

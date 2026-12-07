@@ -950,6 +950,64 @@ test('the cells a graph draws are its cells, wherever they stand', () => {
 	assert.deepEqual(again.kindOf(1, 2)?.props, { trend: true, range: 'A3:A3' });
 });
 
+test('a graph saved before rows had names still draws, and is kept on its cells once its range is set again', () => {
+	// What the version before wrote: a file of version 1, the graph's range among its settings.
+	const { records } = parseSheetFile({
+		format: 'svelte-sheet',
+		title: 'Before',
+		version: 1,
+		cells: {
+			A1: 1,
+			A2: 2,
+			A3: 3,
+			B1: '=SUM(A1:A3)',
+			D1: { input: '', kind: 'sparkline', props: { range: 'A1:A3', trend: true } }
+		}
+	});
+	for (const record of records) assert.deepEqual(checkRecord(record), record);
+	const editor = new Editor({ records, locale: 'en' });
+	const drawn = () =>
+		editor.values(String((editor.kindOf(0, 3)?.props as { range: string }).range)).flat();
+	assert.deepEqual(editor.kindOf(0, 3), {
+		kind: 'sparkline',
+		props: { range: 'A1:A3', trend: true }
+	});
+	assert.equal(editor.entryOf(0, 3), '=SPARKLINE(A1:A3)');
+	assert.equal(editor.invalid(0, 3), false);
+	assert.deepEqual(drawn(), [1, 2, 3]);
+	// A row is put in. The formula is kept on its cells; that graph's range is words still,
+	// and reads what stands there now. Its record is as it was.
+	const before = editor.sheet.cell(0, 3);
+	editor.select({ row: 1, col: 0 });
+	editor.insertRows('above');
+	editor.sheet.setInput(1, 0, '7');
+	assert.equal(editor.input(0, 1), '=SUM(A1:A4)');
+	assert.equal(editor.sheet.cell(0, 3), before);
+	assert.equal(editor.entryOf(0, 3), '=SPARKLINE(A1:A3)');
+	assert.deepEqual(drawn(), [1, 7, 2]);
+	// A copy of it names the same cells, where a graph kept on its cells moves its range along.
+	editor.select({ row: 0, col: 3 });
+	const text = editor.copy();
+	editor.select({ row: 1, col: 4 });
+	editor.paste(text);
+	assert.deepEqual(editor.kindOf(1, 4)?.props, { range: 'A1:A3', trend: true });
+	// Its range set again, here by what the formula bar takes, is kept on its cells from then.
+	editor.select({ row: 0, col: 3 });
+	editor.startEditing('bar');
+	editor.type('=SPARKLINE(A1:A4)', 'bar');
+	editor.commit();
+	assert.deepEqual(editor.sheet.cell(0, 3)?.props, { trend: true });
+	assert.equal(typeof editor.sheet.cell(0, 3)?.refs?.range, 'string');
+	editor.select({ row: 0, col: 0 });
+	editor.insertRows('above');
+	assert.deepEqual(editor.kindOf(1, 3)?.props, { trend: true, range: 'A2:A5' });
+	// A file of the version before is read; one of a version to come is not.
+	assert.throws(
+		() => parseSheetFile({ format: 'svelte-sheet', title: 'x', version: 3, cells: {} }),
+		(error) => error instanceof SheetError && error.code === 'file_invalid'
+	);
+});
+
 test('the editor says who a cell is, and where it stands now', () => {
 	const editor = screen({ B2: 'here' });
 	const id = editor.cellId(1, 1);

@@ -4,10 +4,10 @@
 
 svelte-sheet is a spreadsheet for Svelte: the engine of one, and a grid to put it on a page.
 You type into cells, write formulas that work out as you type, show numbers the reader's way,
-undo, copy and paste, put rows and columns in and take them out, and open and save files. A cell can be a box to tick, a list to pick
-from or a small graph, and your app can write [kinds of cells](./kinds/) of its own. A sheet's
-cells are records in a store, so a sheet is saved and synced cell by cell, and a person and a
-script can work in the same one.
+undo, copy and paste, put rows and columns in and take them out, and open and save files. A
+cell can be a box to tick, a list to pick from or a small graph, and your app can write
+[kinds of cells](./kinds/) of its own. A sheet's cells are records in a store, so a sheet is
+saved and synced cell by cell, and a person and a script can work in the same one.
 
 The engine is plain TypeScript. It runs without Svelte and without a browser, so a server, a
 test or an AI agent's tool reads and changes the same sheet the screen shows, with the same

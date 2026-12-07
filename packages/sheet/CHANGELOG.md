@@ -52,8 +52,9 @@ What changes for an app on 0.3.0:
   `static references`, and is handed its settings with the ranges as they read now.
   `Editor.setKind` and `Editor.kindOf` take and give such a setting among the others, as
   before; on the record it is in `refs`, and `Sheet.setKind` takes it as a fourth argument.
-  A graph that 0.3.0 saved, its range in `props`, still draws; the range follows its cells
-  once it is set again.
+  A graph that 0.3.0 saved, its range in `props`, still draws. Its range is words until it
+  is set again: it reads the cells that stand there now, and a copy of it names the same
+  cells. Set again, in the formula bar or with `setKind`, it is kept on its cells.
 - `recordName` takes the sheet first, `recordName(sheet, id)`, and `byRow` takes every
   record of a sheet, not its cells alone: both need the rows' records to say where a cell
   stands.
