@@ -11,6 +11,8 @@
 	import opsCode from '../examples/scripts/ops.ts?highlight';
 	import read from '../examples/scripts/read.ts';
 	import readCode from '../examples/scripts/read.ts?highlight';
+	import rows from '../examples/scripts/rows.ts';
+	import rowsCode from '../examples/scripts/rows.ts?highlight';
 	import type_ from '../examples/scripts/type.ts';
 	import typeCode from '../examples/scripts/type.ts?highlight';
 	import undo from '../examples/scripts/undo.ts';
@@ -56,10 +58,21 @@
 </p>
 <Runner code={formatCode} run={() => format(editor)} />
 
+<h2>Put a row in</h2>
+<p>
+	<code>insertRows</code> and <code>insertCols</code> put in as many empty rows or columns as the
+	selection has; <code>deleteRows</code> and <code>deleteCols</code> take the selection's out. What
+	is below moves down and every formula keeps pointing at its cells, without one of them being written
+	again: the sum of the units reaches over the new row because the row went into its range.
+</p>
+<Runner code={rowsCode} run={() => rows(editor)} />
+
 <h2>Take an edit as data</h2>
 <p>
-	<code>applySheetOps</code> takes an edit that nobody has checked yet, by address and with typed values,
-	and carries it out or refuses it with a code. It answers the records it changed, to save or to send.
+	<code>applySheetOps</code> takes an edit that nobody has checked yet, by address and with typed
+	values, and carries it out or refuses it with a code. It answers the records it changed, to save
+	or to send. An edit can take rows and columns out and put them in as well (<code>delete</code>,
+	<code>insert</code>), before anything else it does.
 </p>
 <Runner code={opsCode} run={() => ops(editor)} />
 
@@ -72,8 +85,8 @@
 
 <h2>Undo</h2>
 <p>
-	Everything done through the editor is one step. The first and the fourth example write to the
-	sheet directly, so they mark the history themselves.
+	Everything done through the editor is one step. The first example and the one before last write
+	to the sheet directly, so they mark the history themselves.
 </p>
 <Runner code={undoCode} run={() => undo(editor)} />
 

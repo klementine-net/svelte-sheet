@@ -4,8 +4,8 @@ import { applySheetOps, type Editor } from '@klementine/svelte-sheet';
 export default function run(editor: Editor) {
 	editor.history.mark();
 	const { put, remove } = applySheetOps(editor.sheet, {
-		write: [{ at: 'A6', rows: [['Average price', null, null, '=ROUND(D4/B4, 2)']] }],
-		format: [{ range: 'D6', format: 'eur' }],
+		write: [{ at: 'A7', rows: [['Average price', null, null, '=ROUND(D5/B5, 2)']] }],
+		format: [{ range: 'D7', format: 'eur' }],
 		widths: { A: 150 }
 	});
 	editor.history.mark();

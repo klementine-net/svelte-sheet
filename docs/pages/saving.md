@@ -44,7 +44,9 @@ editor.loadDocument(records); // what storage held: not an undo step, announced 
 
 A cell is one record, so a change is a few records, never the whole sheet. That is what a
 server wants: one row per record, and two people who write different cells both keep their
-work.
+work. A row or a column that is put in, moved or taken out is one record as well (`row:…`,
+`col:…`): no cell is written again for it, so someone who types below a row while another puts
+that row in finds the edit in its cell.
 
 ```ts
 import { checkRecord, Editor } from '@klementine/svelte-sheet';
@@ -100,6 +102,11 @@ The flag fades a moment after they move; `writing: true` keeps it while they typ
 user has selected, to send to the others, is `editor.anchor` and `editor.focus`: signals with a
 `listen` of their own.
 
+A place is only good until a row is put in above it. Send who the cell is instead:
+`editor.cellId(row, col)` is the id of the cell that stands at a place, and on the other side
+`editor.where(id)` is where that cell stands now (undefined once its row or column is gone).
+The same goes for anything an app pins to a cell, like a comment.
+
 ## Agents and scripts
 
 A script or an AI agent's tool changes the same sheet through `applySheetOps`: an edit as
@@ -110,6 +117,8 @@ and answers the records it changed, to save or to send:
 import { applySheetOps, readSheet, sheetErrors } from '@klementine/svelte-sheet/core';
 
 const { put, remove } = applySheetOps(sheet, {
+	delete: ['12:14'], // rows 12 to 14 out, as the sheet stands before the edit
+	insert: [{ rows: 1, before: 2 }], // then an empty row in front of the second
 	write: [
 		{
 			at: 'A1',
@@ -145,7 +154,7 @@ The sheet file is plain JSON by address, made to be read without this library:
 {
 	"format": "svelte-sheet",
 	"title": "Shopping",
-	"version": 1,
+	"version": 2,
 	"cells": {
 		"A1": "Flour",
 		"B1": 1.5,
@@ -157,7 +166,9 @@ The sheet file is plain JSON by address, made to be read without this library:
 ```
 
 A cell with a style or a [kind](../kinds/) is written as an object. Its value is its `input`
-either way, so a reader that knows no kinds can leave `kind` and `props` out.
+either way, so a reader that knows no kinds can leave `kind`, `props` and `refs` (the cells a
+kind's settings name) out. A file is the sheet as it reads, every cell by where it stands: that
+a row was once put in is not in it, and a sheet read from a file is an untouched one again.
 
 CSV out is the values as worked out, never the formulas; text that another program would run
 as a formula gets a leading apostrophe. For CSV in, `delimiterOf` finds the separator (a comma,
@@ -177,3 +188,4 @@ the message is English prose for whoever asked. Show your own words by the code.
 | `kind_unknown`  | a cell was to get a kind that no plugin of the editor brought                    |
 | `kind_invalid`  | a kind's name or settings are not data a record holds, or the kind refuses them  |
 | `value_invalid` | a value was written through a cell's kind, and the kind does not hold it         |
+| `sheet_full`    | a row or a column was to be put in, and the last ones have something in them     |

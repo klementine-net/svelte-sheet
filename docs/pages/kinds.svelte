@@ -71,8 +71,8 @@
 				<td>
 					A line of the range's numbers, with a wash under it. The formula bar shows <code>
 						=SPARKLINE(B2:E2)
-					</code> and takes a new range; typed into a plain cell, that makes a graph. Copied, its range
-					moves along.
+					</code> and takes a new range; typed into a plain cell, that makes a graph. Its range is its
+					cells wherever they stand: a row put in above moves it along, and so does a copy.
 				</td>
 			</tr>
 		</tbody>
@@ -183,11 +183,12 @@ const editor = new Editor({ plugins: [...defaultPlugins, ratingPlugin] });
 				<td>it stands as usual</td>
 			</tr>
 			<tr>
-				<td><code>shift(props, dRow, dCol)</code></td>
+				<td><code>static references</code></td>
 				<td>
-					the settings of a copy that lands somewhere else, for a kind that names other cells
+					the settings that name other cells, like <code>['range']</code>, for the sheet to keep
+					on those cells
 				</td>
-				<td>the same settings</td>
+				<td>no setting names cells</td>
 			</tr>
 		</tbody>
 	</table>
@@ -279,15 +280,25 @@ const editor = new Editor({
 <p>
 	A view may read any cell: <code>editor.value(row, col)</code>, or
 	<code>editor.values('B2:E2')</code> for a range, row by row. Both are reactive in a view, so the
-	cell is drawn again when what it reads changes. A kind whose settings name cells should move them
-	when the cell is copied, the way a formula's references move; <code>shift</code> is where it does,
-	and <code>shiftRange</code> does the arithmetic:
+	cell is drawn again when what it reads changes. A kind whose settings name cells says which ones
+	do:
 </p>
 <pre class="code"><code
-		>{`override shift({ range }: SparklineProps, dRow: number, dCol: number) {
-	return { range: shiftRange(range, dRow, dCol) ?? range };
+		>{`class SparklineCellUtil extends CellUtil<SparklineProps> {
+	static override kind = 'sparkline';
+	static override references = ['range'];
+	// …
 }`}</code
 	></pre>
+<p>
+	The editor then keeps those settings apart from the others in the cell's record (<code>refs</code>
+	beside <code>props</code>), and the sheet keeps them on their cells the way it keeps a formula's
+	references: through rows and columns put in and taken out, and moved along when the cell is
+	copied. The kind does nothing for it. It gets the range among its settings, by where the cells
+	stand now, and <code>editor.setKind('sparkline', &#123; range: 'B2:E2' &#125;)</code>
+	takes it the same way. A range of which every cell was taken out reads <code>#REF!</code>, so
+	<code>checkProps</code> has to take that text.
+</p>
 
 <h2>What the formula bar shows</h2>
 <p>

@@ -4,7 +4,7 @@
 
 svelte-sheet is a spreadsheet for Svelte: the engine of one, and a grid to put it on a page.
 You type into cells, write formulas that work out as you type, show numbers the reader's way,
-undo, copy and paste, and open and save files. A cell can be a box to tick, a list to pick
+undo, copy and paste, put rows and columns in and take them out, and open and save files. A cell can be a box to tick, a list to pick
 from or a small graph, and your app can write [kinds of cells](./kinds/) of its own. A sheet's
 cells are records in a store, so a sheet is saved and synced cell by cell, and a person and a
 script can work in the same one.
@@ -26,7 +26,7 @@ and the core also comes on its own:
 | `@klementine/svelte-sheet`      | everything for a Svelte app: the grid, and the whole engine                                                   |
 | `@klementine/svelte-sheet/core` | the engine alone: the sheet, the formulas, the files and the editor, in plain TypeScript with no UI framework |
 
-[How it is built](./concepts/) explains the engine in five ideas.
+[How it is built](./concepts/) explains the engine in six ideas.
 
 ## Where it stands
 
@@ -42,7 +42,7 @@ and the core also comes on its own:
   the formula bar and the menus you build in your own design: on the editor, or by adapting the
   ones in the spreadsheet example. [Getting started](./start/) shows both.
 - **A small spreadsheet.** 33 functions, 100,000 rows by 702 columns, one sheet per file. No
-  dates, no charts, no sorting, no inserting rows.
+  dates, no charts, no sorting.
 - **No sync in the box.** Every change is announced as a diff of records with where it came
   from, and the library sends nothing anywhere. A sync is a listener you write;
   [Saving and syncing](./saving/) shows the seam.
