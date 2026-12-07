@@ -32,6 +32,12 @@ and columns in and take them out.
 What changes for an app on 0.4.0:
 
 - **A press on a row's number or a column's letter now selects.** It did nothing before.
+- **A right-click now selects, in every grid.** With a menu around the grid or without one,
+  a right-click keeps an entry that is being typed and selects what it landed on, unless
+  that is selected already. It did nothing before; the browser's own menu still opens where
+  the app puts none.
+- **`editor.key()` can throw `sheet_full`.** It never threw before. `Grid` catches it and
+  tells `onrefused`; an app that hands keys to `editor.key` itself catches it too.
 - **`editor.range` can reach across the whole sheet.** With whole rows selected it runs from
   column A to the sheet's last column, and with whole columns from row 1 to the last row;
   `rangeLabel` reads `3:5` or `B:D`. A control that goes through `editor.range` cell by cell

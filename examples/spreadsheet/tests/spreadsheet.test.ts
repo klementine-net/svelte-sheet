@@ -1271,6 +1271,14 @@ test('the menu opens from the keys too, for what is selected', async () => {
 		);
 		assert.equal(await selected(page), 'B5:C6');
 		assert.equal(await gridHasKeys(page), true);
+		// The menu key does the same, and Escape hands the keys back with nothing changed.
+		await page.keyboard.press('ContextMenu');
+		await menuOpen(page);
+		assert.equal((await menuRows(page))[0], 'Insert 2 rows above');
+		await page.keyboard.press('Escape');
+		await menu.waitFor({ state: 'detached' });
+		assert.equal(await selected(page), 'B5:C6');
+		assert.equal(await gridHasKeys(page), true);
 	});
 });
 
@@ -1325,7 +1333,7 @@ test('with whole rows or columns selected, keys put as many in and take them out
 });
 
 test(
-	'on a touch screen a tap on a number selects the row, and a long press opens the menu',
+	'on a touch screen a long press opens the menu, on a cell and on a row’s number',
 	// A finger held down is sent through Chrome's own protocol: the test tool has only a tap.
 	{ skip: BROWSER !== 'chrome' && 'a long press is sent through Chrome’s own protocol' },
 	async () => {
@@ -1343,9 +1351,6 @@ test(
 				await menu.waitFor();
 				await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 			};
-			const three = await headPoint(page, '3');
-			await page.touchscreen.tap(three.x, three.y);
-			assert.equal(await selected(page), '3:3');
 			// A long press on a cell: the cell under the finger, and the menu.
 			await hold(await point(page, 'A5'));
 			assert.equal(await selected(page), 'A5');
@@ -2277,6 +2282,13 @@ test('at a phone’s width the page still fits, a tap selects and the tools scro
 		await page.touchscreen.tap(b3.x, b3.y);
 		assert.equal(await selected(page), 'B3');
 		assert.equal(await page.locator('.ks-entry.ks-open').count(), 0);
+		// A tap on a row's number selects the whole row, and a tap on a cell is a cell again.
+		const four = await headPoint(page, '4');
+		await page.touchscreen.tap(four.x, four.y);
+		assert.equal(await selected(page), '4:4');
+		assert.deepEqual(await wholeHeads(page), ['4']);
+		await page.touchscreen.tap(b3.x, b3.y);
+		assert.equal(await selected(page), 'B3');
 		// A finger moves the sheet.
 		const root = page.locator('.ks-root');
 		await root.evaluate((el) => el.scrollBy(0, 300));
