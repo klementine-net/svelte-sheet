@@ -345,7 +345,7 @@
 	});
 
 	/** The cell under the pointer. */
-	function posAt(event: MouseEvent): Pos {
+	function posAt(event: { clientX: number; clientY: number }): Pos {
 		const rect = body!.getBoundingClientRect();
 		const x = event.clientX - rect.left;
 		const y = event.clientY - rect.top;
@@ -359,9 +359,22 @@
 	const FLAG = '.ks-pin-flag';
 	const within = (event: Event, selector: string) =>
 		event.target instanceof Element && event.target.closest(selector) !== null;
+	/**
+	 * The cell an event is on: the one under the pointer, or, on a pin's flag, the cell the flag
+	 * stands on (the top right one of its pin). A flag with a label reaches over the line into
+	 * the row above, where the pointer's place would say the wrong row.
+	 */
+	function cellAt(event: MouseEvent): Pos {
+		const flag = event.target instanceof Element ? event.target.closest(FLAG) : null;
+		const pin = flag?.parentElement?.getBoundingClientRect();
+		return pin ? posAt({ clientX: pin.right - 1, clientY: pin.top + 1 }) : posAt(event);
+	}
 
 	// A press selects a cell (with Shift, up to it); dragging stretches the selection.
 	let dragging = false;
+	/** When a finger came down on a pin's flag, and how long one may stay to have tapped it. */
+	let held: number | null = null;
+	const TAP_MS = 500;
 	function onpointerdown(event: PointerEvent) {
 		if (event.button !== 0) return;
 		// A press in the open cell is for its caret.
@@ -375,9 +388,16 @@
 		// half out of view would move away from under the pointer before the press is over.
 		// With Shift the press is for the selection, as on any cell, and the button is left alone.
 		if (within(event, PRESSED) && !event.shiftKey) return;
-		// A pin's flag takes the press itself too (`pinned`); with Shift it is the cell under it.
-		if (within(event, FLAG) && !event.shiftKey) return;
-		editor.select(posAt(event), event.shiftKey);
+		// A pin's flag takes the press itself too (`pinned`); with Shift it is the cell it stands on.
+		if (within(event, FLAG) && !event.shiftKey) {
+			// A finger may stay down for a menu (a long press, where an app put one around the
+			// grid): the menu is for the flag's cell, as after a right-click, and only a tap
+			// presses the pin.
+			held = event.pointerType === 'touch' ? event.timeStamp : null;
+			if (held !== null) editor.selectForMenu(cellAt(event));
+			return;
+		}
+		editor.select(cellAt(event), event.shiftKey);
 		dragging = true;
 		body?.setPointerCapture(event.pointerId);
 		focus();
@@ -429,7 +449,8 @@
 		// menu is for what is selected.
 		if (event.target === entry) return editor.selectForMenu({});
 		const target = event.target instanceof Element ? event.target : null;
-		const pos = posAt(event);
+		// On a pin's flag the menu is for the cell the flag stands on.
+		const pos = cellAt(event);
 		if (target?.closest('.ks-row-heads')) editor.selectForMenu({ row: pos.row });
 		else if (target?.closest('.ks-col-heads')) editor.selectForMenu({ col: pos.col });
 		else if (target?.closest('.ks-body')) editor.selectForMenu(pos);
@@ -475,6 +496,10 @@
 		event.stopPropagation();
 		// With Shift the press stretched the selection, as on any cell.
 		if (event.shiftKey) return;
+		// A finger that stayed down asked for a menu, not for the pin.
+		const long = held !== null && event.timeStamp - held >= TAP_MS;
+		held = null;
+		if (long) return;
 		const now = editor.selectPin(pin.id);
 		focus();
 		if (now) onpin?.(now);
@@ -693,8 +718,11 @@
 					if (event.target !== entry) event.preventDefault();
 				}}
 				ondblclick={(event) => {
-					// Two presses on a kind's button are two presses, not a wish to type.
-					if (!within(event, PICKER) && !within(event, PRESSED)) openCell();
+					// Two presses on a kind's button, or on a pin's flag, are two presses, not a wish
+					// to type.
+					if (!within(event, PICKER) && !within(event, PRESSED) && !within(event, FLAG)) {
+						openCell();
+					}
 				}}
 			>
 				{#each columns as col (col)}

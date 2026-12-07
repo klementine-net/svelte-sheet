@@ -1340,7 +1340,7 @@ test('with whole rows or columns selected, keys put as many in and take them out
 });
 
 test(
-	'on a touch screen a long press opens the menu, on a cell and on a row’s number',
+	'on a touch screen a long press opens the menu, on a cell, a row’s number and a pin’s flag',
 	// A finger held down is sent through Chrome's own protocol: the test tool has only a tap.
 	{ skip: BROWSER !== 'chrome' && 'a long press is sent through Chrome’s own protocol' },
 	async () => {
@@ -1379,6 +1379,21 @@ test(
 				'Insert row below',
 				'Delete row'
 			]);
+			// A long press on a pin's flag: the cell the flag stands on, and no press of the pin.
+			const item2 = (await page.getByRole('menuitem', { name: 'Insert row below' }).boundingBox())!;
+			await page.touchscreen.tap(item2.x + 20, item2.y + item2.height / 2);
+			await menu.waitFor({ state: 'detached' });
+			const told: string[] = [];
+			page.on('console', (message) => {
+				if (message.text().startsWith('pin ')) told.push(message.text());
+			});
+			await page.evaluate(() =>
+				editor.pins.set([{ id: 'one', top: 7, left: 0, bottom: 7, right: 0, label: '1' }])
+			);
+			const flag = (await page.locator('.ks-pin-flag').boundingBox())!;
+			await hold({ x: flag.x + flag.width / 2, y: flag.y + 2 });
+			assert.equal(await selected(page), 'A8');
+			assert.deepEqual(told, []);
 		});
 	}
 );
@@ -2343,6 +2358,49 @@ test('what the app pinned shows on its cells; a press on a flag selects them and
 	});
 });
 
+test('on a pin’s flag, Shift and a right-click mean the cell it stands on, and two presses open nothing', async () => {
+	await on(DESK, async (page) => {
+		const told: string[] = [];
+		page.on('console', (message) => {
+			if (message.text().startsWith('pin ')) told.push(message.text());
+		});
+		await page.evaluate(() =>
+			editor.pins.set([{ id: 'one', top: 2, left: 1, bottom: 2, right: 1, label: '1' }])
+		);
+		const flag = page.locator('.ks-pin-flag');
+		await flag.waitFor();
+		// The flag's tab lies on the line above B3: its upper half is over row 2.
+		const box = (await flag.boundingBox())!;
+		const b3 = await point(page, 'B3');
+		const upper = { x: box.x + box.width / 2, y: box.y + 2 };
+		assert.ok(upper.y < b3.y - 15, 'the upper half of the flag is above its cell');
+		// With Shift the press stretches the selection to the flag's cell, not to the row above.
+		await click(page, 'A5');
+		await page.keyboard.down('Shift');
+		await page.mouse.click(upper.x, upper.y);
+		await page.keyboard.up('Shift');
+		assert.equal(await selected(page), 'A3:B5');
+		assert.deepEqual(told, []);
+		// A right-click opens the menu for the flag's cell, and tells the app of no press.
+		await click(page, 'D6');
+		await page.mouse.click(upper.x, upper.y, { button: 'right' });
+		await menuOpen(page);
+		assert.equal(await selected(page), 'B3');
+		assert.equal((await menuRows(page))[0], 'Insert row above');
+		assert.deepEqual(told, []);
+		await picture(page, 'pin-menu');
+		await page.keyboard.press('Escape');
+		await page.locator('.sp-menu').waitFor({ state: 'detached' });
+		// Two presses on a flag are two presses: the cell is not opened for typing.
+		await click(page, 'D6');
+		await page.mouse.dblclick(upper.x, upper.y);
+		assert.deepEqual(told, ['pin one', 'pin one']);
+		assert.equal(await selected(page), 'B3');
+		assert.equal(await page.evaluate(() => editor.editing.peek()), null);
+		assert.equal(await gridHasKeys(page), true);
+	});
+});
+
 // ── A phone ───────────────────────────────────────────────────────────────────────────────
 
 test('at a phone’s width the page still fits, a tap selects and the tools scroll', async () => {
@@ -2389,6 +2447,19 @@ test('at a phone’s width the page still fits, a tap selects and the tools scro
 		assert.deepEqual(await wholeHeads(page), ['4']);
 		await page.touchscreen.tap(b3.x, b3.y);
 		assert.equal(await selected(page), 'B3');
+		// A tap on a pin's flag presses the pin: its cells are selected, and the app is told.
+		const told: string[] = [];
+		page.on('console', (message) => {
+			if (message.text().startsWith('pin ')) told.push(message.text());
+		});
+		await page.evaluate(() =>
+			editor.pins.set([{ id: 'one', top: 4, left: 0, bottom: 5, right: 1, label: '1' }])
+		);
+		const flag = (await page.locator('.ks-pin-flag').boundingBox())!;
+		await page.touchscreen.tap(flag.x + flag.width / 2, flag.y + flag.height / 2);
+		assert.equal(await selected(page), 'A5:B6');
+		assert.deepEqual(told, ['pin one']);
+		await page.touchscreen.tap(b3.x, b3.y);
 		// A finger moves the sheet.
 		const root = page.locator('.ks-root');
 		await root.evaluate((el) => el.scrollBy(0, 300));

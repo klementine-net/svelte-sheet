@@ -134,7 +134,7 @@ Where a formula behaves differently from Sheets, beyond what is missing above:
 
 ## How it was checked
 
-In Node (`pnpm test`), 222 tests:
+In Node (`pnpm test`), 223 tests:
 
 - **The formula engine**: 63 tests, written against what Google Sheets does: operators and
   their order, coercions, every function, errors, circles, a chain down all 100,000 rows,
@@ -148,11 +148,12 @@ In Node (`pnpm test`), 222 tests:
   settings are refused (`kind_invalid`), the trip into a file and back, CSV unchanged by a
   kind, a kind synced between an app that has it and one that has not, and a range's name
   moved like a formula's references.
-- **The editor**: 58 tests drive it as the grid and a toolbar do, on the source with no Svelte
+- **The editor**: 59 tests drive it as the grid and a toolbar do, on the source with no Svelte
   and no browser: typing and keeping an entry, the selection, every key, the reader's
   language, formats, copy, cut and paste, undo steps, a document loaded whole, the cells of
-  the columns in view, pins found by cell and selected as a press does, and that a reader of
-  the sheet follows one signal however many cells it looked at. Eight are whole rows and columns: selected by number, letter and key and
+  the columns in view, pins found by cell and selected as a press does (on whole rows too,
+  which a pressed pin makes cells again), and that a reader of the sheet follows one signal
+  however many cells it looked at. Eight are whole rows and columns: selected by number, letter and key and
   stretched; everything that makes them cells again (a press, an arrow, typing, a paste, a
   list opened, a document loaded); what a right-click selects and what it leaves selected;
   the keys that put them in and take them out, what a Mac makes of those keys, and
@@ -207,7 +208,7 @@ In Node (`pnpm test`), 222 tests:
   a marked cell, a kind without a view and a kind nobody brought, whole rows and columns with
   their numbers and letters marked, and a grid rendered by what an app put around it.
 
-In a browser (`pnpm test:browser`), 39 tests work the built example in Chrome, with a pointer
+In a browser (`pnpm test:browser`), 40 tests work the built example in Chrome, with a pointer
 and keys, and save pictures of what they saw to `pictures/`. All but two pass in Firefox, where
 they run only when asked for (`pnpm test:browsers`), and the two are not run there: the long
 press, which is sent through Chrome's own protocol, and the menu opened from the keys, because
@@ -274,13 +275,17 @@ follows them:
   colour, a labelled flag on the line above its cell and inside it in the first row; a press on
   a flag selects the pin's cells, tells the app and leaves the keys with the grid; with Shift
   it stretches the selection and tells nothing; the rest of a pinned cell is pressed as any
-  cell.
+  cell. A labelled flag reaches over the line into the row above: a press with Shift and a
+  right-click on that part mean the flag's own cell all the same, the menu opens for it and
+  the app is told of no press; two presses on a flag are two presses and open no cell.
 - **A phone's width** (the browser's emulation of a touch screen): the page fits, the tools
   scroll sideways and are larger, a tap selects, two taps open a cell. A tap on the cell beside
   it first, or a second tap a moment later, do not. A tap ticks a box, two taps tick and
   untick it and open no cell; a tap on a caret opens the list on the screen, with rows 40 px
   high, and a tap picks from it; a tap on a star gives that many. A tap on a row's number selects the
-  row; a finger held on a cell or on a number opens the menu there, which names no keys.
+  row; a finger held on a cell or on a number opens the menu there, which names no keys. A
+  tap on a pin's flag presses the pin; a finger held on it opens the menu for the flag's cell
+  and presses no pin (held: in Chrome's emulation alone).
 - **A grid with almost no room**: a cell wider or taller than the grid is shown from its
   start, and the sheet is not scrolled when it appears.
 - **A sheet of 12,000 cells** (1,000 rows by 12 columns, a twelfth of them formulas, and one

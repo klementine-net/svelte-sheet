@@ -517,6 +517,24 @@ test('pins: what an app pinned to cells is a signal, found by cell, and selected
 	assert.deepEqual(editor.pins.peek(), [one, many]);
 });
 
+test('pins: a pin lies on whole rows as on any range, and a pressed pin makes the selection cells', () => {
+	const editor = screen();
+	editor.selectRows(2);
+	// Whole rows are a range across the sheet: a pin takes it as it is.
+	const row: Pin = { id: 'row', ...editor.range };
+	const cell: Pin = { id: 'cell', top: 1, left: 1, bottom: 1, right: 1 };
+	editor.pins.set([row, cell]);
+	assert.deepEqual(editor.pinsAt(2, 701), [row]);
+	assert.deepEqual(editor.pinsAt(3, 0), []);
+	// A press on a pin selects cells, whatever was selected: whole rows are whole no more.
+	assert.equal(editor.selectPin('cell'), cell);
+	assert.deepEqual([editor.rangeLabel, editor.whole.peek()], ['B2', null]);
+	editor.selectCols(0);
+	assert.equal(editor.selectPin('row'), row);
+	assert.deepEqual([editor.rangeLabel, editor.whole.peek()], ['A3:ZZ3', null]);
+	assert.deepEqual(editor.anchor.peek(), { row: 2, col: 0 });
+});
+
 // ── Signals ───────────────────────────────────────────────────────────────────────────────
 
 test('the selection, the entry and the others are signals: read, written, listened to', () => {
