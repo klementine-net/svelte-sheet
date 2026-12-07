@@ -1,5 +1,53 @@
 # Changelog
 
+## Unreleased
+
+Whole rows and whole columns are selected, a menu can go around the grid, and keys put rows
+and columns in and take them out.
+
+- **Whole rows and columns.** A press on a row's number selects the whole row and a press on
+  a column's letter the whole column; with Shift, or dragged, up to it. From the keys:
+  Shift Space makes the selection's rows whole rows, Ctrl Space its columns whole columns,
+  and Shift with an arrow stretches them. On the editor: `selectRows(row, extend?)`,
+  `selectCols(col, extend?)`, and the signal `whole` (`'rows'`, `'cols'` or `null`). The
+  anchor stays the cell that takes what is typed, and anything that means a cell (a press on
+  one, an arrow, typing, a paste) makes the selection cells again.
+- **Keys for rows and columns.** With whole rows or whole columns selected, Ctrl Alt = (⌘ ⌥ =
+  on a Mac) puts as many in before them and Ctrl Alt − takes them out, each one undo step.
+  With cells selected the two keys are not the editor's: they could mean rows or columns.
+  Ctrl Shift Space selects everything used, as Ctrl A does. `KeyInfo` has `alt`.
+- **A menu around the grid.** `Grid` takes `around`: a snippet that gets the grid and renders
+  it, handing over the attributes and handlers it wants on the grid's element (a context
+  menu's trigger). A right-click selects what it landed on before any menu opens, unless it
+  is selected already: the cell, or the whole row or column on a number or a letter
+  (`editor.selectForMenu`). In a cell that is open for typing, and in a dropdown's open
+  list, the browser's own menu stays.
+- **A key that was refused.** `Grid` takes `onrefused`, which is told the error's code when a
+  key did nothing: `sheet_full`, when there was no room for the rows it was to put in.
+- **In the example**: a right-click menu (`CellMenu`) that puts rows and columns in and takes
+  them out: on a row's number what is done to rows, on a column's letter what is done to
+  columns, on a cell both. The toolbar's menu offers the same, from one list (`rowActions`),
+  and both name the keys.
+
+What changes for an app on 0.4.0:
+
+- **A press on a row's number or a column's letter now selects.** It did nothing before.
+- **`editor.range` can reach across the whole sheet.** With whole rows selected it runs from
+  column A to the sheet's last column, and with whole columns from row 1 to the last row;
+  `rangeLabel` reads `3:5` or `B:D`. A control that goes through `editor.range` cell by cell
+  must mind `editor.whole`, or stop where the sheet is used. The editor's own actions do:
+  a style, a kind and a copy on whole rows or columns reach as far as the sheet is used
+  (and to the anchor), and write no cell beyond.
+- **With whole rows selected, `insertCols`, `deleteCols` and `moveCols` act on one column**,
+  the anchor's, and the other way round for whole columns.
+- **Space with Shift or Ctrl held is no longer the checkbox's.** It selects the row or the
+  column; a plain Space ticks as before. A kind of your own that takes Space in its `key`
+  gets it first: leave it alone when `shift` or `mod` is held.
+- A sheet's records and files are as they were: nothing about a selection is kept.
+
+Not in this release: moving a row from the screen (dragging its number), a style of a whole
+row or column that cells typed later take, cut, copy and paste in the example's menu.
+
 ## 0.4.0 (2026-12-07)
 
 Rows and columns are put in, taken out and moved, and every formula keeps pointing at its

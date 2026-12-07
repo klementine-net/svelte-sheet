@@ -105,6 +105,10 @@ editor.insertRows('above'); // at the selection, as many as it has: one undo ste
 editor.sheet.deleteCols(2); // column C, with everything in it
 ```
 
+On the grid, a press on a row's number selects the whole row and a press on a column's letter
+the whole column; Ctrl Alt = puts as many in before them and Ctrl Alt − takes them out. The
+example has a right-click menu that does the same.
+
 A row is who it is, wherever it stands: putting one in at the top of a large sheet writes one
 record and rewrites no cell. So two people who put a row in at once both keep theirs, and what
 one of them types further down meanwhile stays in its cell. The
@@ -112,8 +116,8 @@ one of them types further down meanwhile stays in its cell. The
 
 ## What the library brings, and what you build
 
-The library is the engine and the grid. The controls around a grid, a toolbar and a formula
-bar, you build in your own design, on the editor: what a control shows is read from it
+The library is the engine and the grid. The controls around a grid, a toolbar, a formula bar
+and a right-click menu, you build in your own design, on the editor: what a control shows is read from it
 (`editor.rangeLabel`, `editor.history.canUndo.get()`, reactive in a template), and what a
 control does is a call on it (`toggle('bold')`, `setStyle`, `changeDecimals`, `undo`). Or adapt
 the set in
@@ -133,11 +137,11 @@ directed by the project's maintainers. How each part was checked is listed at th
 
 ## This repository
 
-| Folder                 | What                                                                                                                              |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/sheet`       | the library, `@klementine/svelte-sheet`: the engine and its Svelte layer. Start there                                             |
-| `examples/spreadsheet` | the demo: a spreadsheet kept in the browser, with a toolbar, a formula bar and a File menu to copy, and a kind of cell of its own |
-| `docs`                 | the documentation: its pages, live sheets and examples that run, shown at docs.klementine.net                                     |
+| Folder                 | What                                                                                                                                                  |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/sheet`       | the library, `@klementine/svelte-sheet`: the engine and its Svelte layer. Start there                                                                 |
+| `examples/spreadsheet` | the demo: a spreadsheet kept in the browser, with a toolbar, a formula bar, a right-click menu and a File menu to copy, and a kind of cell of its own |
+| `docs`                 | the documentation: its pages, live sheets and examples that run, shown at docs.klementine.net                                                         |
 
 How it is built, the whole API and the collaboration seam: `packages/sheet/README.md`.
 

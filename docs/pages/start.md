@@ -38,7 +38,8 @@ fills its parent, so give the parent a size.
 
 That is a spreadsheet already. Click a cell and type; `=SUM(A1:A9)` works out; the arrows move,
 Enter goes down and Tab goes right; Ctrl Z takes a step back; Ctrl C and Ctrl V copy and paste.
-The grid takes the page's typeface.
+A press on a row's number selects the whole row, and Ctrl Alt = puts a row in above it. The
+grid takes the page's typeface.
 
 ## Start with something in it
 
@@ -107,8 +108,8 @@ alignment, column widths, rows and columns put in and taken out, the clipboard.
 [spreadsheet example](https://github.com/klementine-net/svelte-sheet/tree/main/examples/spreadsheet/src/lib/ui)
 has a toolbar with undo and redo, bold and italic, alignment, number formats and
 decimal places, and a menu that puts rows and columns in and takes them out; a formula bar; a
-File menu that opens CSV, TSV and sheet files and downloads the sheet; and `Spreadsheet`, which
-puts them above the grid. The [demo](../../demo/) is that example. They are Svelte components
+right-click menu for rows and columns; a File menu that opens CSV, TSV and sheet files and
+downloads the sheet; and `Spreadsheet`, which puts them around the grid. The [demo](../../demo/) is that example. They are Svelte components
 on [bits-ui](https://bits-ui.com) (menus, hints and bars that work with a keyboard) and one
 plain stylesheet whose colours are a handful of properties. Copy the folder and make it yours. [Look and controls](../styling/) shows the seams.
 
@@ -134,13 +135,16 @@ own server, files, other people.
 
 ## What `Grid` takes
 
-| Prop        | What it does                                                              |
-| ----------- | ------------------------------------------------------------------------- |
-| `editor`    | the editor it shows and works on                                          |
-| `label`     | the sheet's name for a screen reader                                      |
-| `labels`    | the grid's own words in another language; what is left out stays English  |
-| `scheme`    | `light` (the default), `dark`, or `auto` to follow the system             |
-| `autofocus` | whether the grid takes the keys when it appears; true unless set to false |
+| Prop        | What it does                                                                     |
+| ----------- | -------------------------------------------------------------------------------- |
+| `editor`    | the editor it shows and works on                                                 |
+| `label`     | the sheet's name for a screen reader                                             |
+| `labels`    | the grid's own words in another language; what is left out stays English         |
+| `scheme`    | `light` (the default), `dark`, or `auto` to follow the system                    |
+| `autofocus` | whether the grid takes the keys when it appears; true unless set to false        |
+| `around`    | a snippet that goes around the grid and renders it: a right-click menu's trigger |
+| `onrefused` | told the error's code when a key did nothing: `sheet_full`, no room for a row    |
 
 `bind:this` gives you the grid's `focus()`, which hands the keys back to it after a control of
 yours had them (a menu that closed, a field above the grid).
+[Look and controls](../styling/) shows a right-click menu on `around`.

@@ -11,7 +11,7 @@ Read README.md first (the two layers, a sheet as records, what the grid does).
   it. `Grid` keeps only what needs a screen: pixels, scrolling, the caret, composition, the
   pointer's drag, how many rows a page is.
 - **State is signals, not runes.** What changes on the editor is an `Atom` (`anchor`, `focus`,
-  `editing`, `peers`; `.get()`, `.peek()`, `.set()`, `.listen()`), written whole, never
+  `whole`, `editing`, `peers`; `.get()`, `.peek()`, `.set()`, `.listen()`), written whole, never
   mutated. `svelte/reactive.ts` hooks the reads into Svelte. Inside the editor, a method that
   acts uses `.peek()`; a getter that a template reads uses `.get()`. What is read from the
   sheet follows one signal, the sheet's version, and takes the records without tracking each
@@ -76,7 +76,13 @@ Read README.md first (the two layers, a sheet as records, what the grid does).
   an app may have no reset.
 - **No controls here.** A toolbar, a formula bar or a menu goes to
   `examples/spreadsheet/src/lib/ui`; what it needs is a method on `Editor` or a prop of
-  `Grid`, never an import of a component library. What is inside a cell is the grid's own
+  `Grid`, never an import of a component library. A menu that opens on the grid goes around
+  it (`around`, as svelte-draw's canvas has it): the grid selects what was pressed
+  (`editor.selectForMenu`), and the menu is the app's.
+- **Whole rows and columns are a range of the whole sheet.** `editor.range` reaches to the
+  sheet's edge for them, so nothing goes through it cell by cell: an action takes the
+  editor's own reach (`#range()`, as far as the sheet is used), and `tests/editor.test.ts`
+  counts the records a whole column writes. What is inside a cell is the grid's own
   and is here: a kind's view, and the list a dropdown opens at its cell. The control that
   sets a kind is the example's.
 - **Words are labels.** What the grid says (`svelte/labels.ts`) has an English default and is

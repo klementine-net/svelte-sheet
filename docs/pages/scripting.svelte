@@ -61,9 +61,11 @@
 <h2>Put a row in</h2>
 <p>
 	<code>insertRows</code> and <code>insertCols</code> put in as many empty rows or columns as the
-	selection has; <code>deleteRows</code> and <code>deleteCols</code> take the selection's out. What is
-	below moves down and every formula keeps pointing at its cells, without one of them being written again:
-	the sum of the units reaches over the new row because the row went into its range.
+	selection has; <code>deleteRows</code> and <code>deleteCols</code> take the selection's out. What
+	is below moves down and every formula keeps pointing at its cells, without one of them being
+	written again: the sum of the units reaches over the new row because the row went into its range.
+	<code>selectRows</code> and <code>selectCols</code> select a whole row or a whole column, as a press
+	on its number or its letter does.
 </p>
 <Runner code={rowsCode} run={() => rows(editor)} />
 

@@ -91,10 +91,63 @@ A formula bar is an input that types into the selected cell:
 `toEditText` shows what is typed the reader's way (a decimal comma where that is usual), and
 Enter, Tab and Escape end the entry as they do in the cell: hand the key to `editor.key`.
 
+## A right-click menu
+
+A menu that opens on the cells goes around the grid. `around` gets the grid as a snippet and
+renders it, with what the menu's trigger needs on the grid's element. Here it is
+[bits-ui](https://bits-ui.com)'s context menu; any menu that hands its trigger's attributes and
+handlers to an element works the same way.
+
+```svelte
+<script lang="ts">
+	import { ContextMenu } from 'bits-ui';
+	import { Editor, Grid } from '@klementine/svelte-sheet';
+
+	const editor = new Editor();
+	let grid: { focus(): void };
+</script>
+
+<Grid bind:this={grid} {editor} label="Budget">
+	{#snippet around(cells)}
+		<ContextMenu.Root>
+			<ContextMenu.Trigger>
+				{#snippet child({ props })}{@render cells(props)}{/snippet}
+			</ContextMenu.Trigger>
+			<ContextMenu.Portal>
+				<ContextMenu.Content
+					onCloseAutoFocus={(event) => {
+						// The keys go back to the grid.
+						event.preventDefault();
+						grid.focus();
+					}}
+				>
+					<ContextMenu.Item onSelect={() => editor.insertRows('above')}>
+						Insert row above
+					</ContextMenu.Item>
+					<ContextMenu.Item onSelect={() => editor.deleteRows()}>Delete row</ContextMenu.Item>
+				</ContextMenu.Content>
+			</ContextMenu.Portal>
+		</ContextMenu.Root>
+	{/snippet}
+</Grid>
+```
+
+The grid selects what the right-click landed on before the menu opens, so the menu only has to
+act on the selection: a cell, or, on a row's number or a column's letter, the whole row or
+column. What was selected already stays selected (a range, three whole rows). `editor.whole`
+says which it is (`'rows'`, `'cols'`, or `null` for cells), for a menu that offers only what
+fits. In a cell that is open for typing the browser's own menu stays, with its paste and its
+spelling.
+
+A sheet whose last rows have something in them has no room for another, and `insertRows`
+throws `sheet_full`. A menu catches that and says so. The keys that put rows in
+(Ctrl Alt =, with whole rows selected) are refused the same way, and the grid tells its
+`onrefused` why.
+
 The
 [spreadsheet example](https://github.com/klementine-net/svelte-sheet/tree/main/examples/spreadsheet/src/lib/ui)
-does all of this in full: a toolbar, a formula bar and a File menu, on [bits-ui](https://bits-ui.com) and one
-plain stylesheet whose colours are properties on `.sp`.
+does all of this in full: a toolbar, a formula bar, a right-click menu and a File menu, on
+[bits-ui](https://bits-ui.com) and one plain stylesheet whose colours are properties on `.sp`.
 
 ## Words
 

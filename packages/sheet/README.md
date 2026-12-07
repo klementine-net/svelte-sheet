@@ -206,9 +206,12 @@ editor.undo();
 | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sheet`, `store`, `history`, `plugins`                             | the document, its record store, its undo history, and the plugins it was made with                                                                                          |
 | `anchor`, `focus`, `editing`, `peers`, `picking`                   | signals: the cell that takes typing, the selection's far corner, the entry being typed (or null), the others in the sheet, the cell whose kind has something open (or null) |
-| `range`, `rangeLabel`                                              | the selection as a range, and by name (`B3:D8`)                                                                                                                             |
+| `whole`                                                            | a signal: `'rows'` or `'cols'` while whole rows or whole columns are selected, else null                                                                                    |
+| `range`, `rangeLabel`                                              | the selection as a range, and by name (`B3:D8`; `3:5` and `B:D` for whole rows and columns, whose range reaches across the sheet)                                           |
 | `select(pos, extend?)`, `move(dRow, dCol, extend?)`, `selectAll()` | change the selection                                                                                                                                                        |
-| `key({ key, shift, mod, page })`                                   | a key was pressed on the grid; true when it was the editor's                                                                                                                |
+| `selectRows(row, extend?)`, `selectCols(col, extend?)`             | select a whole row or a whole column; with `extend`, from the anchor's to it                                                                                                |
+| `selectForMenu({ row?, col? })`                                    | a right-click landed on a cell, a row's number (`row` alone) or a column's letter (`col` alone): selects it, unless it is selected already                                  |
+| `key({ key, shift, mod, alt, page })`                              | a key was pressed on the grid; true when it was the editor's                                                                                                                |
 | `type(text, from?)`                                                | text arrived where an entry is typed: it opens the cell, or is what the open entry reads now                                                                                |
 | `startEditing(from, replaceWith?)`, `commit()`, `cancel()`         | open the selected cell (from the `cell` or from a `bar`), keep the entry, drop it                                                                                           |
 | `input`, `value`, `shown`, `styleOf`, `width`                      | a cell as typed, as worked out, as drawn; its style; a column's width                                                                                                       |
@@ -248,13 +251,15 @@ imported. The signals are svelte-draw's, as the store is.
 `Grid` draws an editor's sheet and takes the pointer and the keys. It tells the editor what
 happened (a press, a key, text that arrived); what each of them means is the editor's.
 
-| `Grid` prop | What                                                                      |
-| ----------- | ------------------------------------------------------------------------- |
-| `editor`    | the `Editor` it shows and works on                                        |
-| `label`     | the sheet's name for a screen reader                                      |
-| `labels`    | the grid's words in another language; what is left out stays English      |
-| `scheme`    | `light` (the default), `dark`, or `auto` for the system's                 |
-| `autofocus` | whether the grid takes the keys when it appears; true unless set to false |
+| `Grid` prop | What                                                                           |
+| ----------- | ------------------------------------------------------------------------------ |
+| `editor`    | the `Editor` it shows and works on                                             |
+| `label`     | the sheet's name for a screen reader                                           |
+| `labels`    | the grid's words in another language; what is left out stays English           |
+| `scheme`    | `light` (the default), `dark`, or `auto` for the system's                      |
+| `autofocus` | whether the grid takes the keys when it appears; true unless set to false      |
+| `around`    | a snippet that goes around the grid and renders it: a context menu's trigger   |
+| `onrefused` | told the error's code when a key did nothing (`sheet_full`: no room for a row) |
 
 The grid fills its parent: give the parent a size. `bind:this` gives you `focus()`, which hands
 the keys back to the grid after a control of yours had them.
@@ -269,6 +274,12 @@ F2 opens it with what is in it. In an open cell Enter keeps the entry and goes d
 it and goes right, Escape drops it. Delete empties the selection. Ctrl A selects what is used,
 Ctrl C, X and V copy, cut and paste, Ctrl Z undoes, Ctrl Shift Z or Ctrl Y redoes, Ctrl B and
 Ctrl I set bold and italic. On a Mac, ⌘ in place of Ctrl.
+
+A press on a row's number selects the whole row, and a press on a column's letter the whole
+column; with Shift, or dragged, up to it. Shift Space makes the selection's rows whole rows and
+Ctrl Space its columns whole columns, and Shift with an arrow stretches them. With whole rows
+or columns selected, Ctrl Alt = puts as many in before them and Ctrl Alt − takes them out. A
+style or a kind set on whole rows or columns reaches as far as the sheet is used.
 
 On a cell of a kind: Space ticks a checkbox, and every checkbox in the selection with it. Enter
 on a dropdown opens its list (F2 and typing open the cell as ever); in the list the arrows, Home
@@ -296,6 +307,41 @@ A control that should not take the focus from the cell (a Bold button) prevents 
 is done. The toolbar and the formula bar of the repository's
 [spreadsheet example](https://github.com/klementine-net/svelte-sheet/tree/main/examples/spreadsheet/src/lib/ui)
 do both, and are made to be copied.
+
+A right-click menu goes around the grid. `around` gets the grid as a snippet and renders it,
+with what the menu's trigger needs on the grid's element; the grid selects what the right-click
+landed on before the menu opens, so the menu acts on the selection:
+
+```svelte
+<Grid bind:this={grid} {editor} label="Budget">
+	{#snippet around(cells)}
+		<ContextMenu.Root>
+			<ContextMenu.Trigger>
+				{#snippet child({ props })}{@render cells(props)}{/snippet}
+			</ContextMenu.Trigger>
+			<ContextMenu.Portal>
+				<ContextMenu.Content
+					onCloseAutoFocus={(event) => {
+						// The keys go back to the grid.
+						event.preventDefault();
+						grid.focus();
+					}}
+				>
+					<ContextMenu.Item onSelect={() => editor.insertRows('above')}>
+						Insert row above
+					</ContextMenu.Item>
+					<ContextMenu.Item onSelect={() => editor.deleteRows()}>Delete row</ContextMenu.Item>
+				</ContextMenu.Content>
+			</ContextMenu.Portal>
+		</ContextMenu.Root>
+	{/snippet}
+</Grid>
+```
+
+That is [bits-ui](https://bits-ui.com)'s context menu; any menu that puts its trigger's
+attributes and handlers on an element works the same way. `editor.whole` says whether whole
+rows or whole columns are selected, for a menu that offers only what fits. The example's
+`CellMenu` is this menu in full.
 
 ### The look
 
