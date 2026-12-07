@@ -1,8 +1,8 @@
 <script>
-	import EarlyNotice from '#lib/components/early-notice.svelte';
+	import { Notice } from '#docs';
 </script>
 
-<EarlyNotice />
+<Notice />
 
 ## Install
 

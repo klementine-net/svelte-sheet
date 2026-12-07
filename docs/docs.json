@@ -1,0 +1,119 @@
+{
+	"$schema": "https://docs.klementine.net/schema/docs.schema.json",
+	"standard": 1,
+	"name": "svelte-sheet",
+	"tagline": "A spreadsheet for Svelte.",
+	"description": "A spreadsheet engine for Svelte: cells, formulas, number formats, undo, copy and paste, files in and out. The engine is plain TypeScript, the grid a Svelte layer on top, and every cell is a record to save and sync.",
+	"package": "@klementine/svelte-sheet",
+	"repository": "https://github.com/klementine-net/svelte-sheet",
+	"license": "MIT",
+	"icon": "static/favicon.svg",
+	"notice": {
+		"title": "Early development",
+		"text": "svelte-sheet works, and it is young. Its API will change between releases without notice, and parts of it are little tested: it has tests in Node and in Chrome, the grid's pass in Firefox too, and it has not been through daily use, Safari or a real phone. Pin the version you install, and check [what is built](docs/features/) before you rely on a part of it."
+	},
+	"home": {
+		"lead": "Cells, formulas, number formats, undo, copy and paste, files in and out. A plain TypeScript engine with a Svelte grid on top, and every cell is a record you can save and sync.",
+		"start": "start",
+		"example": "examples/home.svelte",
+		"caption": "This sheet is the library itself, running in the page. Nothing you type here is kept.",
+		"sections": "home.md"
+	},
+	"navigation": [
+		{
+			"title": "Start",
+			"pages": [
+				{
+					"path": "",
+					"title": "Introduction",
+					"summary": "What svelte-sheet is, what it can do, and where it stands."
+				},
+				{
+					"path": "start",
+					"title": "Getting started",
+					"summary": "From installing it to a sheet on your own page, and where its controls come from."
+				}
+			]
+		},
+		{
+			"title": "Guides",
+			"pages": [
+				{
+					"path": "concepts",
+					"title": "How it is built",
+					"summary": "The two layers and the five ideas everything else rests on."
+				},
+				{
+					"path": "scripting",
+					"title": "Driving the editor",
+					"summary": "Everything a person does on the grid, done from code."
+				},
+				{
+					"path": "formulas",
+					"title": "Formulas",
+					"summary": "The formula language, its functions, and where it differs from what you know."
+				},
+				{
+					"path": "kinds",
+					"title": "Kinds of cells",
+					"summary": "Checkboxes, dropdowns and small graphs, and a kind of cell of your own."
+				},
+				{
+					"path": "saving",
+					"title": "Saving and syncing",
+					"summary": "Keeping a sheet, files in and out, and other people and agents in the same sheet."
+				},
+				{
+					"path": "styling",
+					"title": "Look and controls",
+					"summary": "A cell's style, the grid's colours, and controls of your own around it."
+				}
+			]
+		},
+		{
+			"title": "Reference",
+			"pages": [
+				{
+					"path": "reference",
+					"title": "API",
+					"summary": "The editor's and the sheet's methods, and the grid, read from the source."
+				},
+				{
+					"path": "features",
+					"title": "What is built",
+					"summary": "Every feature: built, partly built or missing.",
+					"from": "FEATURES.md"
+				}
+			]
+		}
+	],
+	"api": [
+		{
+			"id": "Editor",
+			"class": "Editor",
+			"file": "packages/sheet/src/lib/core/editor.ts",
+			"sections": true,
+			"firstSection": "State"
+		},
+		{
+			"id": "Sheet",
+			"class": "Sheet",
+			"file": "packages/sheet/src/lib/core/model.ts",
+			"sections": true,
+			"firstSection": "State"
+		},
+		{
+			"id": "CellUtil",
+			"class": "CellUtil",
+			"file": "packages/sheet/src/lib/core/cell-util.ts"
+		},
+		{ "id": "components", "components": true, "file": "packages/sheet/src/lib/index.ts" }
+	],
+	"demo": { "app": "examples/spreadsheet" },
+	"dependencies": [
+		"@klementine/svelte-draw",
+		"bits-ui",
+		"phosphor-svelte",
+		"@fontsource/instrument-sans"
+	]
+}

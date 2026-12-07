@@ -6,7 +6,7 @@ Svelte and without a browser, so a server, a script or an AI agent's tool reads 
 same sheet the screen shows. Every cell is a record in a store, so a sheet is saved and synced
 cell by cell.
 
-![The svelte-sheet demo: a sheet of items with units, prices, totals and shares worked out by formulas, a column of boxes to tick, a column of dropdowns and a column of ratings in stars. The total is selected and the formula bar shows its formula, =SUM(D2:D5), and under the table a small graph of the units, under a toolbar with undo and redo, bold and italic, alignment, a number format, a menu for the kind of cell and a File menu](site/static/sheet.png)
+![The svelte-sheet demo: a sheet of items with units, prices, totals and shares worked out by formulas, a column of boxes to tick, a column of dropdowns and a column of ratings in stars. The total is selected and the formula bar shows its formula, =SUM(D2:D5), and under the table a small graph of the units, under a toolbar with undo and redo, bold and italic, alignment, a number format, a menu for the kind of cell and a File menu](docs/static/sheet.png)
 
 > [!WARNING]
 > **Early development.** svelte-sheet works, and it is young. Its API will change between
@@ -122,7 +122,7 @@ directed by the project's maintainers. How each part was checked is listed at th
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `packages/sheet`       | the library, `@klementine/svelte-sheet`: the engine and its Svelte layer. Start there                                             |
 | `examples/spreadsheet` | the demo: a spreadsheet kept in the browser, with a toolbar, a formula bar and a File menu to copy, and a kind of cell of its own |
-| `site`                 | the documentation website, with live sheets and examples that run                                                                 |
+| `docs`                 | the documentation: its pages, live sheets and examples that run, shown at docs.klementine.net                                     |
 
 How it is built, the whole API and the collaboration seam: `packages/sheet/README.md`.
 
@@ -133,16 +133,15 @@ Node 24 and pnpm 11. Everything in this repository installs from npm.
 ```sh
 pnpm install
 pnpm dev      # the demo, on http://localhost:5198
-pnpm dev:site # the documentation site, on http://localhost:5200
 pnpm check && pnpm test && pnpm lint
-pnpm test:browser  # the grid, the controls and the site, in the Chrome installed on the machine
+pnpm test:browser  # the grid and the controls, in the Chrome installed on the machine
 pnpm test:browsers # the demo's browser tests in Firefox and WebKit, when you ask for them
 ```
 
-The demo and the site use the library as it ships: built, in `packages/sheet/dist`. `pnpm dev`,
-`check`, `test`, `test:browser` and `lint` build it first, and `pnpm dev` rebuilds it on every
-change. The browser tests open no port: they hand the built demo and the built site to Chrome
-from disk, and save pictures of what they saw to `pictures/`.
+The demo uses the library as it ships: built, in `packages/sheet/dist`. `pnpm dev`, `check`,
+`test`, `test:browser` and `lint` build it first, and `pnpm dev` rebuilds it on every change.
+The browser tests open no port: they hand the built demo to Chrome from disk, and save
+pictures of what they saw to `pictures/`.
 
 `pnpm test:browsers` is not part of any other check. It needs Firefox and WebKit (Safari's
 engine) as the test tool brings them, downloaded once (a little over 100 MB each):
@@ -156,11 +155,9 @@ pnpm test:browsers firefox  # one of them
 On Linux, WebKit may also ask for a system library and names it when it starts. Pictures of
 these runs go to `pictures/firefox` and `pictures/webkit`.
 
-`scripts/build-site.sh` builds the documentation site (`site/`, its design in
-`site/DESIGN.md`) and the demo into one folder of static files, `site/build`, made to be
-served under `/svelte-sheet/`; `pnpm preview:site` serves that folder on
-http://localhost:5201/svelte-sheet/. `scripts/publish-site.sh` builds the same, adds the visit
-counter and publishes it to GitHub Pages.
+The documentation is the folder `docs/`: its pages, the examples that run in them and a
+manifest, by the standard of [docs.klementine.net](https://docs.klementine.net). That site
+builds and shows them, with the demo, from the package as it is on npm.
 
 ## Credits
 

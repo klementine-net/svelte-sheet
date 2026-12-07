@@ -12,7 +12,7 @@
 #   scripts/test-browsers.sh [firefox] [webkit] [chrome]     # Firefox and WebKit when none is named
 #
 # `chrome` is the same tests in the installed Chrome: a run to hold another browser's against
-# when a test fails there. The site's own browser tests are not part of this.
+# when a test fails there.
 set -uo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"

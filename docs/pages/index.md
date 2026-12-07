@@ -1,5 +1,5 @@
 <script>
-	import EarlyNotice from '#lib/components/early-notice.svelte';
+	import { Notice } from '#docs';
 </script>
 
 svelte-sheet is a spreadsheet for Svelte: the engine of one, and a grid to put it on a page.
@@ -13,7 +13,7 @@ The engine is plain TypeScript. It runs without Svelte and without a browser, so
 test or an AI agent's tool reads and changes the same sheet the screen shows, with the same
 methods the grid uses.
 
-<EarlyNotice />
+<Notice />
 
 ## What it is made of
 

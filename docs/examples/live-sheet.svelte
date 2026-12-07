@@ -1,4 +1,7 @@
 <script lang="ts">
+	import '@klementine/svelte-sheet/sheet.css';
+	import 'svelte-sheet-example-spreadsheet/ui.css';
+	import './live-sheet.css';
 	import type { Snippet } from 'svelte';
 	import { Grid, type Editor } from '@klementine/svelte-sheet';
 	// The formula bar is the spreadsheet example's: the library brings no controls.

@@ -1,0 +1,12 @@
+/*
+ * A sheet set into a page. Its own colours (the library's `--ks-*`, the example controls'
+ * `--sp-*`) are left at their defaults, which are the site's paper and ink already: cells as
+ * white paper on the page's ground. Only the line around it is the page's.
+ */
+.live-sheet {
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	border-radius: var(--radius-md);
+	box-shadow: 0 0 0 1px var(--line-strong);
+}

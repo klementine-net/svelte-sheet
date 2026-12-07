@@ -3,22 +3,19 @@
 	"private": true,
 	"type": "module",
 	"license": "MIT",
-	"description": "svelte-sheet, a spreadsheet for Svelte, with its example app and its documentation site, in one pnpm workspace.",
+	"description": "svelte-sheet, a spreadsheet for Svelte, with its example app and its documentation, in one pnpm workspace.",
 	"packageManager": "pnpm@11.0.5",
 	"engines": {
 		"node": ">=24.13.0"
 	},
 	"scripts": {
 		"dev": "pnpm --filter @klementine/svelte-sheet build && pnpm --parallel --filter @klementine/svelte-sheet --filter svelte-sheet-example-spreadsheet dev",
-		"dev:site": "pnpm --filter @klementine/svelte-sheet build && pnpm --parallel --filter @klementine/svelte-sheet --filter svelte-sheet-site dev",
-		"build:site": "scripts/build-site.sh",
-		"preview:site": "scripts/build-site.sh && pnpm --filter svelte-sheet-site preview",
 		"check": "pnpm --filter @klementine/svelte-sheet build && pnpm -r run check",
 		"test": "pnpm --filter @klementine/svelte-sheet build && pnpm -r run test",
-		"test:browser": "scripts/build-site.sh && pnpm -r --workspace-concurrency=1 run test:browser",
+		"test:browser": "pnpm --filter @klementine/svelte-sheet build && pnpm -r --workspace-concurrency=1 run test:browser",
 		"test:browsers": "scripts/test-browsers.sh",
-		"lint": "pnpm --filter @klementine/svelte-sheet build && prettier --check . '!packages' '!examples' '!site' && pnpm -r run lint",
-		"format": "pnpm --filter @klementine/svelte-sheet build && prettier --write . '!packages' '!examples' '!site' && pnpm -r run format",
+		"lint": "pnpm --filter @klementine/svelte-sheet build && prettier --check . '!packages' '!examples' && pnpm -r run lint",
+		"format": "pnpm --filter @klementine/svelte-sheet build && prettier --write . '!packages' '!examples' && pnpm -r run format",
 		"build": "pnpm -r run build"
 	},
 	"devDependencies": {
