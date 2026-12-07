@@ -1242,45 +1242,52 @@ test('a right-click opens a menu for the rows and columns of what was pressed', 
 	});
 });
 
-test('the menu opens from the keys too, for what is selected', async () => {
-	await on(DESK, async (page) => {
-		const menu = page.locator('.sp-menu');
-		await click(page, 'B3');
-		await click(page, 'C4', { shift: true });
-		await page.keyboard.press('Shift+F10');
-		await menuOpen(page);
-		assert.equal(await selected(page), 'B3:C4');
-		assert.equal((await menuRows(page))[0], 'Insert 2 rows above');
-		// It opens at the cell that takes what is typed, with its first row marked, and the
-		// arrows and Enter work it.
-		const b3 = await point(page, 'B3');
-		const box = (await menu.boundingBox())!;
-		assert.ok(
-			Math.abs(box.x - b3.x) <= 60 && Math.abs(box.y - b3.y) <= 20,
-			'the menu is at the cell'
-		);
-		const marked = () => page.locator('.sp-menu-item[data-highlighted]').allInnerTexts();
-		assert.deepEqual(await marked(), ['Insert 2 rows above']);
-		await page.keyboard.press('ArrowDown');
-		assert.deepEqual(await marked(), ['Insert 2 rows below']);
-		await page.keyboard.press('Enter');
-		await menu.waitFor({ state: 'detached' });
-		assert.deepEqual(
-			[await typed(page, 'A4'), await typed(page, 'A5'), await typed(page, 'A6')],
-			['Envelopes', '', '']
-		);
-		assert.equal(await selected(page), 'B5:C6');
-		assert.equal(await gridHasKeys(page), true);
-		// The menu key does the same, and Escape hands the keys back with nothing changed.
-		await page.keyboard.press('ContextMenu');
-		await menuOpen(page);
-		assert.equal((await menuRows(page))[0], 'Insert 2 rows above');
-		await page.keyboard.press('Escape');
-		await menu.waitFor({ state: 'detached' });
-		assert.equal(await selected(page), 'B5:C6');
-		assert.equal(await gridHasKeys(page), true);
-	});
-});
+test(
+	'the menu opens from the keys too, for what is selected',
+	// The event a menu opens on is the browser's own answer to these keys. The Firefox the test
+	// tool brings hands the keys to the page and makes no such event from them (seen: both keys
+	// arrive, no `contextmenu` follows), so there this is not checked.
+	{ skip: BROWSER === 'firefox' && 'the test tool’s Firefox makes no menu event from these keys' },
+	async () => {
+		await on(DESK, async (page) => {
+			const menu = page.locator('.sp-menu');
+			await click(page, 'B3');
+			await click(page, 'C4', { shift: true });
+			await page.keyboard.press('Shift+F10');
+			await menuOpen(page);
+			assert.equal(await selected(page), 'B3:C4');
+			assert.equal((await menuRows(page))[0], 'Insert 2 rows above');
+			// It opens at the cell that takes what is typed, with its first row marked, and the
+			// arrows and Enter work it.
+			const b3 = await point(page, 'B3');
+			const box = (await menu.boundingBox())!;
+			assert.ok(
+				Math.abs(box.x - b3.x) <= 60 && Math.abs(box.y - b3.y) <= 20,
+				'the menu is at the cell'
+			);
+			const marked = () => page.locator('.sp-menu-item[data-highlighted]').allInnerTexts();
+			assert.deepEqual(await marked(), ['Insert 2 rows above']);
+			await page.keyboard.press('ArrowDown');
+			assert.deepEqual(await marked(), ['Insert 2 rows below']);
+			await page.keyboard.press('Enter');
+			await menu.waitFor({ state: 'detached' });
+			assert.deepEqual(
+				[await typed(page, 'A4'), await typed(page, 'A5'), await typed(page, 'A6')],
+				['Envelopes', '', '']
+			);
+			assert.equal(await selected(page), 'B5:C6');
+			assert.equal(await gridHasKeys(page), true);
+			// The menu key does the same, and Escape hands the keys back with nothing changed.
+			await page.keyboard.press('ContextMenu');
+			await menuOpen(page);
+			assert.equal((await menuRows(page))[0], 'Insert 2 rows above');
+			await page.keyboard.press('Escape');
+			await menu.waitFor({ state: 'detached' });
+			assert.equal(await selected(page), 'B5:C6');
+			assert.equal(await gridHasKeys(page), true);
+		});
+	}
+);
 
 test('with whole rows or columns selected, keys put as many in and take them out', async () => {
 	await on(DESK, async (page) => {
