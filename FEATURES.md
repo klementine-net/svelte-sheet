@@ -105,7 +105,7 @@ Where a formula behaves differently from Sheets, beyond what is missing above:
 | Fill handle              | No     | No dragging a cell's corner to fill.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Right-click menu         | Partly | The grid takes what an app puts around it (`around`, a menu's trigger) and selects what a right-click landed on first: the cell, or the whole row or column on a number or a letter, unless it is selected already. The example's menu puts rows and columns in and takes them out, each row of it with an icon; it opens from the keys too (Shift F10, the menu key; checked in Chrome alone) and by a long press. In a cell that is open for typing the browser's own menu stays. Missing: cut, copy and paste in it. |
 | Touch                    | Partly | The grid scrolls, a tap selects and two taps open a cell (the grid counts them itself); a tap ticks a box and opens and picks from a list; a tap on a row's number selects the row. In Chrome's and Firefox's emulation of a touch screen. A long press opens the example's menu, in Chrome's emulation alone. Not tried on a phone.                                                                                                                                                                                    |
-| Screen readers           | Partly | A grid with row and column counts; the entry field says the selected cell and what it shows. Not audited.                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Screen readers           | Partly | A grid with row and column counts; the entry field says the selected cell and what it shows. While a list is open the field names the list and the option the arrows are on, so the option is read though the focus stays in the field. Not audited, and nobody listened to it.                                                                                                                                                                                                                                         |
 | Words in other languages | Yes    | What the grid says is passed as `labels`; English by default.                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 ## Files
@@ -216,7 +216,7 @@ In Node (`pnpm test`), 229 tests:
   a marked cell, a kind without a view and a kind nobody brought, whole rows and columns with
   their numbers and letters marked, and a grid rendered by what an app put around it.
 
-In a browser (`pnpm test:browser`), 41 tests work the built example in Chrome, with a pointer
+In a browser (`pnpm test:browser`), 42 tests work the built example in Chrome, with a pointer
 and keys, and save pictures of what they saw to `pictures/`. All but three pass in Firefox, where
 they run only when asked for (`pnpm test:browsers`), and the three are not run there: the long
 press, which is sent through Chrome's own protocol, the menu opened from the keys, because
@@ -266,6 +266,12 @@ follows them:
   hold shows as words with the mark. The toolbar names a cell's kind, sets one on a selection, and takes a dropdown's options; in its menu a kind's row has the icon of what it draws in a cell, a plain cell none, and the names stand in one line (the File menu's rows have no icons). A graph's range is shown in the formula bar as `=SPARKLINE(…)` and taken from it, from F2 and from typing over the cell (a graph with no range yet has an empty entry, and what is typed into it opened by F2 is its range), and `=SPARKLINE(B2:B5)` typed into a plain cell makes a graph; text that is no range shows, marked, until Delete brings the graph back; a dropdown made of cells that hold prices offers the numbers, and holds them. A kind is copied, cut and pasted with its cell, a cell that shows nothing too (but not when the clipboard holds a file instead);
   Delete empties, then takes the kind off. A kind the page does not have shows as a plain
   cell and stays in the file.
+- **A list, for a screen reader**: while a list is open the entry field keeps the focus and
+  names the list as what it controls and the marked option as where the keys are; the names
+  are found on the page, follow the arrows, are gone when the list closes, and no option is
+  named while none is marked. In Chrome the same is read from the tree a screen reader gets:
+  the field is a text box that controls a list box, and its active one is the option
+  "Arrived", then "Sent" after an arrow up.
 - **Rows and columns**: the example's menu puts a row in above the selection and hands the
   keys back: the rows below stand a row lower, every formula still names its own cells, the
   total whose range the row went into holds it, the new row is selected and typed into at
@@ -376,6 +382,8 @@ Not checked:
   colours, with the two palettes it has.
 - A screen reader, and an accessibility audit. The buttons in the library's own views (a box,
   a caret) are for the pointer and hidden from a screen reader, which hears the cell through
-  the entry field; nobody listened to that.
+  the entry field; nobody listened to that. That the field names an open list and its
+  marked option was read in the tree Chrome hands a screen reader, where both are found and
+  the second follows the arrows; what a screen reader says of it was not heard.
 - The clipboard to and from another program (the tests copy and paste within one page).
 - Daily use: nobody has worked in a sheet with this for a day.

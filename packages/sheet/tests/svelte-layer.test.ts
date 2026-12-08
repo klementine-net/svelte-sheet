@@ -236,11 +236,45 @@ test('a list opens at its cell, and a cell its kind does not hold is words with 
 			['Lost &amp; found', 'false']
 		]
 	);
-	// The arrows are the editor's: the mark moves, and the list says so.
+	// The focus stays on the entry field, so that is where a screen reader is told what opened
+	// and which option is marked: by the names the list and its options carry.
+	const named = (page: string) => {
+		const entry = /<input class="ks-entry"[^>]*>/.exec(page)?.[0] ?? '';
+		return {
+			controls: /aria-controls="([^"]*)"/.exec(entry)?.[1],
+			at: /aria-activedescendant="([^"]*)"/.exec(entry)?.[1],
+			list: /role="listbox" id="([^"]*)"/.exec(page)?.[1],
+			marked: /<button[^>]*id="([^"]*)"[^>]*aria-selected="true"/.exec(page)?.[1]
+		};
+	};
+	const first = named(open);
+	assert.ok(first.list, 'the list has a name');
+	assert.equal(first.controls, first.list);
+	assert.equal(first.marked, `${first.list}-1`);
+	assert.equal(first.at, first.marked);
+	// The arrows are the editor's: the mark moves, and the list and the entry field say so.
 	editor.key({ key: 'ArrowDown' });
-	assert.match(html({ editor }), /aria-selected="true"[^>]*>\s*Lost &amp; found/);
+	const moved = html({ editor });
+	assert.match(moved, /aria-selected="true"[^>]*>\s*Lost &amp; found/);
+	assert.equal(named(moved).at, `${first.list}-2`);
+	assert.equal(named(moved).marked, `${first.list}-2`);
 	editor.key({ key: 'Escape' });
-	assert.doesNotMatch(html({ editor }), /ks-picker/);
+	const closed = html({ editor });
+	assert.doesNotMatch(closed, /ks-picker/);
+	assert.deepEqual(named(closed), {
+		controls: undefined,
+		at: undefined,
+		list: undefined,
+		marked: undefined
+	});
+	// A list open on a cell that holds none of its options has nothing marked, and says so.
+	editor.sheet.setInput(1, 1, '');
+	editor.startPicking();
+	const none = named(html({ editor }));
+	assert.equal(none.controls, none.list);
+	assert.equal(none.at, undefined);
+	editor.stopPicking();
+	editor.sheet.setInput(1, 1, 'Done');
 	// A dropdown without options says so, in the app's words when it has any.
 	editor.setKind('dropdown');
 	editor.startPicking();

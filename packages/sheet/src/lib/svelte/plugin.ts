@@ -11,7 +11,9 @@
  *
  * A picker opens when the editor says its cell is being picked in (`editor.picking`): the grid
  * places it under the cell, or above it where there is no room below, and never past the
- * grid's edge.
+ * grid's edge. The focus stays on the entry field then too, so the grid tells a screen reader
+ * from there what opened and where the keys are in it: a picker carries the `id` it is handed,
+ * and the util says which of its things is marked (`CellUtil.marked`).
  */
 
 import type { Component } from 'svelte';
@@ -36,14 +38,27 @@ export interface CellViewProps<Props = KindProps> {
 	editor: Editor;
 }
 
+/** What a kind's picker gets: what its view gets, and a name for itself. */
+export interface CellPickerProps<Props = KindProps> extends CellViewProps<Props> {
+	/**
+	 * The picker's name on the page, its own in this grid. Put it on the element that holds
+	 * what there is to pick from (a list), and `${id}-${index}` on each of those, counted from
+	 * zero: the entry field, which keeps the focus, names the first to a screen reader as what
+	 * it controls, and the one the util says is marked as where the keys are.
+	 */
+	id: string;
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type CellView = Component<CellViewProps<any>>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type CellPicker = Component<CellPickerProps<any>>;
 
 export interface SheetSveltePlugin extends SheetPlugin {
 	/** Kind → the component that draws a cell of it. */
 	views?: Record<string, CellView>;
 	/** Kind → the component that opens at a cell of it, to pick a value from. */
-	pickers?: Record<string, CellView>;
+	pickers?: Record<string, CellPicker>;
 }
 
 export const checkboxPlugin: SheetSveltePlugin = {

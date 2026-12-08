@@ -57,7 +57,10 @@ Read README.md first (the two layers, a sheet as records, what the grid does).
   `svelte/plugin.ts` and exported from both entries. Do not special-case a kind in the
   editor, the sheet or the grid: the editor asks the util, the sheet keeps a kind as data.
   The library's own views are for the pointer (`tabindex="-1"`, hidden from a screen reader):
-  the focus stays on the entry field, and a kind's keys are its util's `key`.
+  the focus stays on the entry field, and a kind's keys are its util's `key`. What a picker
+  shows is told to a screen reader from the entry field, by name: a picker carries the `id`
+  the grid hands it (`${id}-${index}` on each thing to pick from), and the util says which
+  one is marked (`CellUtil.marked`). Never move the focus into a picker.
 - **A kind never changes a cell's value.** The value is what is typed, worked out: that is
   what a formula, a copy, CSV and an app without the kind read. A value a kind does not hold
   is kept and marked, never refused on its way into the store; only `Editor.setValue`

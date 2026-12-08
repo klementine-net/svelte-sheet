@@ -609,6 +609,13 @@ A kind with something to pick from answers true from `canPick`. Enter on its cel
 under `pickers` in the plugin. The grid places it under the cell, above it where there is no
 room below, and never past the grid's edge.
 
+The entry field keeps the focus while a picker is open, so the grid tells a screen reader from
+there what opened and where the keys are in it. A picker gets an `id` for that, beside the cell
+and the editor (`CellPickerProps`): put it on the element that holds what there is to pick
+from, and `${id}-${index}` on each of those, counted from zero. Which one is marked is the
+util's to say: `marked(cell)` answers its count, or -1 for none (the dropdown's is the option
+the arrows went to, or the one the cell holds).
+
 ### Colour by what a cell holds
 
 A kind can say how its cell stands: `tone(cell)` answers a name, worked out from what the cell

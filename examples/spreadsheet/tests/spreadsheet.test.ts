@@ -1995,6 +1995,92 @@ test('a list opens at its cell by its caret and by Enter, and picks by pointer a
 	});
 });
 
+test('a screen reader is told what a list holds and which option the arrows are on', async () => {
+	await on(DESK, async (page) => {
+		// The focus stays on the entry field while a list is open, so the field names the list
+		// and the option that is marked.
+		const named = () =>
+			page.evaluate(() => {
+				const entry = document.querySelector('.ks-entry')!;
+				const marked = document.querySelector('.ks-option[aria-selected="true"]');
+				return {
+					focus: document.activeElement === entry,
+					controls: entry.getAttribute('aria-controls'),
+					at: entry.getAttribute('aria-activedescendant'),
+					list: document.querySelector('.ks-picker [role="listbox"]')?.id ?? null,
+					marked: marked && { id: marked.id, text: marked.textContent?.trim() }
+				};
+			});
+		const closed = { focus: true, controls: null, at: null, list: null, marked: null };
+		await go(page, 'G3');
+		assert.deepEqual(await named(), closed);
+		await page.keyboard.press('Enter');
+		await page.locator('.ks-picker').waitFor();
+		const open = await named();
+		assert.ok(open.list, 'the list has a name');
+		assert.deepEqual(open, {
+			focus: true,
+			controls: open.list,
+			at: `${open.list}-1`,
+			list: open.list,
+			marked: { id: `${open.list}-1`, text: 'Sent' }
+		});
+		await page.keyboard.press('ArrowDown');
+		const moved = await named();
+		assert.equal(moved.at, `${open.list}-2`);
+		assert.deepEqual(moved.marked, { id: `${open.list}-2`, text: 'Arrived' });
+
+		// What the browser makes of it, in the tree a screen reader reads (Chrome's own).
+		if (BROWSER === 'chrome') {
+			const chrome = await page.context().newCDPSession(page);
+			await chrome.send('Accessibility.enable');
+			const told = async () => {
+				const { nodes } = await chrome.send('Accessibility.getFullAXTree');
+				// The page has the focus too; the field is the one thing in it that has.
+				const field = nodes.find(
+					(node) =>
+						node.role?.value !== 'RootWebArea' &&
+						node.properties?.some((p) => p.name === 'focused' && p.value.value)
+				);
+				const names = (relation: string) =>
+					(field?.properties?.find((p) => p.name === relation)?.value.relatedNodes ?? []).map(
+						(related) => {
+							const node = nodes.find((n) => n.backendDOMNodeId === related.backendDOMNodeId);
+							return `${node?.role?.value} ${node?.name?.value ?? ''}`.trim();
+						}
+					);
+				return {
+					field: field?.role?.value,
+					controls: names('controls'),
+					at: names('activedescendant')
+				};
+			};
+			assert.deepEqual(await told(), {
+				field: 'textbox',
+				controls: ['listbox'],
+				at: ['option Arrived']
+			});
+			await page.keyboard.press('ArrowUp');
+			assert.deepEqual((await told()).at, ['option Sent']);
+			await page.keyboard.press('ArrowDown');
+			await chrome.detach();
+		}
+
+		await page.keyboard.press('Enter');
+		assert.equal(await typed(page, 'G3'), 'Arrived');
+		assert.deepEqual(await named(), closed);
+		// A list open on a cell that holds none of its options: named, and nothing marked yet.
+		await page.keyboard.press('Delete');
+		await page.keyboard.press('Enter');
+		await page.locator('.ks-picker').waitFor();
+		const empty = await named();
+		assert.deepEqual(empty, { ...closed, controls: empty.list, list: empty.list });
+		assert.ok(empty.list);
+		await page.keyboard.press('Escape');
+		assert.deepEqual(await named(), closed);
+	});
+});
+
 test('a list finds room: above its cell at the bottom of the view, and inside the grid at its edge', async () => {
 	await on(DESK, async (page) => {
 		const picker = page.locator('.ks-picker');

@@ -2,17 +2,18 @@
 	import { getContext } from 'svelte';
 	import type { DropdownCellUtil, DropdownProps } from '../core.ts';
 	import { LABELS, type GridLabels } from './labels.ts';
-	import type { CellViewProps } from './plugin.ts';
+	import type { CellPickerProps } from './plugin.ts';
 
 	/**
 	 * DropdownPicker: a dropdown's options, as a list at the cell. A press on one picks it. The
 	 * arrows, Enter and Escape are the util's and the editor's: the list only shows which
-	 * option is marked, and keeps it in view.
+	 * option is marked, and keeps it in view. The list and its options carry the names the
+	 * grid tells a screen reader (`id`, and `id` with the option's count).
 	 */
-	let { cell, editor }: CellViewProps<DropdownProps> = $props();
+	let { cell, editor, id }: CellPickerProps<DropdownProps> = $props();
 
 	const util = $derived(editor.util<DropdownCellUtil>(cell.kind));
-	const at = $derived(util.at(cell));
+	const at = $derived(util.marked(cell));
 	const words = getContext<() => GridLabels>(LABELS);
 
 	/**
@@ -30,12 +31,13 @@
 	}
 </script>
 
-<div class="ks-list" role="listbox">
+<div class="ks-list" role="listbox" {id}>
 	{#each cell.props.options as option, i (option)}
 		<button
 			class="ks-option"
 			type="button"
 			role="option"
+			id="{id}-{i}"
 			tabindex="-1"
 			aria-selected={i === at}
 			{@attach (node) => {

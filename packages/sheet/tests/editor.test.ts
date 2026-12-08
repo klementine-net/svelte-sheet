@@ -1076,22 +1076,22 @@ test('the dropdown: Enter opens its list, the arrows mark, Enter picks, Escape c
 	assert.deepEqual(editor.picking.peek(), { row: 1, col: 1 });
 	assert.equal(editor.editing.peek(), null);
 	// Nothing is marked in a list that opens on an empty cell; the arrows go from there.
-	assert.equal(list.at(cell()), -1);
+	assert.equal(list.marked(cell()), -1);
 	press(editor, 'ArrowDown', 'ArrowDown');
-	assert.equal(list.at(cell()), 1);
+	assert.equal(list.marked(cell()), 1);
 	press(editor, 'ArrowUp', 'ArrowUp', 'ArrowUp');
-	assert.equal(list.at(cell()), 0, 'the first option is the top');
+	assert.equal(list.marked(cell()), 0, 'the first option is the top');
 	press(editor, 'End');
-	assert.equal(list.at(cell()), 2);
+	assert.equal(list.marked(cell()), 2);
 	press(editor, 'ArrowDown');
-	assert.equal(list.at(cell()), 2, 'the last option is the bottom');
+	assert.equal(list.marked(cell()), 2, 'the last option is the bottom');
 	press(editor, 'Home', 'ArrowDown', 'Enter');
 	assert.equal(editor.input(1, 1), 'Sent');
 	assert.equal(editor.picking.peek(), null);
 	assert.deepEqual(editor.anchor.peek(), { row: 1, col: 1 }, 'the selection stays on the cell');
 	// The list opens again at the cell's value. Escape closes it and changes nothing.
 	press(editor, 'Enter');
-	assert.equal(list.at(cell()), 1);
+	assert.equal(list.marked(cell()), 1);
 	press(editor, 'ArrowDown');
 	assert.equal(press(editor, 'Escape'), true);
 	assert.equal(editor.picking.peek(), null);
@@ -1170,7 +1170,7 @@ test('a dropdown holds every one of its own options, however the option is writt
 	for (const [at, option] of options.entries()) {
 		list.pick(cell(), option);
 		assert.equal(editor.invalid(0, 0), false, `picked "${option}"`);
-		assert.equal(list.at(cell()), at, `the list stands at "${option}"`);
+		assert.equal(list.marked(cell()), at, `the list stands at "${option}"`);
 	}
 	// What the cell then holds is what the option reads as: a number is a number to a formula,
 	// and `=x` is three characters, not a formula.
@@ -1196,7 +1196,7 @@ test('a dropdown holds every one of its own options, however the option is writt
 	// Typed another way, it is the same option; two ways of writing one option are one option.
 	editor.sheet.setInput(0, 0, '0.1');
 	assert.equal(editor.invalid(0, 0), false);
-	assert.equal(list.at(cell()), 1);
+	assert.equal(list.marked(cell()), 1);
 	editor.setKind('dropdown', { options: ['2.5', '2.50', 2.5, 'TRUE', 'true', 'Open', 'open'] });
 	assert.deepEqual(editor.kindOf(0, 0)?.props, { options: ['2.5', 'TRUE', 'Open', 'open'] });
 });

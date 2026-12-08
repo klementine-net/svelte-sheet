@@ -137,6 +137,11 @@ test('the engine’s part of an app’s own kind runs in Node, on the built core
 		props: { max: 3 },
 		style: undefined
 	});
+	// A kind that opens nothing to pick from has nothing marked in it.
+	const stars = again.kindCell(1, 2);
+	assert.ok(stars);
+	assert.equal(again.util('stars').canPick(stars), false);
+	assert.equal(again.util('stars').marked(stars), -1);
 	// An editor that was not given the plugin shows the same file as plain cells.
 	const without = new EngineEditor({ records: again.getDocument().records, locale: 'en' });
 	assert.equal(without.shown(1, 2).text, '3');

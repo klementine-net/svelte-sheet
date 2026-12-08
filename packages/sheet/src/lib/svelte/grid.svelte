@@ -19,7 +19,12 @@
 		type SheetErrorCode
 	} from '../core.ts';
 	import { defaultLabels, LABELS, type GridLabels } from './labels.ts';
-	import { defaultPlugins, type CellView, type SheetSveltePlugin } from './plugin.ts';
+	import {
+		defaultPlugins,
+		type CellPicker,
+		type CellView,
+		type SheetSveltePlugin
+	} from './plugin.ts';
 
 	/**
 	 * Grid: the surface an editor's sheet is shown and worked on. Column letters across the top,
@@ -111,6 +116,13 @@
 		onpin?: (pin: Pin) => void;
 	} = $props();
 
+	/**
+	 * This grid's own name on the page, the same on the server as in the browser: what a kind
+	 * opens at its cell is found by it.
+	 */
+	const uid = $props.id();
+	const pickerId = `${uid}-picker`;
+
 	/** What a wrapper hands the grid's element: attributes, handlers, attachments. */
 	type GridProps = Record<string | symbol, unknown>;
 
@@ -129,7 +141,7 @@
 	 */
 	const screen = $derived.by(() => {
 		const views: Record<string, CellView> = {};
-		const pickers: Record<string, CellView> = {};
+		const pickers: Record<string, CellPicker> = {};
 		for (const plugin of [...defaultPlugins, ...(editor.plugins as readonly SheetSveltePlugin[])]) {
 			Object.assign(views, plugin.views);
 			Object.assign(pickers, plugin.pickers);
@@ -307,6 +319,17 @@
 			maxWidth: viewWidth > 0 ? viewWidth - HEAD_WIDTH : undefined,
 			maxHeight: Math.max(ROW_HEIGHT * 2, Math.min(PICKER_HEIGHT, room - 4))
 		};
+	});
+
+	/**
+	 * Where the keys are in what is open, for a screen reader: the element of the thing the
+	 * kind says is marked, by the name its picker gave it. The focus itself never leaves the
+	 * entry field.
+	 */
+	const markedId = $derived.by(() => {
+		if (!picker) return undefined;
+		const at = editor.util(picker.cell.kind).marked(picker.cell);
+		return at < 0 ? undefined : `${pickerId}-${at}`;
 	});
 
 	/** Gives the grid the keys (after an entry in a bar above, or when a menu has closed). */
@@ -862,17 +885,21 @@
 						style:max-width={picker.maxWidth === undefined ? undefined : `${picker.maxWidth}px`}
 						style:max-height="{picker.maxHeight}px"
 					>
-						<picker.View cell={picker.cell} {editor} />
+						<picker.View cell={picker.cell} {editor} id={pickerId} />
 					</div>
 				{/if}
 				<!-- The entry field: laid over the selected cell, in the cell's own measure, and
-			     invisible until the cell is open. Closed, it asks for no on-screen keyboard. -->
+			     invisible until the cell is open. Closed, it asks for no on-screen keyboard. While
+			     a kind has something open, it names that and the thing marked in it, so a screen
+			     reader says where the arrows are though the focus stays here. -->
 				<input
 					class="ks-entry"
 					class:ks-open={open}
 					bind:this={entry}
 					value={open && editing ? editing.text : ''}
 					aria-label={anchorLabel}
+					aria-controls={picker ? pickerId : undefined}
+					aria-activedescendant={markedId}
 					inputmode={open ? undefined : 'none'}
 					maxlength={MAX_CELL_TEXT}
 					spellcheck="false"

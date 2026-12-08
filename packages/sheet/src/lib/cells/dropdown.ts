@@ -40,15 +40,15 @@ export class DropdownCellUtil extends CellUtil<DropdownProps> {
 	static override kind = 'dropdown';
 
 	/**
-	 * The option of the open list that Enter would pick, counted from zero; null while none is
-	 * marked (the list then starts from the cell's own value).
+	 * The option of the open list the keys went to, counted from zero; null while they went
+	 * nowhere yet (the list then stands at the cell's own value).
 	 */
-	readonly marked = atom<number | null>(null);
+	readonly #moved = atom<number | null>(null);
 
 	constructor(editor: Editor) {
 		super(editor);
 		// A list that opens starts from the cell's value, not from where the last one was left.
-		this.editor.picking.listen(() => this.marked.set(null));
+		this.editor.picking.listen(() => this.#moved.set(null));
 	}
 
 	override defaultProps(): DropdownProps {
@@ -94,9 +94,9 @@ export class DropdownCellUtil extends CellUtil<DropdownProps> {
 		return true;
 	}
 
-	/** Where the open list stands: the marked option, or the one the cell holds. */
-	at(cell: KindCell<DropdownProps>): number {
-		return this.marked.get() ?? this.held(cell);
+	/** Where the open list stands: the option the keys went to, or the one the cell holds. */
+	override marked(cell: KindCell<DropdownProps>): number {
+		return this.#moved.get() ?? this.held(cell);
 	}
 
 	/** Makes `option` what the cell holds, as if it were typed, and closes the list. */
@@ -111,11 +111,11 @@ export class DropdownCellUtil extends CellUtil<DropdownProps> {
 		if (!open || open.row !== cell.row || open.col !== cell.col || mod) return false;
 		const { options } = cell.props;
 		const last = options.length - 1;
-		const at = this.marked.peek() ?? this.held(cell);
-		if (key === 'ArrowDown') this.marked.set(Math.min(last, at + 1));
-		else if (key === 'ArrowUp') this.marked.set(Math.max(0, at - 1));
-		else if (key === 'Home') this.marked.set(0);
-		else if (key === 'End') this.marked.set(last);
+		const at = this.#moved.peek() ?? this.held(cell);
+		if (key === 'ArrowDown') this.#moved.set(Math.min(last, at + 1));
+		else if (key === 'ArrowUp') this.#moved.set(Math.max(0, at - 1));
+		else if (key === 'Home') this.#moved.set(0);
+		else if (key === 'End') this.#moved.set(last);
 		else if (key === 'Enter') {
 			if (at >= 0 && at <= last) this.pick(cell, options[at]);
 			else this.editor.stopPicking();

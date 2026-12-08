@@ -19,6 +19,8 @@ export {
 	defaultPlugins,
 	dropdownPlugin,
 	sparklinePlugin,
+	type CellPicker,
+	type CellPickerProps,
 	type CellView,
 	type CellViewProps,
 	type SheetSveltePlugin

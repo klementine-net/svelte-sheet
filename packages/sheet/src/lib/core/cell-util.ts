@@ -103,6 +103,17 @@ export abstract class CellUtil<Props extends object = {}> {
 	}
 
 	/**
+	 * Which of what the open picker shows is marked: the one Enter would pick, counted from
+	 * zero, or -1 for none. The focus stays on the entry field while a picker is open, so the
+	 * renderer tells a screen reader from there where the keys are. It finds the marked thing
+	 * by name: a picker gives each thing to pick from the id it was handed with this count
+	 * after it (`${id}-${index}`).
+	 */
+	marked(_cell: KindCell<Props>): number {
+		return -1;
+	}
+
+	/**
 	 * A key was pressed on a cell of this kind: the selected cell, closed, or the cell whose
 	 * picker is open (`editor.picking`). True when it was the kind's; false leaves it to the
 	 * editor.

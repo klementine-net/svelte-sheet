@@ -275,6 +275,13 @@ const editor = new Editor({
 	<code>editor.startPicking()</code> and <code>editor.stopPicking()</code>; a press in the picker is
 	the picker's own.
 </p>
+<p>
+	Because the focus never moves into a picker, the grid tells a screen reader from the entry field
+	what opened and where the keys are in it. A picker gets an <code>id</code> for that, beside the
+	cell and the editor (<code>CellPickerProps</code>): put it on the element that holds what there is
+	to pick from, and <code>{'`${id}-${index}`'}</code> on each of those, counted from zero. Which one
+	is marked is the util's to say: <code>marked(cell)</code> answers its count, or -1 for none.
+</p>
 
 <h2>A kind that reads other cells</h2>
 <p>
