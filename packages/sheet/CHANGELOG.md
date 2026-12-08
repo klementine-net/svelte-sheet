@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 Whole rows and whole columns are selected, a menu can go around the grid, keys put rows and
 columns in and take them out, and an app pins what it has to show to cells.
@@ -53,10 +53,10 @@ What changes for an app on 0.4.0:
   tells `onrefused`; an app that hands keys to `editor.key` itself catches it too.
 - **`editor.range` can reach across the whole sheet.** With whole rows selected it runs from
   column A to the sheet's last column, and with whole columns from row 1 to the last row;
-  `rangeLabel` reads `3:5` or `B:D`. A control that goes through `editor.range` cell by cell
-  must mind `editor.whole`, or stop where the sheet is used. The editor's own actions do:
-  a style, a kind and a copy on whole rows or columns reach as far as the sheet is used
-  (and to the anchor), and write no cell beyond.
+  `rangeLabel` reads `3:5` or `B:D`, which `parseRange` does not read back. A control that
+  goes through `editor.range` cell by cell must mind `editor.whole`, or stop where the sheet
+  is used. The editor's own actions do: a style, a kind and a copy on whole rows or columns
+  reach as far as the sheet is used (and to the anchor), and write no cell beyond.
 - **With whole rows selected, `insertCols`, `deleteCols` and `moveCols` act on one column**,
   the anchor's, and the other way round for whole columns.
 - **Space with Shift or Ctrl held is no longer the checkbox's.** It selects the row or the
