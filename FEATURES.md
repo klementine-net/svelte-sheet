@@ -120,21 +120,21 @@ Where a formula behaves differently from Sheets, beyond what is missing above:
 
 ## More than one person, and agents
 
-| Feature              | Sheet  | What is there, what is missing                                                                                                                                                                                                                                        |
-| -------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Changes cell by cell | Yes    | Every change is a diff of records with its source (`user`, `remote`); two writers of different cells both keep their work. A row put in is one record: two who put a row in at once both keep theirs, and what one types further down meanwhile is still in its cell. |
-| A sync               | No     | The library sends nothing anywhere. An app listens to the store and puts in what arrives; the README shows how.                                                                                                                                                       |
-| Conflicts            | No     | That is the sync's to decide. With records per cell, the usual rule is last write wins per cell. A row one person takes out while another types into it is out for both; what was typed stays in the store, in no cell.                                               |
-| The others' cells    | Yes    | The grid draws each peer's range, cell and name flag in their colour. Where they are is the app's to know.                                                                                                                                                            |
-| Pins on cells        | Yes    | What an app pinned to a cell or a range (`editor.pins`) shows as a flag at its corner and a frame around a range; a press tells the app. Nothing moves a pin: an app that keeps it by `cellId` and asks `where` has it stay on its cell.                              |
-| Comments, history    | No     |                                                                                                                                                                                                                                                                       |
-| Edits from code      | Partly | `applySheetOps`: rows and columns taken out and put in, then clear, write, format and widths by address, from unchecked JSON, refused with a code when wrong. It cannot move a row or set a cell's kind; `Sheet.moveRows`, `Sheet.setKind` and the editor's do.       |
-| Reading from code    | Yes    | `readSheet` gives what is typed and what it shows; `sheetErrors` lists the cells that show an error.                                                                                                                                                                  |
-| Working it from code | Yes    | `Editor` is part of the engine: selecting, typing, every key, copy and paste and undo run in a script or a test, no grid.                                                                                                                                             |
+| Feature              | Sheet  | What is there, what is missing                                                                                                                                                                                                                                                                                                                                      |
+| -------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Changes cell by cell | Yes    | Every change is a diff of records with its source (`user`, `remote`); two writers of different cells both keep their work. A row put in is one record: two who put a row in at once both keep theirs, and what one types further down meanwhile is still in its cell.                                                                                               |
+| A sync               | No     | The library sends nothing anywhere. An app listens to the store and puts in what arrives; the README shows how.                                                                                                                                                                                                                                                     |
+| Conflicts            | No     | That is the sync's to decide. With records per cell, the usual rule is last write wins per cell. A row one person takes out while another types into it is out for both; what was typed stays in the store, in no cell.                                                                                                                                             |
+| The others' cells    | Yes    | The grid draws each peer's range, cell and name flag in their colour. Where they are is the app's to know.                                                                                                                                                                                                                                                          |
+| Pins on cells        | Yes    | What an app pinned to a cell or a range (`editor.pins`) shows as a flag at its corner and a frame around a range; a press tells the app. Nothing moves a pin: an app that keeps the cells by their id (`rangeId`) and asks where they stand (`whereRange`) has it stay on them, as a formula's range does. A pin on whole rows has its flag at the sheet's far end. |
+| Comments, history    | No     |                                                                                                                                                                                                                                                                                                                                                                     |
+| Edits from code      | Partly | `applySheetOps`: rows and columns taken out and put in, then clear, write, format and widths by address, from unchecked JSON, refused with a code when wrong. It cannot move a row or set a cell's kind; `Sheet.moveRows`, `Sheet.setKind` and the editor's do.                                                                                                     |
+| Reading from code    | Yes    | `readSheet` gives what is typed and what it shows; `sheetErrors` lists the cells that show an error.                                                                                                                                                                                                                                                                |
+| Working it from code | Yes    | `Editor` is part of the engine: selecting, typing, every key, copy and paste and undo run in a script or a test, no grid.                                                                                                                                                                                                                                           |
 
 ## How it was checked
 
-In Node (`pnpm test`), 223 tests:
+In Node (`pnpm test`), 229 tests:
 
 - **The formula engine**: 63 tests, written against what Google Sheets does: operators and
   their order, coercions, every function, errors, circles, a chain down all 100,000 rows,
@@ -177,7 +177,7 @@ In Node (`pnpm test`), 223 tests:
   spliced the same way has it; a row that is gone keeps the place it had; two rows put in at
   one spot at one moment stand in the same order for both who put them in, and a third
   goes between them.
-- **Rows and columns**: 29 tests. On the sheet: a row put in moves what is below it and
+- **Rows and columns**: 35 tests. On the sheet: a row put in moves what is below it and
   writes one record; a row taken out takes its cells, a formula that named one reads
   `#REF!`, a range reaches what is left; columns the same, a width going with its column;
   rows and columns moved; `sheet_full`; a cell's id and where it stands; that nothing typed
@@ -190,13 +190,21 @@ In Node (`pnpm test`), 223 tests:
   the selection, an entry being typed and an open list staying with their cells when
   someone else puts a row in, and whole rows staying whole rows; what was copied pasted as it stands now; a graph's range
   following its cells; a graph and a file saved by the version before, read as they are (that
-  graph's range stays words until it is set again). Last, two editors are taken through the same 1,500 steps by chance
+  graph's range stays words until it is set again). A range held by its id (`rangeId`,
+  `whereRange`): it moves with its cells, takes in a row put in between its ends, reaches as
+  far as what is left when an end is taken out and stands nowhere once nothing is left; it
+  follows rows and columns that are moved as its two corners do; whole rows have an id too;
+  what is no range's id stands nowhere, on a fresh sheet and on a changed one alike; two
+  people who hold the same id have the same cells, whoever put a row in meanwhile; and
+  whoever asked the sheet or the editor is told when the cells move (the sheet tells nothing
+  when a value is typed). Last, two editors are taken through the same 1,500 steps by chance
   (everything a person does, rows and columns put in, taken out and moved among it, whole
-  rows and columns selected by number and key, a right-click and what a menu does), one on
+  rows and columns selected by number and key, a right-click and what a menu does, a range
+  held by its id and a pin pressed), one on
   a fresh sheet, one on a sheet whose rows and columns were put in, taken out and moved
   while it was still empty: after every step both read the same by place (cells, what is
-  drawn, widths, the selection and whether it is whole rows or columns, the file, CSV, an
-  agent's read).
+  drawn, widths, the selection and whether it is whole rows or columns, where every held
+  range stands, the pins, the file, CSV, an agent's read).
 - **The package as it ships**: 5 tests read the built package the way an app does: the list of
   what the engine exports, a sheet and an editor worked from `dist` without Svelte, and that
   the engine imports nothing from outside but the store.
@@ -329,6 +337,10 @@ Not checked:
   Chrome. The event a menu opens on is the browser's own answer to those keys, and the test
   tool's Firefox does not give it; a right-click there opens the menu and Escape hands the
   keys back.
+- Pins that follow their cells, in a page. That `whereRange` tells whoever asked when the
+  cells move is held in Node, on the signal it reads; the documentation's few lines that set
+  the pins again from an effect were not run in a browser, and no test puts a row in above a
+  pin on the screen.
 - Memory in a browser. In Node a sheet takes a little under 400 bytes for each filled cell
   (256 MB for 660,000 cells, 743 MB for two million), most of it the store's record and
   signal per cell.

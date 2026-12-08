@@ -95,6 +95,8 @@ sheet.used(); // { top: 0, left: 0, bottom: 1, right: 1 }
 | `evaluator()`      | the values as worked out now; make a new one after a change |
 | `cellId(row, col)` | the id of the cell that stands at a place                   |
 | `where(id)`        | where the cell with an id stands now, or undefined          |
+| `rangeId(range)`   | the id of a range: its cells, wherever they stand           |
+| `whereRange(id)`   | where the range with an id stands now, or undefined         |
 
 | Writing                                                  |                                                                           |
 | -------------------------------------------------------- | ------------------------------------------------------------------------- |
@@ -140,7 +142,15 @@ Everything on `Sheet` and on `Editor` takes and gives places: a row and a column
 zero. Where an app holds on to a cell while the sheet changes (someone's cursor, a comment on a
 cell), it keeps the cell's id: `sheet.cellId(row, col)` is the id of the cell that stands at a
 place, `sheet.where(id)` is where that cell stands now, and undefined once its row or column is
-gone. A reference is written one way whatever was typed: `=a1+B02` is kept as `=A1+B2`.
+gone. A range has an id too: `sheet.rangeId(range)`, and `sheet.whereRange(id)` for where it
+stands now. It behaves as a formula's range does: it moves with its cells, takes in a row put
+in between its ends, reaches as far as what is left when an end is taken out, and is undefined
+once nothing of it is left. An id is not a name: once a row was put in, the id `B2:D8` and the
+range B2:D8 are different cells, so make an id with `rangeId` and never from a label. Two
+ids can come to stand on the same cells (once row 8 is taken out, `B2:D8` stands where
+`B2:D7` does): to ask whether two are the same cells, hold where they stand against each
+other, not the ids. A reference is written one way whatever was typed: `=a1+B02` is kept as
+`=A1+B2`.
 
 ## The store: saving, syncing, undo
 
@@ -202,37 +212,37 @@ editor.rangeLabel; // 'A2'
 editor.undo();
 ```
 
-| On the editor                                                      |                                                                                                                                                                             |
-| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sheet`, `store`, `history`, `plugins`                             | the document, its record store, its undo history, and the plugins it was made with                                                                                          |
-| `anchor`, `focus`, `editing`, `peers`, `picking`                   | signals: the cell that takes typing, the selection's far corner, the entry being typed (or null), the others in the sheet, the cell whose kind has something open (or null) |
-| `whole`                                                            | a signal: `'rows'` or `'cols'` while whole rows or whole columns are selected, else null                                                                                    |
-| `range`, `rangeLabel`                                              | the selection as a range, and by name (`B3:D8`; `3:5` and `B:D` for whole rows and columns, whose range reaches across the sheet)                                           |
-| `pins`, `pinsAt(row, col)`, `selectPin(id)`                        | what the app pinned to cells (a signal the app sets), the pins a cell is under, and a pin's cells selected                                                                  |
-| `select(pos, extend?)`, `move(dRow, dCol, extend?)`, `selectAll()` | change the selection                                                                                                                                                        |
-| `selectRows(row, extend?)`, `selectCols(col, extend?)`             | select a whole row or a whole column; with `extend`, from the anchor's to it                                                                                                |
-| `selectForMenu({ row?, col? })`                                    | a right-click landed on a cell, a row's number (`row` alone) or a column's letter (`col` alone): selects it, unless it is selected already                                  |
-| `key({ key, shift, mod, alt, page })`                              | a key was pressed on the grid; true when it was the editor's                                                                                                                |
-| `type(text, from?)`                                                | text arrived where an entry is typed: it opens the cell, or is what the open entry reads now                                                                                |
-| `startEditing(from, replaceWith?)`, `commit()`, `cancel()`         | open the selected cell (from the `cell` or from a `bar`), keep the entry, drop it                                                                                           |
-| `input`, `value`, `shown`, `styleOf`, `width`                      | a cell as typed, as worked out, as drawn; its style; a column's width                                                                                                       |
-| `entryOf(row, col)`                                                | what a formula bar shows for a cell: what is typed, the reader's way, or its kind's own entry                                                                               |
-| `values(range)`                                                    | the values of a range, row by row, where the sheet is used                                                                                                                  |
-| `kindOf`, `kindCell`, `kindCells`, `invalid`                       | a cell's kind and its settings, as `setKind` takes them; the cell as its kind sees it; the cells of a kind in a range; whether a cell's kind does not hold its value        |
-| `setKind(kind, props?)`                                            | makes the selected cells of a kind; `null` makes them plain again                                                                                                           |
-| `setValue(pos, value)`, `setValues(cells)`                         | write a value through the cell's kind, as one step; refused when the kind does not hold it                                                                                  |
-| `startPicking()`, `stopPicking()`                                  | open and close what the selected cell's kind has to pick from                                                                                                               |
-| `util(kind)`, `hasUtil(kind)`, `getUtils()`                        | the kinds this editor knows                                                                                                                                                 |
-| `setStyle(patch)`, `toggle('bold')`, `changeDecimals(±1)`          | how the selected cells are shown                                                                                                                                            |
-| `clearSelection()`, `setWidth(col, px)`                            | empty the selection; a column's width                                                                                                                                       |
-| `insertRows(side?)`, `insertCols(side?)`                           | as many empty rows as the selection has, `above` it or `below`; columns `left` or `right`. The new ones are selected                                                        |
-| `deleteRows()`, `deleteCols()`                                     | the selection's rows or columns out, with everything in them                                                                                                                |
-| `moveRows(to)`, `moveCols(to)`                                     | the selection's rows or columns in front of the one that stands at `to`; the selection goes along                                                                           |
-| `cellId(row, col)`, `where(id)`                                    | the id of the cell at a place, and where a cell with an id stands now                                                                                                       |
-| `copy()`, `cut()`, `paste(text)`                                   | the selection as clipboard text, and back                                                                                                                                   |
-| `undo()`, `redo()`                                                 | one step per action; `history.canUndo` and `history.canRedo` are signals                                                                                                    |
-| `getDocument()`, `loadDocument(records, source?)`                  | the whole sheet out, and a whole sheet in (what is loaded is not an undo step)                                                                                              |
-| `empty`, `rows`, `cols`, `drawn(from, to)`, `locale`               | nothing typed anywhere; how much a grid shows; the cells with something to show; the reader's language                                                                      |
+| On the editor                                                       |                                                                                                                                                                             |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sheet`, `store`, `history`, `plugins`                              | the document, its record store, its undo history, and the plugins it was made with                                                                                          |
+| `anchor`, `focus`, `editing`, `peers`, `picking`                    | signals: the cell that takes typing, the selection's far corner, the entry being typed (or null), the others in the sheet, the cell whose kind has something open (or null) |
+| `whole`                                                             | a signal: `'rows'` or `'cols'` while whole rows or whole columns are selected, else null                                                                                    |
+| `range`, `rangeLabel`                                               | the selection as a range, and by name (`B3:D8`; `3:5` and `B:D` for whole rows and columns, whose range reaches across the sheet)                                           |
+| `pins`, `pinsAt(row, col)`, `selectPin(id)`                         | what the app pinned to cells (a signal the app sets), the pins a cell is under, and a pin's cells selected                                                                  |
+| `select(pos, extend?)`, `move(dRow, dCol, extend?)`, `selectAll()`  | change the selection                                                                                                                                                        |
+| `selectRows(row, extend?)`, `selectCols(col, extend?)`              | select a whole row or a whole column; with `extend`, from the anchor's to it                                                                                                |
+| `selectForMenu({ row?, col? })`                                     | a right-click landed on a cell, a row's number (`row` alone) or a column's letter (`col` alone): selects it, unless it is selected already                                  |
+| `key({ key, shift, mod, alt, page })`                               | a key was pressed on the grid; true when it was the editor's                                                                                                                |
+| `type(text, from?)`                                                 | text arrived where an entry is typed: it opens the cell, or is what the open entry reads now                                                                                |
+| `startEditing(from, replaceWith?)`, `commit()`, `cancel()`          | open the selected cell (from the `cell` or from a `bar`), keep the entry, drop it                                                                                           |
+| `input`, `value`, `shown`, `styleOf`, `width`                       | a cell as typed, as worked out, as drawn; its style; a column's width                                                                                                       |
+| `entryOf(row, col)`                                                 | what a formula bar shows for a cell: what is typed, the reader's way, or its kind's own entry                                                                               |
+| `values(range)`                                                     | the values of a range, row by row, where the sheet is used                                                                                                                  |
+| `kindOf`, `kindCell`, `kindCells`, `invalid`                        | a cell's kind and its settings, as `setKind` takes them; the cell as its kind sees it; the cells of a kind in a range; whether a cell's kind does not hold its value        |
+| `setKind(kind, props?)`                                             | makes the selected cells of a kind; `null` makes them plain again                                                                                                           |
+| `setValue(pos, value)`, `setValues(cells)`                          | write a value through the cell's kind, as one step; refused when the kind does not hold it                                                                                  |
+| `startPicking()`, `stopPicking()`                                   | open and close what the selected cell's kind has to pick from                                                                                                               |
+| `util(kind)`, `hasUtil(kind)`, `getUtils()`                         | the kinds this editor knows                                                                                                                                                 |
+| `setStyle(patch)`, `toggle('bold')`, `changeDecimals(±1)`           | how the selected cells are shown                                                                                                                                            |
+| `clearSelection()`, `setWidth(col, px)`                             | empty the selection; a column's width                                                                                                                                       |
+| `insertRows(side?)`, `insertCols(side?)`                            | as many empty rows as the selection has, `above` it or `below`; columns `left` or `right`. The new ones are selected                                                        |
+| `deleteRows()`, `deleteCols()`                                      | the selection's rows or columns out, with everything in them                                                                                                                |
+| `moveRows(to)`, `moveCols(to)`                                      | the selection's rows or columns in front of the one that stands at `to`; the selection goes along                                                                           |
+| `cellId(row, col)`, `where(id)`, `rangeId(range)`, `whereRange(id)` | the id of the cell at a place, and where a cell with an id stands now; the same for a range                                                                                 |
+| `copy()`, `cut()`, `paste(text)`                                    | the selection as clipboard text, and back                                                                                                                                   |
+| `undo()`, `redo()`                                                  | one step per action; `history.canUndo` and `history.canRedo` are signals                                                                                                    |
+| `getDocument()`, `loadDocument(records, source?)`                   | the whole sheet out, and a whole sheet in (what is loaded is not an undo step)                                                                                              |
+| `empty`, `rows`, `cols`, `drawn(from, to)`, `locale`                | nothing typed anywhere; how much a grid shows; the cells with something to show; the reader's language                                                                      |
 
 Every change made through the editor is one undo step.
 
@@ -442,7 +452,32 @@ pin's cells from code. The flag is the pointer's way; a screen reader hears a pi
 after the cell it is on.
 
 A pin is no part of the sheet: it is in no record, no file and no undo step, so it is yours to
-keep where you keep what it stands for. Nothing that changes the sheet moves a pin.
+keep where you keep what it stands for. Nothing that changes the sheet moves a pin: a pin is
+where you say it is. To have it stay on its cells when rows and columns are put in, taken out
+or moved, keep the cells by their id and ask where they stand when you set the pins:
+
+```ts
+// When the comment is made: the id of what is selected. Keep it with the comment.
+const cells = editor.rangeId(editor.range);
+
+// When you draw: where each one stands now. `whereRange` reads the sheet's signal, as
+// everything read from the editor does, so an effect asks again when the sheet changes.
+$effect(() => {
+	editor.pins.set(
+		comments.flatMap((comment) => {
+			const at = editor.whereRange(comment.cells);
+			return at ? [{ id: comment.id, ...at, label: String(comment.number) }] : [];
+		})
+	);
+});
+```
+
+`whereRange` is undefined once the cells are gone: there is no pin then, and what it stood for
+is yours to keep or to drop. The id is the same for everyone in the sheet, so it can be saved
+and sent. A pin on whole rows (`editor.range` while whole rows are selected) reaches across the
+sheet, and its flag stands at the far end. Its id names the columns the sheet had when it was
+made: a column put in before the first of them is not in it, and once a column is taken out the
+range ends short of the sheet's edge.
 
 ## Kinds of cells
 

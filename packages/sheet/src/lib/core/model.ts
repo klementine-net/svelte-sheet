@@ -561,6 +561,28 @@ export class Sheet {
 		return this.reading.where(id);
 	}
 
+	/**
+	 * The id of a range: what an app keeps a range by (the cells a comment is on), so that it
+	 * stays on its cells when rows and columns are put in, taken out or moved. `B2:D8` on a
+	 * sheet where none ever was; a range of one cell has an id too.
+	 */
+	rangeId(range: Range): string {
+		inBounds(range.top, range.left);
+		inBounds(range.bottom, range.right);
+		this.#places.get();
+		return this.reading.rangeId(range);
+	}
+
+	/**
+	 * Where the range with an id stands now, as a formula's range would: moved with its cells,
+	 * a row put in between its ends taken in, and as far as what is left when an end is gone.
+	 * Undefined when nothing of it is left, and for anything that is no range's id.
+	 */
+	whereRange(id: string): Range | undefined {
+		this.#places.get();
+		return this.reading.whereRange(id);
+	}
+
 	/** The sheet's values, worked out from what is typed now (each cell once, on first asking). */
 	evaluator(): { value(row: number, col: number): Value } {
 		// A range is read within the used part, and any change can move that. So whoever follows

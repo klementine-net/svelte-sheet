@@ -30,7 +30,13 @@ columns in and take them out, and an app pins what it has to show to cells.
   cells, with its label on it, and frames a range and the pin that is `active`. A press on a
   flag selects the pin's cells and tells the app (`onpin` on `Grid`). `--ks-pin` is its colour;
   a pin may bring its own, and a `tone` to colour by. A pin is no part of the sheet: no record,
-  no file, no undo step.
+  no file, no undo step. A press with Shift, a right-click and a held finger on a flag mean
+  the cell the flag stands on, and two presses on a flag open no cell.
+- **Holding on to a range.** `rangeId(range)` and `whereRange(id)`, on the sheet and on the
+  editor, beside `cellId` and `where`: the id of a range, and where it stands now. It follows
+  its cells as a formula's range does (moved with them, a row put in between its ends taken
+  in, as far as what is left when an end is gone, undefined when nothing is). For the cells
+  of a pin, so that it stays on them when rows are put in: the guide on saving shows how.
 - **In the example**: a right-click menu (`CellMenu`) that puts rows and columns in and takes
   them out: on a row's number what is done to rows, on a column's letter what is done to
   columns, on a cell both. The toolbar's menu offers the same, from one list (`rowActions`),

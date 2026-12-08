@@ -105,7 +105,8 @@ user has selected, to send to the others, is `editor.anchor` and `editor.focus`:
 A place is only good until a row is put in above it. Send who the cell is instead:
 `editor.cellId(row, col)` is the id of the cell that stands at a place, and on the other side
 `editor.where(id)` is where that cell stands now (undefined once its row or column is gone).
-The same goes for anything an app pins to a cell, like a comment.
+For a range it is `editor.rangeId(range)` and `editor.whereRange(id)`. The same goes for
+anything an app pins to cells, like a comment.
 
 ## Pins on cells
 
@@ -128,8 +129,47 @@ selects the pin's cells and tells you which pin it was (`<Grid onpin={…} />`).
 
 A pin is no part of the sheet: it is in no record, no file and no undo step. Keep it where you
 keep what it stands for, and set the pins again when that changes. Nothing that changes the
-sheet moves a pin: keep it by `editor.cellId`, as above, and ask `editor.where` when you set
-the pins, and it stays on its cell when a row is put in above.
+sheet moves a pin: a pin is where you say it is.
+
+### A pin that stays on its cells
+
+A place is only good until a row is put in above it. Keep the cells of a pin by their id, and
+ask where they stand when you set the pins:
+
+```ts
+// When the comment is made: the id of what is selected. Keep it with the comment.
+const cells = editor.rangeId(editor.range);
+
+// When you draw: where each one stands now. `whereRange` reads the sheet's signal, as
+// everything read from the editor does, so an effect asks again when the sheet changes.
+$effect(() => {
+	editor.pins.set(
+		comments.flatMap((comment) => {
+			const at = editor.whereRange(comment.cells);
+			return at ? [{ id: comment.id, ...at, label: String(comment.number) }] : [];
+		})
+	);
+});
+```
+
+The range behaves as a formula's range does: it moves with its cells, takes in a row put in
+between its ends, and reaches as far as what is left when an end is taken out. `whereRange` is
+undefined once nothing of it is left: there is no pin then, and what it stood for is yours to
+keep or to drop.
+
+An id is not a name. On a sheet where no row or column was ever put in, taken out or moved,
+the id of B2:D8 reads `B2:D8`; after that, it names the cells that stood there first. So make
+an id with `rangeId` when the comment is made, and never from `editor.rangeLabel`. The id is
+the same for everyone in the sheet: it can be saved and sent.
+
+Two ids can come to stand on the same cells: once row 8 is taken out, `B2:D8` stands where
+`B2:D7` does. To ask whether two comments are on the same cells, hold where they stand
+against each other (`whereRange` of each), not the ids.
+
+A pin on whole rows (`editor.range` while whole rows are selected) reaches across the sheet, and
+its flag stands at the far end. Its id names the columns the sheet had when it was made: a
+column put in before the first of them is not in it, and once a column is taken out the range
+ends short of the sheet's edge.
 
 ## Agents and scripts
 

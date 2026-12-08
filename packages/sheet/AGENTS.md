@@ -27,7 +27,7 @@ Read README.md first (the two layers, a sheet as records, what the grid does).
   are (`core/ids.ts`: `cell:B3`, and `cell:B~kfjqhzmt` in a row that was put in), and where
   those stand is the axes' to know (`core/axis.ts`, held by the reading). Nothing reads a
   place out of an id or makes an id from a place except through the reading (`sheet.cellId`,
-  `sheet.where`). A formula's record keeps its references by who they are (`reading.kept`)
+  `sheet.where`; `rangeId` and `whereRange` for a range, which an app keeps a pin's cells by). A formula's record keeps its references by who they are (`reading.kept`)
   and is shown and worked out by place (`reading.shown`); a kind's settings that name cells
   are kept the same way, as `refs` (`CellUtil.references`). Everything public on `Sheet` and
   on `Editor` takes and gives places. Putting a row in writes one record and no cell:
@@ -45,7 +45,9 @@ Read README.md first (the two layers, a sheet as records, what the grid does).
   `remote`, and `tests/sheet.test.ts` holds the interface a sync expects.
 - **Contracts, never renamed once released:** the error codes (`core/errors.ts`), the record
   shapes and their ids (`cell:B3`, `col:B`, `row:7`, and `~` with eight letters for a row or a
-  column that was put in), `SHEET_VERSION`, the sheet file's shape. A change
+  column that was put in), a range's id as `rangeId` writes it (its two corners as in a
+  cell's id, `B2:D8`, and `B2` for one cell: apps save it), `SHEET_VERSION`, the sheet
+  file's shape. A change
   to the records' shape that an older version would read wrongly raises `SHEET_VERSION` and
   reads the older one. An optional key that an older version can leave out and still show a
   right sheet does not raise it (a cell's `kind` and `props`: a kind never changes what a

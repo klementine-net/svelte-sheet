@@ -5,10 +5,12 @@ import {
 	cellIdOf,
 	cellKeys,
 	colIdOf,
+	colKeyName,
 	colKeyOf,
 	colOfId,
 	rowIdOf,
 	rowKeyOf,
+	rowName,
 	rowOfId
 } from './ids.ts';
 import type { CellRecord, CellRefs, SheetRecord } from './model.ts';
@@ -303,6 +305,41 @@ export class Reading {
 			return undefined;
 		}
 		return { row, col };
+	}
+
+	/**
+	 * The id of a range: its two corners by who their rows and columns are, written as in a
+	 * cell's id (`B2:D8`, `B2:D~kfjqhzmt`). A range of one cell is named like that cell.
+	 */
+	rangeId(range: Range): string {
+		const name = (row: number, col: number) =>
+			`${colKeyName(this.cols.at(col))}${rowName(this.rows.at(row))}`;
+		const first = name(Math.min(range.top, range.bottom), Math.min(range.left, range.right));
+		const last = name(Math.max(range.top, range.bottom), Math.max(range.left, range.right));
+		return first === last ? first : `${first}:${last}`;
+	}
+
+	/**
+	 * Where the range with an id stands now, as a formula's range would: it moves with its
+	 * cells, takes in a row put in between its ends, and reaches as far as what is left when
+	 * an end is gone or stands past the edge of the grid. Undefined when nothing of it is left,
+	 * and for anything that is no range's id.
+	 */
+	whereRange(id: string): Range | undefined {
+		const [first, second, ...more] = id.split(':');
+		if (more.length > 0) return undefined;
+		const a = cellKeys(`cell:${first}`);
+		const b = second === undefined ? a : cellKeys(`cell:${second}`);
+		if (!a || !b) return undefined;
+		const cols = this.#shownSpan(this.cols, a.col, b.col, MAX_COLS);
+		const rows = this.#shownSpan(this.rows, a.row, b.row, MAX_ROWS);
+		if (!cols || !rows) return undefined;
+		return {
+			top: Math.min(...rows),
+			left: Math.min(...cols),
+			bottom: Math.max(...rows),
+			right: Math.max(...cols)
+		};
 	}
 
 	/** Every cell record of the row at a place, on the sheet or not: what goes when the row does. */

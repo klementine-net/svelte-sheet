@@ -13,11 +13,13 @@ import {
 	parseSheetFile,
 	readSheet,
 	recordName,
+	setTracker,
 	Sheet,
 	SheetError,
 	sheetErrors,
 	toCsv,
 	toSheetFile,
+	type Atom,
 	type Diff,
 	type SheetRecord
 } from '../src/lib/core.ts';
@@ -323,6 +325,148 @@ test('a cell’s id is who it is: the sheet says where it stands, and which one 
 	assert.equal(recordName(sheet, 'cell:A2'), 'cell:A2');
 	assert.equal(sheet.where('shape:1'), undefined);
 	assert.equal(sheet.where('cell:A~nobody'), undefined);
+});
+
+test('a range’s id is who its corners are: the range moves with them, takes a row in, shrinks to what is left', () => {
+	const sheet = sheetOf([['a'], ['b']]);
+	const range = { top: 1, left: 1, bottom: 7, right: 3 };
+	const id = sheet.rangeId(range);
+	// On a sheet where nothing was put in, an id reads like the range's name, and one cell's
+	// like the cell.
+	assert.equal(id, 'B2:D8');
+	assert.equal(sheet.rangeId({ top: 1, left: 1, bottom: 1, right: 1 }), 'B2');
+	assert.deepEqual(sheet.whereRange(id), range);
+	assert.deepEqual(sheet.whereRange('B2'), { top: 1, left: 1, bottom: 1, right: 1 });
+	// The corners in any order are the same range.
+	assert.equal(sheet.rangeId({ top: 7, left: 3, bottom: 1, right: 1 }), id);
+	assert.deepEqual(sheet.whereRange('D8:B2'), range);
+	// Whoever asks where a range stands follows where the rows and columns stand, and nothing
+	// else: typing tells them nothing, a row put in does.
+	const read = new Set<Atom<unknown>>();
+	setTracker((signal) => read.add(signal));
+	try {
+		sheet.whereRange(id);
+		sheet.rangeId(range);
+	} finally {
+		setTracker(null);
+	}
+	assert.equal(read.size, 1);
+	let told = 0;
+	[...read][0].listen(() => told++);
+	sheet.setInput(3, 2, 'typed');
+	assert.equal(told, 0);
+	// A row put in above and a column before: the range stands further down and right, and the
+	// same cells still have the same id.
+	sheet.insertRows(0);
+	assert.equal(told, 1);
+	sheet.insertCols(0);
+	const moved = { top: 2, left: 2, bottom: 8, right: 4 };
+	assert.deepEqual(sheet.whereRange(id), moved);
+	assert.equal(sheet.rangeId(moved), id);
+	assert.notEqual(sheet.rangeId(range), id);
+	// Rows put in between its ends are taken in, as a formula's range takes them. A row put in
+	// at its first row stands above it.
+	sheet.insertRows(4, 2);
+	assert.deepEqual(sheet.whereRange(id), { top: 2, left: 2, bottom: 10, right: 4 });
+	sheet.insertRows(2);
+	assert.deepEqual(sheet.whereRange(id), { top: 3, left: 2, bottom: 11, right: 4 });
+	// A range on rows that were put in is named by them.
+	const made = sheet.rangeId({ top: 5, left: 2, bottom: 6, right: 2 });
+	assert.match(made, /^B~[a-z]+:B~[a-z]+$/);
+	assert.deepEqual(sheet.whereRange(made), { top: 5, left: 2, bottom: 6, right: 2 });
+	// An end taken out: the range reaches as far as what is left. What is left has an id of
+	// its own, so two ids can stand on the same cells: it is where they stand that says so.
+	sheet.deleteRows(3);
+	const left = { top: 3, left: 2, bottom: 10, right: 4 };
+	assert.deepEqual(sheet.whereRange(id), left);
+	assert.notEqual(sheet.rangeId(left), id);
+	assert.deepEqual(sheet.whereRange(sheet.rangeId(left)), left);
+	sheet.deleteCols(4);
+	assert.deepEqual(sheet.whereRange(id), { top: 3, left: 2, bottom: 10, right: 3 });
+	// All of it taken out: it stands nowhere, and the range around it closes up.
+	sheet.deleteRows(4, 2);
+	assert.equal(sheet.whereRange(made), undefined);
+	assert.deepEqual(sheet.whereRange(id), { top: 3, left: 2, bottom: 8, right: 3 });
+	sheet.deleteRows(0, 20);
+	assert.equal(sheet.whereRange(id), undefined);
+});
+
+test('a range that is held follows its rows and columns when they are moved, as its two corners do', () => {
+	const sheet = sheetOf([['a']]);
+	const id = sheet.rangeId({ top: 2, left: 0, bottom: 5, right: 1 });
+	const corners = [sheet.cellId(2, 0), sheet.cellId(5, 1)];
+	const byCorners = () => {
+		const [a, b] = corners.map((corner) => sheet.where(corner)!);
+		return {
+			top: Math.min(a.row, b.row),
+			left: Math.min(a.col, b.col),
+			bottom: Math.max(a.row, b.row),
+			right: Math.max(a.col, b.col)
+		};
+	};
+	// The whole block moved down.
+	sheet.moveRows(2, 4, 10);
+	assert.deepEqual(sheet.whereRange(id), { top: 6, left: 0, bottom: 9, right: 1 });
+	assert.deepEqual(sheet.whereRange(id), byCorners());
+	// Its first row moved below its last: the range is what lies between its two ends now.
+	sheet.moveRows(6, 1, 12);
+	assert.deepEqual(sheet.whereRange(id), byCorners());
+	assert.deepEqual(sheet.whereRange(id), { top: 8, left: 0, bottom: 11, right: 1 });
+	// A column moved: the same.
+	sheet.moveCols(0, 1, 5);
+	assert.deepEqual(sheet.whereRange(id), byCorners());
+	assert.deepEqual(sheet.whereRange(id), { top: 8, left: 0, bottom: 11, right: 4 });
+});
+
+test('whole rows have an id too, and what is no range’s id stands nowhere', () => {
+	const sheet = sheetOf([['a']]);
+	const row = sheet.rangeId({ top: 2, left: 0, bottom: 2, right: MAX_COLS - 1 });
+	assert.equal(row, 'A3:ZZ3');
+	sheet.insertRows(0);
+	sheet.insertCols(0);
+	// The last column went past the edge of the grid: the range reaches as far as the grid.
+	assert.deepEqual(sheet.whereRange(row), { top: 3, left: 1, bottom: 3, right: MAX_COLS - 1 });
+	// Whole rows are the columns the sheet had when the id was made: with one taken out the
+	// range ends a column short of the edge, where a new last column stands.
+	const narrow = new Sheet();
+	const rows = narrow.rangeId({ top: 2, left: 0, bottom: 4, right: MAX_COLS - 1 });
+	narrow.deleteCols(1);
+	assert.deepEqual(narrow.whereRange(rows), { top: 2, left: 0, bottom: 4, right: MAX_COLS - 2 });
+	assert.notEqual(narrow.rangeId({ top: 2, left: 0, bottom: 4, right: MAX_COLS - 1 }), rows);
+	// Anything else is no id, on a sheet where rows were put in and on one where none was: a
+	// name with `$` or in lower case, a formula, a cell's own record id, a row nobody put in.
+	for (const one of [sheet, new Sheet()]) {
+		for (const none of [
+			'',
+			'hello',
+			'#REF!',
+			'B2:',
+			':B2',
+			'A1:B2:C3',
+			'A1,B2',
+			'SUM(A1)',
+			'=A1',
+			'$A$1',
+			'a1',
+			'A0',
+			'A01',
+			'ZZZ9',
+			'cell:A1',
+			'B~nobody',
+			'~~'
+		]) {
+			assert.equal(one.whereRange(none), undefined, `"${none}"`);
+		}
+	}
+	// A range that is not on the sheet has no id.
+	for (const wrong of [
+		() => sheet.rangeId({ top: -1, left: 0, bottom: 0, right: 0 }),
+		() => sheet.rangeId({ top: 0, left: 0, bottom: MAX_ROWS, right: 0 }),
+		() => sheet.rangeId({ top: 0, left: 0, bottom: 0, right: MAX_COLS }),
+		() => sheet.rangeId({ top: 0.5, left: 0, bottom: 1, right: 0 })
+	]) {
+		assert.equal(code(wrong), 'cell_invalid');
+	}
 });
 
 test('nothing typed is ever read as the name of a row', () => {
@@ -650,6 +794,31 @@ for (const order of ['first then second', 'second then first'] as const) {
 		}
 		const rows = (sheet: Sheet) => sorted(sheet).filter((record) => record.type !== 'cell');
 		assert.deepEqual(rows(first), rows(second));
+	});
+}
+
+for (const order of ['first then second', 'second then first'] as const) {
+	test(`a range one holds by its id is the same cells for the other, whoever put a row in meanwhile (${order})`, () => {
+		const { first, second, exchange } = pair([['a'], ['b'], ['c'], ['d']]);
+		// `b` and `c`, held by one of them; the id is what both would keep (a comment's cells).
+		const id = first.rangeId({ top: 1, left: 0, bottom: 2, right: 0 });
+		assert.deepEqual(second.whereRange(id), { top: 1, left: 0, bottom: 2, right: 0 });
+		// One puts a row in above, the other between the two, at the same time.
+		first.insertRows(0);
+		second.insertRows(2);
+		exchange(order);
+		for (const sheet of [first, second]) {
+			assert.deepEqual(typed(sheet, 6, 1), [[''], ['a'], ['b'], [''], ['c'], ['d']]);
+			assert.deepEqual(sheet.whereRange(id), { top: 2, left: 0, bottom: 4, right: 0 });
+		}
+		// One takes `b` out while the other takes `c` out: nothing of the range is left, for both.
+		first.deleteRows(2);
+		second.deleteRows(4);
+		exchange(order);
+		for (const sheet of [first, second]) {
+			assert.deepEqual(typed(sheet, 4, 1), [[''], ['a'], [''], ['d']]);
+			assert.deepEqual(sheet.whereRange(id), { top: 2, left: 0, bottom: 2, right: 0 });
+		}
 	});
 }
 
@@ -1054,6 +1223,63 @@ test('the editor says who a cell is, and where it stands now', () => {
 	assert.equal(editor.where(id), undefined);
 });
 
+test('the editor says which cells a range’s id names now, and whoever asks is told when they move', () => {
+	const editor = screen({ B2: 'here', C3: 'there' });
+	const id = editor.rangeId({ top: 1, left: 1, bottom: 2, right: 2 });
+	assert.equal(id, 'B2:C3');
+	// A renderer hooks into every tracked read: asking where a range stands follows the sheet.
+	const read = new Set<Atom<unknown>>();
+	setTracker((signal) => read.add(signal));
+	let told = 0;
+	try {
+		assert.deepEqual(editor.whereRange(id), { top: 1, left: 1, bottom: 2, right: 2 });
+		assert.equal(read.size, 1);
+		const [version] = read;
+		version.listen(() => told++);
+	} finally {
+		setTracker(null);
+	}
+	editor.select({ row: 0, col: 0 });
+	editor.insertRows('above');
+	assert.equal(told, 1);
+	assert.deepEqual(editor.whereRange(id), { top: 2, left: 1, bottom: 3, right: 2 });
+	// What an app does with it: a pin where the range stands now, set again when it is told.
+	const pin = () =>
+		editor.pins.set(
+			[id].flatMap((held) => {
+				const at = editor.whereRange(held);
+				return at ? [{ id: held, ...at, label: '1' }] : [];
+			})
+		);
+	pin();
+	assert.deepEqual(
+		editor.pinsAt(2, 1).map((one) => one.id),
+		[id]
+	);
+	assert.deepEqual(editor.pinsAt(1, 1), []);
+	editor.selectPin(id);
+	assert.equal(editor.rangeLabel, 'B3:C4');
+	// Someone else puts a row in between: the range takes it in, and so does the pin set anew.
+	fromSomeoneElse(editor, (theirs) => theirs.insertRows(3));
+	assert.equal(told, 2);
+	pin();
+	assert.deepEqual(editor.pins.peek()[0], { id, top: 2, left: 1, bottom: 4, right: 2, label: '1' });
+	// Its rows taken out: it stands nowhere, and there is no pin. Undo brings it back.
+	editor.select({ row: 2, col: 0 });
+	editor.select({ row: 4, col: 0 }, true);
+	editor.deleteRows();
+	assert.equal(editor.whereRange(id), undefined);
+	pin();
+	assert.deepEqual(editor.pins.peek(), []);
+	editor.undo();
+	assert.deepEqual(editor.whereRange(id), { top: 2, left: 1, bottom: 4, right: 2 });
+	// A range off the sheet has no id.
+	assert.equal(
+		code(() => editor.rangeId({ top: 0, left: 0, bottom: MAX_ROWS, right: 0 })),
+		'cell_invalid'
+	);
+});
+
 // ── A sheet whose rows were shuffled reads as one whose rows never were ───────────────────
 
 /*
@@ -1065,6 +1291,9 @@ test('the editor says who a cell is, and where it stands now', () => {
  */
 
 const AREA = { rows: 16, cols: 12 };
+
+/** The ranges an app holds on to in an editor's sheet, by their ids (a comment's cells). */
+const HELD = new WeakMap<Editor, string[]>();
 
 /** Everything a person, a file or an agent reads of a sheet, by place. */
 function everything(editor: Editor) {
@@ -1095,6 +1324,9 @@ function everything(editor: Editor) {
 		focus: editor.focus.peek(),
 		whole: editor.whole.peek(),
 		range: editor.range,
+		// Where what is held by its id stands: the ids differ, the places must not.
+		held: (HELD.get(editor) ?? []).map((id) => editor.whereRange(id) ?? null),
+		pins: editor.pins.peek(),
 		editing: editor.editing.peek(),
 		picking: editor.picking.peek(),
 		label: editor.rangeLabel,
@@ -1370,6 +1602,25 @@ test('a sheet whose rows and columns were shuffled reads, by place, as one where
 					editor.moveCols(to);
 				};
 			},
+			'a range held by its id, and a pin pressed': () => {
+				const [a, b] = [cell(), cell()];
+				const press = dice.below(4);
+				return (editor) => {
+					const held = HELD.get(editor) ?? [];
+					HELD.set(editor, held);
+					editor.select(a);
+					editor.select(b, true);
+					held.push(editor.rangeId(editor.range));
+					// What an app does with what it holds: a pin where each range stands now.
+					editor.pins.set(
+						held.flatMap((id, n) => {
+							const at = editor.whereRange(id);
+							return at ? [{ id: `pin ${n}`, ...at }] : [];
+						})
+					);
+					editor.selectPin(`pin ${press}`);
+				};
+			},
 			'whole rows by their numbers, and a key': () => {
 				const [at, more] = [cell(), dice.below(3)];
 				const key = dice.pick(['=', '-', ' ']);
@@ -1460,6 +1711,9 @@ test('a sheet whose rows and columns were shuffled reads, by place, as one where
 		for (const editor of twins) {
 			editor.cancel();
 			const fresh = new Editor({ records: editor.getDocument().records, locale: 'en' });
+			// What an app holds, it holds over a reload: the same ids name the same cells there.
+			HELD.set(fresh, HELD.get(editor) ?? []);
+			fresh.pins.set(editor.pins.peek());
 			fresh.select(editor.anchor.peek());
 			fresh.select(editor.focus.peek(), true);
 			editor.select(editor.anchor.peek());

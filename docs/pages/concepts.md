@@ -39,7 +39,9 @@ what named its cells reads `#REF!`.
 The sheet and the editor are read and written by place all the same (a row and a column,
 counted from zero), and a formula reads by place: `=SUM(B3:B9)`. Where an app holds on to a cell
 while the sheet changes, it keeps the cell's id: `editor.cellId(row, col)`, and
-`editor.where(id)` for where that cell stands now.
+`editor.where(id)` for where that cell stands now. A range has an id too
+(`editor.rangeId(range)`, `editor.whereRange(id)`), and follows its cells as a formula's range
+does.
 
 ### 3. Undo is a listener on that stream
 

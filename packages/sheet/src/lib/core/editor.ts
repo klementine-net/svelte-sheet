@@ -353,6 +353,25 @@ export class Editor {
 		return this.#read().where(id);
 	}
 
+	/**
+	 * The id of a range: what an app keeps a range by (the cells a comment is on, a pin's), so
+	 * that it stays on its cells when rows and columns are put in, taken out or moved.
+	 */
+	rangeId(range: Range): string {
+		inBounds(range.top, range.left);
+		inBounds(range.bottom, range.right);
+		return this.#read().rangeId(range);
+	}
+
+	/**
+	 * Where the range with an id stands now, as a formula's range would: moved with its cells,
+	 * a row put in between its ends taken in, and as far as what is left when an end is gone.
+	 * Undefined when nothing of it is left, and for anything that is no range's id.
+	 */
+	whereRange(id: string): Range | undefined {
+		return this.#read().whereRange(id);
+	}
+
 	/** How a cell is shown, if it differs from the usual. */
 	styleOf(row: number, col: number): CellStyle | undefined {
 		return this.#cell(row, col)?.style;
