@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.0
+## 0.6.0 (2026-12-08)
 
 Fixes from working the sheet by hand, each at what let it happen.
 
