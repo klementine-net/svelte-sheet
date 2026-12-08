@@ -29,8 +29,7 @@ import {
 export function recordsFromFile(name: string, text: string): SheetRecord[] {
 	if (name.toLowerCase().endsWith('.json')) return parseSheetFile(text).records;
 	const delimiter = name.toLowerCase().endsWith('.tsv') ? '\t' : delimiterOf(text);
-	// A byte order mark is not part of the first field.
-	const rows = parseDelimited(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text, delimiter);
+	const rows = parseDelimited(text, delimiter);
 	if (rows.length > MAX_ROWS || rows.some((row) => row.length > MAX_COLS)) {
 		throw new SheetError(
 			'file_invalid',

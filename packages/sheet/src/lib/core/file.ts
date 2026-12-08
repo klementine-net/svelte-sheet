@@ -165,7 +165,7 @@ export function parseSheetFile(
 	let file = input;
 	if (typeof input === 'string') {
 		try {
-			file = JSON.parse(input);
+			file = JSON.parse(withoutMark(input));
 		} catch {
 			throw new SheetError('file_invalid', 'The sheet file is not valid JSON.');
 		}
@@ -255,11 +255,19 @@ export function toCsv(sheet: Sheet): string {
 }
 
 /**
+ * Text that came from outside (a file, the clipboard) without the byte order mark some programs
+ * write in front of it: the mark says how the text was stored and is no part of it.
+ */
+const withoutMark = (text: string) => (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+
+/**
  * Splits delimited text (CSV with `,`, what a clipboard carries with a tab) into rows of text,
  * with RFC 4180's quoting: a field in double quotes may hold the delimiter, line breaks and
- * `""` for a quote.
+ * `""` for a quote. A byte order mark in front of the text is not read as part of the first
+ * field.
  */
-export function parseDelimited(text: string, delimiter: string): string[][] {
+export function parseDelimited(input: string, delimiter: string): string[][] {
+	const text = withoutMark(input);
 	const rows: string[][] = [];
 	let row: string[] = [];
 	let field = '';
@@ -363,8 +371,7 @@ export function decimalCommas(rows: string[][]): string[][] {
 
 /** Reads CSV (RFC 4180, comma separated) into rows of text. Throws `file_invalid` when too large. */
 export function parseCsv(text: string): string[][] {
-	// A file saved for Excel starts with a byte order mark; it is not part of the first field.
-	const rows = parseDelimited(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text, ',');
+	const rows = parseDelimited(text, ',');
 	if (rows.length > MAX_ROWS || rows.some((r) => r.length > MAX_COLS)) {
 		throw new SheetError(
 			'file_invalid',

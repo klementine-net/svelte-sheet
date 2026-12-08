@@ -8,7 +8,9 @@ import {
 	colIndex,
 	colName,
 	createEvaluator,
+	decimalCommas,
 	DEFAULT_WIDTH,
+	delimiterOf,
 	Editor,
 	fromEditText,
 	fromInput,
@@ -17,6 +19,7 @@ import {
 	MAX_KIND_PROPS,
 	parseCell,
 	parseCsv,
+	parseDelimited,
 	parseInput,
 	parseRange,
 	parseSheetFile,
@@ -673,6 +676,26 @@ test('CSV is read with its quotes, commas and line breaks', () => {
 		code(() => parseCsv('x,'.repeat(702) + 'x')),
 		'file_invalid'
 	);
+});
+
+test('a byte order mark in front of text from outside is no part of what is read', () => {
+	const mark = String.fromCharCode(0xfeff);
+	// Every reader of delimited text is one reader: a comma file, a tab file, a semicolon file
+	// as a spreadsheet program saves it where the comma is the decimal sign.
+	assert.deepEqual(parseDelimited(`${mark}a\tb`, '\t'), [['a', 'b']]);
+	const semicolons = `${mark}Artikel;Preis\r\nMehl;1,5\r\n`;
+	assert.equal(delimiterOf(semicolons), ';');
+	assert.deepEqual(decimalCommas(parseDelimited(semicolons, ';')), [
+		['Artikel', 'Preis'],
+		['Mehl', '1.5']
+	]);
+	// A mark is only a mark in front: further in, it is a character like any other.
+	assert.deepEqual(parseDelimited(`a,${mark}b`, ','), [['a', `${mark}b`]]);
+	// A sheet file an editor saved with the mark opens as the sheet it is.
+	const sheet = new Sheet();
+	sheet.setInput(0, 0, 'Flour');
+	const file = JSON.stringify(toSheetFile('Budget', sheet.store.snapshot()));
+	assert.deepEqual(parseSheetFile(mark + file), parseSheetFile(file));
 });
 
 // ── On the screen ─────────────────────────────────────────────────────────────────────────

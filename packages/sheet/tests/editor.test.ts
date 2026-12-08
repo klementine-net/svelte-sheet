@@ -292,6 +292,10 @@ test('text from elsewhere is typed in, tab by tab and line by line, the readerâ€
 	const before = editor.sheet.cells().length;
 	editor.paste('');
 	assert.equal(editor.sheet.cells().length, before);
+	// A byte order mark in front of the text is no part of the first cell.
+	editor.select({ row: 9, col: 0 });
+	editor.paste(`${String.fromCharCode(0xfeff)}Salz\t0,5`);
+	assert.deepEqual([editor.input(9, 0), editor.input(9, 1)], ['Salz', '0.5']);
 	// At the sheet's edge, what does not fit is left out.
 	editor.select({ row: MAX_ROWS - 1, col: MAX_COLS - 1 });
 	editor.paste('a\tb\nc\td');

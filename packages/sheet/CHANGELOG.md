@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+Fixes from working the sheet by hand, each at what let it happen.
+
+- **A byte order mark is no part of the text.** `parseDelimited` leaves out a mark in front
+  of what it reads, so a paste, a CSV file and a file read by an app's own code are one
+  reader; before, a paste kept the mark in its first cell. `parseSheetFile` reads a sheet
+  file that an editor saved with the mark; before, it was refused as no JSON.
+
 ## 0.5.0 (2026-12-08)
 
 Whole rows and whole columns are selected, a menu can go around the grid, keys put rows and
