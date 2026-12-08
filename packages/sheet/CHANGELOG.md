@@ -34,7 +34,7 @@ Fixes from working the sheet by hand, each at what let it happen.
   corner is cut from a square, as a pin's flag is. A kind's view of an app's own that shows
   a state by a shade of the ink needs a second form there.
 
-- **An open list is told to a screen reader.** The focus stays on the entry field while a
+- **An open list is named to a screen reader.** The focus stays on the entry field while a
   list is open, and nothing tied the two: the arrows moved a mark a screen reader was never
   told of. Now the field names the list as what it controls and the marked option as where
   the keys are (`aria-controls`, `aria-activedescendant`). For that a picker gets an `id`
@@ -42,7 +42,8 @@ Fixes from working the sheet by hand, each at what let it happen.
   and `${id}-${index}` on each option; and a kind says which one is marked through a new
   hook, `CellUtil.marked(cell)`. **Changed:** `DropdownCellUtil.at(cell)` is that hook now,
   `marked(cell)`, and the signal `marked` it had is gone. A picker of an app's own that
-  takes no `id` works as before and is not told to a screen reader.
+  takes no `id` works as before and is not named to a screen reader. Read in the tree a
+  browser hands a screen reader; what one says of it was not heard.
 
 - **The documentation's way to keep a sheet in the browser lost the last change.** The
   Saving page and the demo wrote the sheet down 300 ms after a change and not when the page

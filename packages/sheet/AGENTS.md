@@ -80,6 +80,13 @@ Read README.md first (the two layers, a sheet as records, what the grid does).
   the selection in the ink, never a colour of its own. No Tailwind class, no design system,
   and no `<style>` in a component. The stylesheet sets `box-sizing` itself:
   an app may have no reset.
+- **No state shows by a shade or a shadow alone.** In a contrast theme (the system's forced
+  colours) the browser takes both away, and a background picture with them. The stylesheet
+  ends in the third scheme (`@media (forced-colors: active)`): the properties set to the
+  system's colours, and a form of its own for each state that a shade carried. A new state,
+  in the grid or in a kind's view, gets its form there and its place in the example's
+  contrast test (`in a contrast theme every state is still to be seen`), which reads the
+  picture, not the styles.
 - **No controls here.** A toolbar, a formula bar or a menu goes to
   `examples/spreadsheet/src/lib/ui`; what it needs is a method on `Editor` or a prop of
   `Grid`, never an import of a component library. A menu that opens on the grid goes around
