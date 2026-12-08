@@ -216,7 +216,7 @@ In Node (`pnpm test`), 229 tests:
   a marked cell, a kind without a view and a kind nobody brought, whole rows and columns with
   their numbers and letters marked, and a grid rendered by what an app put around it.
 
-In a browser (`pnpm test:browser`), 42 tests work the built example in Chrome, with a pointer
+In a browser (`pnpm test:browser`), 43 tests work the built example in Chrome, with a pointer
 and keys, and save pictures of what they saw to `pictures/`. All but three pass in Firefox, where
 they run only when asked for (`pnpm test:browsers`), and the three are not run there: the long
 press, which is sent through Chrome's own protocol, the menu opened from the keys, because
@@ -255,7 +255,7 @@ follows them:
 - **The example's controls**: the toolbar formats the selection and leaves the keys with the
   grid, its menu hands them back, a tool names itself when pointed at; the formula bar writes
   into the cell; the File menu opens a CSV as the sheet, refuses a file that is none, and
-  downloads the sheet and a CSV; the sheet is kept in the browser over a reload; the links to
+  downloads the sheet and a CSV; the sheet is kept in the browser over a reload, also one made at once after a change or after an undo, before the moment it is written down in has passed, and when the page is put in the background (said by a script: the test tool cannot hide a page); the links to
   the documentation and to the code stand at the far end of the tools, each names itself, and
   a press on one leaves the keys with the grid.
 - **Kinds of cells**: a box, a list, the example's stars and a small graph drawn in their cells, in light and dark; the graph follows the cells it reads, and its colour follows its trend. A press on a box ticks it, two presses are two, a press beside it only selects, and with Shift a press on a box stretches the selection and ticks nothing; Space ticks the selection's boxes; the

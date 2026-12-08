@@ -44,6 +44,13 @@ Fixes from working the sheet by hand, each at what let it happen.
   `marked(cell)`, and the signal `marked` it had is gone. A picker of an app's own that
   takes no `id` works as before and is not told to a screen reader.
 
+- **The documentation's way to keep a sheet in the browser lost the last change.** The
+  Saving page and the demo wrote the sheet down 300 ms after a change and not when the page
+  was left: a reload inside that moment lost the change, and one right after an undo brought
+  the undone change back. Both now write what still waits when the page is left (`pagehide`,
+  and `visibilitychange` to hidden). Nothing in the package changed for this; an app that
+  copied the page's lines has the same gap.
+
 ## 0.5.0 (2026-12-08)
 
 Whole rows and whole columns are selected, a menu can go around the grid, keys put rows and

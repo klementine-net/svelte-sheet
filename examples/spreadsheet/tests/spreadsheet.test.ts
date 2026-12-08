@@ -1711,6 +1711,56 @@ test('the sheet is kept in the browser, and an empty one says how it fills', asy
 	});
 });
 
+test('a change is kept when the page is left at once, and so is one taken back', async () => {
+	await on(DESK, async (page) => {
+		const kept = () =>
+			page.evaluate(() => {
+				const file = JSON.parse(localStorage.getItem('svelte-sheet:example') ?? '{"cells":{}}');
+				// A plain cell is in the file as what was typed.
+				return file.cells.J1 ?? null;
+			});
+		// The sheet is written down a moment after a change. A page loaded again before that
+		// moment has passed still has the change.
+		await click(page, 'J1');
+		await page.keyboard.type('Kept');
+		await page.keyboard.press('Enter');
+		await page.reload();
+		await page.locator('.ks-root').waitFor();
+		assert.equal(await typed(page, 'J1'), 'Kept');
+		// And a change that was taken back stays taken back.
+		await click(page, 'J1');
+		await page.keyboard.type('Second');
+		await page.keyboard.press('Enter');
+		await page.waitForFunction(() =>
+			(localStorage.getItem('svelte-sheet:example') ?? '').includes('Second')
+		);
+		await page.keyboard.press('Control+z');
+		assert.equal(await typed(page, 'J1'), 'Kept');
+		await page.reload();
+		await page.locator('.ks-root').waitFor();
+		assert.equal(await typed(page, 'J1'), 'Kept');
+		// A page put in the background is one a phone may never bring back: it is written down
+		// then too. (A script says the page is hidden; the test tool has no way to hide it.)
+		await click(page, 'J1');
+		await page.keyboard.type('Hidden');
+		await page.keyboard.press('Enter');
+		await page.evaluate(() => {
+			Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+			document.dispatchEvent(new Event('visibilitychange'));
+		});
+		assert.equal(await kept(), 'Hidden');
+		// Nothing waits after that: a page that is only looked at writes nothing when it is left.
+		await page.evaluate(() => {
+			localStorage.setItem('svelte-sheet:example', 'untouched');
+			dispatchEvent(new Event('pagehide'));
+		});
+		assert.equal(
+			await page.evaluate(() => localStorage.getItem('svelte-sheet:example')),
+			'untouched'
+		);
+	});
+});
+
 // ── Kinds of cells ────────────────────────────────────────────────────────────────────────
 
 /** A cell's kind and its settings, as its record holds them. */

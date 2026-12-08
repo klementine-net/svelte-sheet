@@ -85,28 +85,34 @@
 	const editor = new Editor({ records: saved(), plugins: [...defaultPlugins, ratingPlugin] });
 
 	// Keeping the sheet is listening to its store: every change, whoever made it, is written
-	// down a moment later as the sheet's own file. This example writes the whole sheet each
-	// time, which suits a small one; an app with large sheets saves the changes instead (the
-	// store hands them over as diffs).
-	let timer: ReturnType<typeof setTimeout> | undefined;
+	// down a moment later as the sheet's own file, and at the latest when the page is left.
+	// This example writes the whole sheet each time, which suits a small one; an app with
+	// large sheets saves the changes instead (the store hands them over as diffs).
+	/** Set while a change waits to be written down. */
+	let waiting: ReturnType<typeof setTimeout> | undefined;
 	/** How many records the sheet had when it last did not fit the browser's storage. */
 	let tooMany = Infinity;
+	/** Writes the sheet down, when a change is waiting. */
+	function save() {
+		if (waiting === undefined) return;
+		clearTimeout(waiting);
+		waiting = undefined;
+		const records = editor.store.snapshot();
+		// A browser keeps a few megabytes. A sheet that did not fit is not written out again
+		// while it is as large: finding out that it still does not fit would hold the page up
+		// after every change.
+		if (records.length >= tooMany) return;
+		try {
+			localStorage.setItem(KEY, JSON.stringify(toSheetFile(TITLE, records)));
+			tooMany = Infinity;
+		} catch {
+			// Storage is full or not there: the sheet goes on, it is just not kept.
+			tooMany = records.length;
+		}
+	}
 	editor.store.listen(() => {
-		clearTimeout(timer);
-		timer = setTimeout(() => {
-			const records = editor.store.snapshot();
-			// A browser keeps a few megabytes. A sheet that did not fit is not written out again
-			// while it is as large: finding out that it still does not fit would hold the page up
-			// after every change.
-			if (records.length >= tooMany) return;
-			try {
-				localStorage.setItem(KEY, JSON.stringify(toSheetFile(TITLE, records)));
-				tooMany = Infinity;
-			} catch {
-				// Storage is full or not there: the sheet goes on, it is just not kept.
-				tooMany = records.length;
-			}
-		}, 300);
+		clearTimeout(waiting);
+		waiting = setTimeout(save, 300);
 	});
 
 	// For poking at it from the console: `editor` is the sheet on the screen. This example has
@@ -124,6 +130,15 @@
 		href: 'https://github.com/klementine-net/svelte-sheet'
 	};
 </script>
+
+<!-- A change that still waits is written down when the page is left: closed, loaded again,
+     or put in the background, from where a phone may never bring it back. -->
+<svelte:window onpagehide={save} />
+<svelte:document
+	onvisibilitychange={() => {
+		if (document.visibilityState === 'hidden') save();
+	}}
+/>
 
 <div style="height: 100%">
 	<Spreadsheet {editor} title={TITLE} onpin={(pin) => console.info(`pin ${pin.id}`)}>

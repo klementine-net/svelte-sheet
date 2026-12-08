@@ -13,7 +13,9 @@ editor.store.listen((diff, source) => {
 
 ## A sheet in the browser
 
-The whole sheet is small enough to write down after every change:
+The whole sheet is small enough to write down after every change. Written a moment later, a
+burst of typing is one write; then whatever still waits has to be written when the page is
+left, or the last change is lost to a reload:
 
 ```ts
 import { Editor, parseSheetFile, toSheetFile } from '@klementine/svelte-sheet';
@@ -21,13 +23,26 @@ import { Editor, parseSheetFile, toSheetFile } from '@klementine/svelte-sheet';
 const kept = localStorage.getItem('my-sheet');
 const editor = new Editor({ records: kept ? parseSheetFile(kept).records : [] });
 
-let timer: ReturnType<typeof setTimeout>;
+/** Set while a change waits to be written down. */
+let waiting: ReturnType<typeof setTimeout> | undefined;
+
+function save() {
+	if (waiting === undefined) return;
+	clearTimeout(waiting);
+	waiting = undefined;
+	const file = toSheetFile('Budget', editor.store.snapshot());
+	localStorage.setItem('my-sheet', JSON.stringify(file));
+}
+
 editor.store.listen(() => {
-	clearTimeout(timer);
-	timer = setTimeout(() => {
-		const file = toSheetFile('Budget', editor.store.snapshot());
-		localStorage.setItem('my-sheet', JSON.stringify(file));
-	}, 300);
+	clearTimeout(waiting);
+	waiting = setTimeout(save, 300);
+});
+
+// The page is closed, loaded again, or put in the background (a phone may never bring it back).
+addEventListener('pagehide', save);
+document.addEventListener('visibilitychange', () => {
+	if (document.visibilityState === 'hidden') save();
 });
 ```
 
