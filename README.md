@@ -18,8 +18,7 @@ cell by cell.
 **Documentation:** <https://docs.klementine.net/svelte-sheet/>, with a sheet to type into and
 examples that run. **Demo:** <https://docs.klementine.net/svelte-sheet/demo/>. The demo keeps
 your sheet in your own browser; the sheets on the documentation's pages keep nothing. Nothing
-you type is sent anywhere. The two sites count visits with Cloudflare Web Analytics, without
-cookies.
+you type is sent anywhere.
 
 ## Install
 
@@ -143,7 +142,8 @@ directed by the project's maintainers. How each part was checked is listed at th
 | `examples/spreadsheet` | the demo: a spreadsheet kept in the browser, with a toolbar, a formula bar, a right-click menu and a File menu to copy, and a kind of cell of its own |
 | `docs`                 | the documentation: its pages, live sheets and examples that run, shown at docs.klementine.net                                                         |
 
-How it is built, the whole API and the collaboration seam: `packages/sheet/README.md`.
+How it is built, the whole API and the collaboration seam:
+[`packages/sheet/README.md`](packages/sheet/README.md).
 
 ## Develop
 
