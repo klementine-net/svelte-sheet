@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 Fixes from working the sheet by hand, each at what let it happen.
 
@@ -61,6 +61,30 @@ Fixes from working the sheet by hand, each at what let it happen.
   formula bar's row (`KindSetting`, a child of `FormulaBar`), and what the sheet refused is
   said over the foot of the cells, not in a line above them. Nothing in the package changed
   for this; an app that copied the controls has the same.
+
+What changes for an app on 0.5.0:
+
+- **`DropdownCellUtil.at(cell)` is `marked(cell)`, and its signal `marked` is gone.** Code
+  that read either takes the new name; nothing else about a dropdown changed.
+- **A graph without a range has an empty entry**, from `editor.entryOf` too, where it had
+  `=SPARKLINE()`.
+- **`editor.drawn` may give a cell `run`**, the column its words end at, and a cell of a kind
+  that has no view no longer runs on. Only a renderer of an app's own reads this.
+- **The stylesheet draws three things another way.** The lines between the rows are elements
+  (`.ks-hline`), where `.ks-body` had a background picture. The mark in the corner of a cell
+  whose kind does not hold its value is a square cut by `clip-path`, where it was two
+  borders. A cell whose words run on has `data-run` and is as wide as `--ks-run` allows,
+  where it was as wide as its words. A rule of an app's that leaned on the old forms needs a
+  look.
+- **In a contrast theme an app's `--ks-*` values do not apply.** The system's colours do, for
+  a pin's colour and a tone too.
+- **`parseDelimited` and `parseSheetFile` leave out a byte order mark.** An app that cut it
+  off before calling them can stop.
+- A picker that takes no `id` works as before, and a sheet's records and files are as they
+  were.
+
+Not in this release: a list opened on a cell that holds none of its options has no marked
+option to name to a screen reader, and the list has no name of its own.
 
 ## 0.5.0 (2026-12-08)
 
