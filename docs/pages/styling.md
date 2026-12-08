@@ -46,6 +46,14 @@ selection is drawn in the ink. The grid is light. `<Grid scheme="dark">` makes i
 the properties from its own colours follows its own light and dark, and `scheme` changes
 nothing.
 
+A contrast theme (the system's forced colours) is a third scheme, and the person's own: there
+the browser paints with a few colours they chose, and the stylesheet sets the properties to
+those. They hold against your values too, as the browser holds them against a page's. What a
+shade says in light and dark (the letter over the selected cell, the option under the
+pointer) a frame says there. A kind's view of your own has to do the same: a state shown by a
+shade of the ink alone is lost, so give it a second form under
+`@media (forced-colors: active)`, as the rating on the [Kinds](../kinds/) page does.
+
 ## Controls around the grid
 
 Controls are your app's. A control reads the editor and calls it, and stays in step by itself,

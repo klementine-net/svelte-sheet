@@ -38,4 +38,14 @@
 		stroke-width: 1.7;
 		stroke-linejoin: round;
 	}
+	/* A contrast theme has one ink and no shade of it: there a star not given is hollow. */
+	@media (forced-colors: active) {
+		button {
+			color: CanvasText;
+		}
+		button:not(.given) path {
+			fill: Canvas;
+			stroke-width: 1;
+		}
+	}
 </style>

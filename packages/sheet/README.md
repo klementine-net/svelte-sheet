@@ -382,6 +382,13 @@ in dark, and the selection is drawn in the ink; so is the mark, unless you set i
 picks between the defaults' light and dark values: an app that sets the properties from its own
 colours follows its own light and dark, and `scheme` changes nothing.
 
+A contrast theme (the system's forced colours) is a third scheme, and the person's own: there
+the browser paints with a few colours they chose, and the stylesheet sets the properties to
+those. They hold against your values too, as the browser holds them against a page's. What a
+shade says in light and dark (the letter over the selected cell, the option under the
+pointer) a frame says there, and a kind's view of your own has to do the same: a state shown
+by a shade of the ink alone is lost (`@media (forced-colors: active)`).
+
 ```css
 .ks-root {
 	--ks-select: #7d4fd6;

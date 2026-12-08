@@ -25,8 +25,9 @@
 	 * Grid: the surface an editor's sheet is shown and worked on. Column letters across the top,
 	 * row numbers down the side, the cells between them. One cell (or a range) is selected;
 	 * typing goes into the selected cell. Only the rows and the columns in view are drawn, and of
-	 * those only the cells with something in them: the lines of the grid are a background, so an
-	 * empty sheet costs nothing and a large one costs a screenful.
+	 * those only the cells with something in them: the lines of the grid are one hairline for a
+	 * row and one for a column, so an empty sheet costs a screenful of lines and a large one a
+	 * screenful of cells.
 	 *
 	 * The grid draws what the editor holds and tells it what happened: a press, a key, text
 	 * that arrived. What each of them means is the editor's (`editor.key`, `editor.select`,
@@ -725,6 +726,9 @@
 					}
 				}}
 			>
+				{#each rowNumbers as row (row)}
+					<div class="ks-hline" style:top="{(row + 1) * ROW_HEIGHT - 1}px"></div>
+				{/each}
 				{#each columns as col (col)}
 					<div class="ks-vline" style:left="{colX[col + 1] - 1}px"></div>
 				{/each}

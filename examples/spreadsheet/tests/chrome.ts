@@ -8,6 +8,7 @@
 
 import { existsSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
+import { inflateSync } from 'node:zlib';
 import {
 	chromium,
 	firefox,
@@ -113,4 +114,84 @@ export async function picture(
 	// What fades in or changes colour (a menu, a tool switched on) has finished by then.
 	await page.waitForTimeout(300);
 	await page.screenshot({ path: join(PICTURES, `${name}.png`), clip });
+}
+
+/**
+ * What a picture shows, counted: its ground (the colour most of its points have, as `r,g,b`),
+ * how many points stand out from it, and how much of the box around those they fill. Letters
+ * and a tick fill part of theirs; a block fills all of it.
+ */
+export type Seen = { ground: string; marks: number; fill: number; points: number };
+
+/**
+ * Reads a picture a browser took (a PNG: eight bits a channel, with or without transparency,
+ * not interlaced) and counts what it shows. A point stands out when one of its channels is a
+ * quarter of the way from the ground's or more: a shade a person would have to look for does
+ * not count.
+ */
+export function seen(png: Buffer): Seen {
+	const width = png.readUInt32BE(16);
+	const height = png.readUInt32BE(20);
+	const channels = png[25] === 6 ? 4 : png[25] === 2 ? 3 : 0;
+	if (png[24] !== 8 || channels === 0 || png[28] !== 0) {
+		throw new Error('seen() reads a screenshot’s PNG, and this is another kind.');
+	}
+	const parts: Buffer[] = [];
+	for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
+		if (png.toString('latin1', at + 4, at + 8) === 'IDAT') {
+			parts.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
+		}
+	}
+	// Each line is stored as its difference from what stands before and above it.
+	const stored = inflateSync(Buffer.concat(parts));
+	const line = width * channels;
+	const data = Buffer.alloc(line * height);
+	for (let y = 0; y < height; y++) {
+		const filter = stored[y * (line + 1)];
+		for (let x = 0; x < line; x++) {
+			const left = x >= channels ? data[y * line + x - channels] : 0;
+			const up = y > 0 ? data[(y - 1) * line + x] : 0;
+			const corner = x >= channels && y > 0 ? data[(y - 1) * line + x - channels] : 0;
+			let guess = 0;
+			if (filter === 1) guess = left;
+			else if (filter === 2) guess = up;
+			else if (filter === 3) guess = (left + up) >> 1;
+			else if (filter === 4) {
+				const [a, b, c] = [left, up, corner].map((value) => Math.abs(left + up - corner - value));
+				guess = a <= b && a <= c ? left : b <= c ? up : corner;
+			}
+			data[y * line + x] = (stored[y * (line + 1) + 1 + x] + guess) & 255;
+		}
+	}
+	const counts = new Map<string, number>();
+	const colour = (i: number) => `${data[i]},${data[i + 1]},${data[i + 2]}`;
+	for (let i = 0; i < data.length; i += channels) {
+		counts.set(colour(i), (counts.get(colour(i)) ?? 0) + 1);
+	}
+	const ground = [...counts].sort((a, b) => b[1] - a[1])[0][0];
+	const [r, g, b] = ground.split(',').map(Number);
+	let marks = 0;
+	let [left, top, right, bottom] = [width, height, -1, -1];
+	for (let y = 0; y < height; y++) {
+		for (let x = 0; x < width; x++) {
+			const i = y * line + x * channels;
+			const far = Math.max(
+				Math.abs(data[i] - r),
+				Math.abs(data[i + 1] - g),
+				Math.abs(data[i + 2] - b)
+			);
+			if (far < 64) continue;
+			marks++;
+			left = Math.min(left, x);
+			top = Math.min(top, y);
+			right = Math.max(right, x);
+			bottom = Math.max(bottom, y);
+		}
+	}
+	return {
+		ground,
+		marks,
+		fill: marks === 0 ? 0 : marks / ((right - left + 1) * (bottom - top + 1)),
+		points: width * height
+	};
 }

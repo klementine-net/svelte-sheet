@@ -60,6 +60,21 @@
 			transition: none;
 		}
 	}
+	/* In a contrast theme (the system's forced colours) there is one ink and no shade of it:
+	   a star not given is drawn hollow, and one a press would give in the selection's colour. */
+	@media (forced-colors: active) {
+		button {
+			color: CanvasText;
+		}
+		button:not(.on) svg {
+			fill: Canvas;
+			stroke-width: 1;
+		}
+		button:not(.on):hover,
+		button:not(.on):has(~ button:hover) {
+			color: Highlight;
+		}
+	}
 	svg {
 		width: 16px;
 		height: 16px;

@@ -377,3 +377,63 @@
 		transition: none;
 	}
 }
+
+/*
+ * A contrast theme (the system's forced colours), beside light and dark. There the browser
+ * paints with the person's own few colours: it replaces every colour that is not one of them,
+ * and drops every shadow. So the properties name those colours here, and the rules above hold
+ * as they are written. They are the person's choice, held against any palette set for `.sp`.
+ */
+@media (forced-colors: active) {
+	.sp {
+		--sp-ground: Canvas !important;
+		--sp-layer: Canvas !important;
+		--sp-ink: CanvasText !important;
+		--sp-ink2: CanvasText !important;
+		--sp-on: Highlight !important;
+		--sp-wash: Canvas !important;
+		--sp-rule: CanvasText !important;
+		--sp-line: CanvasText !important;
+		--sp-tip: Canvas !important;
+		--sp-tip-ink: CanvasText !important;
+		--sp-field: Canvas !important;
+		--sp-alert: CanvasText !important;
+	}
+	/* Words on a ground that is not the page's: the browser lays the page's ground under every
+	   word, so these are left as they are written here (forced-color-adjust), in a pair of
+	   the person's colours. A tool that is switched on and the row of a menu the keys or the
+	   pointer are on stand on the selection's colour, in the ink that belongs to it. */
+	.sp-item[data-state='on'],
+	.sp-item[data-state='open'],
+	.sp-menu-item[data-highlighted] {
+		forced-color-adjust: none;
+		background: Highlight;
+		color: HighlightText;
+	}
+	.sp-menu-item[data-highlighted] svg {
+		color: inherit;
+	}
+	/* The mark of a menu's row is drawn in the row's ink, which is one of them already. */
+	.sp-dot {
+		forced-color-adjust: none;
+	}
+	/* What a shade said, a frame says: the tool under the pointer. */
+	.sp-item:hover:not(:disabled, [data-state='on']) {
+		outline: 2px solid Highlight;
+		outline-offset: -2px;
+	}
+	/* What a shadow drew has a line around it: a field, a menu, a hint. A field whose words
+	   are not taken has a broken one. */
+	.sp-field,
+	.sp-menu,
+	.sp-tip {
+		outline: 1px solid CanvasText;
+	}
+	.sp-field {
+		outline-offset: -1px;
+	}
+	.sp-field[aria-invalid='true'] {
+		outline: 2px dashed CanvasText;
+		outline-offset: -2px;
+	}
+}

@@ -1,10 +1,10 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import type { Browser, BrowserContextOptions, Page } from 'playwright';
+import type { Browser, BrowserContextOptions, Locator, Page } from 'playwright';
 import type { Editor } from '@klementine/svelte-sheet';
 import { parseCell } from '@klementine/svelte-sheet/core';
-import { BROWSER, launch, open, picture, problems } from './chrome.ts';
+import { BROWSER, launch, open, picture, problems, seen } from './chrome.ts';
 
 /*
  * The example in a real browser (`pnpm test:browser`): the grid and the controls around it,
@@ -112,6 +112,24 @@ async function click(page: Page, name: string, options: { shift?: boolean; twice
 	if (options.shift) await page.keyboard.down('Shift');
 	await page.mouse.click(at.x, at.y, { clickCount: options.twice ? 2 : 1 });
 	if (options.shift) await page.keyboard.up('Shift');
+}
+
+/**
+ * What is seen of something on the page (its ground, what stands out from it), a few points
+ * in from its edges, where no line of its own or of a neighbour is.
+ */
+async function look(page: Page, target: Locator, inset = 3) {
+	const box = await target.boundingBox();
+	assert.ok(box, 'nothing there to look at');
+	const x = Math.ceil(box.x + inset);
+	const y = Math.ceil(box.y + inset);
+	const clip = {
+		x,
+		y,
+		width: Math.floor(box.x + box.width - inset) - x,
+		height: Math.floor(box.y + box.height - inset) - y
+	};
+	return seen(await page.screenshot({ clip }));
 }
 
 /** What is selected, by name: `B3` or `B3:D8`. */
@@ -237,6 +255,153 @@ test('an app’s colours win over the grid’s own, wherever its rule stands', a
 		assert.equal(await ground('.ks-corner'), 'rgb(245, 243, 238)');
 	});
 });
+
+test(
+	'in a contrast theme every state is still to be seen',
+	{ skip: BROWSER !== 'chrome' && 'a contrast theme is put on in Chrome' },
+	async () => {
+		for (const colorScheme of ['light', 'dark'] as const) {
+			// The system's forced colours: the browser paints with a few colours of the person's own.
+			const theme = {
+				...DESK,
+				colorScheme,
+				forcedColors: 'active',
+				reducedMotion: 'reduce'
+			} as const;
+			await on(theme, async (page) => {
+				const letter = (name: string) => page.locator('.ks-col-head', { hasText: name });
+				const number = (name: string) =>
+					page.locator('.ks-row-head', { hasText: new RegExp(`^\\s*${name}\\s*$`) });
+				/** Words on a ground: some of it stands out, and as letters, not as a block. */
+				const written = (found: Awaited<ReturnType<typeof look>>, what: string) => {
+					assert.ok(found.marks >= 4, `${what}: nothing is written (${found.marks} points)`);
+					assert.ok(found.fill < 0.8, `${what}: a block, not letters (${found.fill})`);
+				};
+				await click(page, 'B3');
+
+				// A box: ticked, it is filled and its tick shows; not ticked, it is empty.
+				const ticked = await look(page, cellAt(page, 'F2').locator('svg'), 0);
+				const empty = await look(page, cellAt(page, 'F4').locator('svg'), 0);
+				assert.notEqual(ticked.ground, empty.ground, 'a ticked box is filled');
+				assert.ok(ticked.marks >= 8, `the tick shows (${ticked.marks} points)`);
+				assert.equal(empty.marks, 0);
+
+				// The example's stars: one that is given is filled, one that is not is hollow.
+				const given = await look(page, cellAt(page, 'H4').locator('button.on svg').first(), 0);
+				const hollow = await look(
+					page,
+					cellAt(page, 'H4').locator('button:not(.on) svg').first(),
+					0
+				);
+				assert.ok(hollow.marks >= 8, `a star not given shows (${hollow.marks} points)`);
+				assert.ok(
+					given.marks > hollow.marks * 1.5,
+					`a star given is more of a star (${given.marks} to ${hollow.marks})`
+				);
+
+				// The lines between the rows: a strip down an empty column crosses four of them.
+				const at = await point(page, 'I9');
+				const strip = seen(
+					await page.screenshot({ clip: { x: at.x, y: at.y, width: 4, height: 120 } })
+				);
+				assert.equal(strip.marks, 16, 'four lines, four points wide');
+
+				// The letter and the number of the selected cell are framed.
+				for (const [on, off] of [
+					[letter('B'), letter('C')],
+					[number('3'), number('4')]
+				]) {
+					const framed = await look(page, on, 0);
+					const plain = await look(page, off, 0);
+					assert.ok(framed.marks > plain.marks + 100, `${framed.marks} to ${plain.marks}`);
+				}
+				// A whole row: its number on the selection's colour, and still to be read.
+				await page.keyboard.press('Shift+Space');
+				const whole = await look(page, number('3'));
+				assert.notEqual(whole.ground, (await look(page, number('4'))).ground);
+				written(whole, 'the number of a whole row');
+
+				// A cell whose kind does not hold its value: the mark in its corner is a corner.
+				await click(page, 'A6');
+				await page.evaluate(() => editor.setKind('checkbox'));
+				const corner = await cellAt(page, 'A6').boundingBox();
+				assert.ok(corner);
+				const mark = seen(
+					await page.screenshot({
+						clip: { x: corner.x + corner.width - 8, y: corner.y, width: 8, height: 8 }
+					})
+				);
+				assert.ok(mark.marks >= 20 && mark.marks <= 44, `half a square (${mark.marks} of 64)`);
+
+				// A pin that brings a colour of its own: its flag is filled, and its label is read.
+				await page.evaluate(() => {
+					editor.pins.set([
+						{ id: 'a', top: 7, left: 1, bottom: 7, right: 1, label: '2', color: '#c2410c' }
+					]);
+				});
+				const flag = await look(page, page.locator('.ks-pin-flag'));
+				assert.notEqual(flag.ground, empty.ground, 'the flag is filled');
+				written(flag, 'the label of a pin');
+
+				// A list: a line around it, and the option that is marked on the selection's colour.
+				await click(page, 'G2');
+				await page.keyboard.press('Enter');
+				await page.locator('.ks-picker').waitFor();
+				await page.keyboard.press('ArrowUp');
+				assert.notEqual(
+					await page.locator('.ks-picker').evaluate((el) => getComputedStyle(el).outlineStyle),
+					'none'
+				);
+				const marked = await look(page, page.locator('.ks-option[aria-selected="true"]'));
+				const option = await look(page, page.locator('.ks-option[aria-selected="false"]').first());
+				assert.notEqual(marked.ground, option.ground, 'the marked option stands out');
+				written(marked, 'the marked option');
+				await picture(page, `contrast-${colorScheme}`);
+				await page.keyboard.press('Escape');
+
+				// The example's controls. A tool that is switched on stands out, and its icon shows.
+				await click(page, 'A1');
+				await page.mouse.move(700, 600);
+				const bold = await look(page, page.locator('button[aria-label="Bold"]'));
+				const italic = await look(page, page.locator('button[aria-label="Italic"]'));
+				assert.notEqual(bold.ground, italic.ground, 'a tool that is on stands out');
+				written(bold, 'the icon of a tool that is on');
+				// A menu: a line around it, and the row the keys are on stands out and is read.
+				await page.getByRole('button', { name: /Number format/ }).click();
+				await menuOpen(page);
+				await page.mouse.move(700, 600);
+				await page.keyboard.press('ArrowDown');
+				assert.notEqual(
+					await page.locator('.sp-menu').evaluate((el) => getComputedStyle(el).outlineStyle),
+					'none'
+				);
+				const row = await look(page, page.locator('.sp-menu-item[data-highlighted]'), 5);
+				const other = await look(
+					page,
+					page.locator('.sp-menu-item:not([data-highlighted])').last(),
+					5
+				);
+				assert.notEqual(row.ground, other.ground, 'the row the keys are on stands out');
+				written(row, 'the row the keys are on');
+				await picture(page, `contrast-${colorScheme}-menu`);
+				await page.keyboard.press('Escape');
+
+				// The person's colours hold against an app's own palette, as the browser holds them.
+				const ground = () =>
+					page.locator('.ks-root').evaluate((el) => getComputedStyle(el).backgroundColor);
+				const before = await ground();
+				await page.evaluate(() => {
+					const style = document.createElement('style');
+					style.textContent =
+						'.ks-root.ks-root { --ks-ground: rgb(128, 128, 128); --ks-ink: rgb(120, 120, 120); }';
+					document.head.append(style);
+				});
+				assert.equal(await ground(), before);
+				assert.deepEqual(await look(page, cellAt(page, 'F2').locator('svg'), 0), ticked);
+			});
+		}
+	}
+);
 
 // ── Only what shows ───────────────────────────────────────────────────────────────────────
 
@@ -1631,7 +1796,7 @@ test('a cell of a kind is drawn by its view: a box, a list, stars, a small graph
 		await page.keyboard.press('Enter');
 		await page.locator('.ks-picker').waitFor();
 		const mark = await cellAt(page, 'F5').evaluate(
-			(cell) => getComputedStyle(cell, '::after').borderTopColor
+			(cell) => getComputedStyle(cell, '::after').backgroundColor
 		);
 		assert.equal(mark, 'rgb(242, 239, 231)', 'the mark is the ink, in dark too');
 		await picture(page, 'kinds-dark');
@@ -1705,9 +1870,14 @@ test('a press on a box ticks it, Space ticks the selection, and the keys stay wi
 		assert.equal(await cellAt(page, 'F2').locator('.ks-check').count(), 0);
 		const mark = await cellAt(page, 'F2').evaluate((cell) => {
 			const style = getComputedStyle(cell, '::after');
-			return { width: style.borderTopWidth, colour: style.borderTopColor };
+			return { width: style.width, colour: style.backgroundColor, cut: style.clipPath };
 		});
-		assert.deepEqual(mark, { width: '4px', colour: 'rgb(36, 35, 29)' });
+		// A corner, cut from a square in the ink.
+		assert.deepEqual(mark, {
+			width: '8px',
+			colour: 'rgb(36, 35, 29)',
+			cut: 'polygon(0px 0px, 100% 0px, 100% 100%)'
+		});
 		await go(page, 'F2');
 		assert.equal(
 			await page.locator('.ks-entry').getAttribute('aria-label'),

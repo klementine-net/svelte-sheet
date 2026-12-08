@@ -150,24 +150,28 @@
 	opacity: 0.5;
 }
 
-/* The grid's lines: the rows as a repeating background, the columns as hairlines. */
+/* The grid's lines: hairlines, one under each row in view and one after each column. (Each
+   is an element with a colour of its own: a line drawn as a background picture is one a
+   contrast theme takes away.) */
 .ks-body {
 	position: relative;
-	background-image: linear-gradient(
-		to bottom,
-		transparent calc(var(--ks-row) - 1px),
-		var(--ks-line) 0
-	);
-	background-size: 100% var(--ks-row);
 	cursor: cell;
 	touch-action: pan-x pan-y;
 }
+.ks-hline,
 .ks-vline {
 	position: absolute;
+	background: var(--ks-line);
+}
+.ks-hline {
+	left: 0;
+	right: 0;
+	height: 1px;
+}
+.ks-vline {
 	top: 0;
 	bottom: 0;
 	width: 1px;
-	background: var(--ks-line);
 }
 .ks-row {
 	position: absolute;
@@ -213,15 +217,17 @@
 	color: var(--ks-ink-quiet);
 }
 
-/* A cell whose kind does not hold its value: its words as in a plain cell, a mark in its corner. */
+/* A cell whose kind does not hold its value: its words as in a plain cell, a mark in its
+   corner (cut from a square, as a pin's flag is). */
 .ks-cell[data-invalid]::after {
 	content: '';
 	position: absolute;
 	top: 0;
 	right: 0;
-	border: 4px solid transparent;
-	border-top-color: var(--ks-mark);
-	border-right-color: var(--ks-mark);
+	width: 8px;
+	height: 8px;
+	background: var(--ks-mark);
+	clip-path: polygon(0 0, 100% 0, 100% 100%);
 }
 
 /* A cell of a kind: the kind's view fills it and stays in it, at the cell's start unless the
@@ -556,4 +562,63 @@
 	border-color: var(--ks-select);
 	background: var(--ks-ground);
 	box-shadow: var(--ks-float);
+}
+
+/*
+ * A contrast theme (the system's forced colours) is a third scheme, beside light and dark.
+ * There the browser paints with the person's own few colours: it replaces every colour that
+ * is not one of them, and drops every shadow. So the properties name those colours here, and
+ * the rules above hold as they are written. They are the person's choice, and are held
+ * against an app's palette too, as the browser holds them against a page's.
+ */
+@media (forced-colors: active) {
+	.ks-root {
+		--ks-ground: Canvas !important;
+		--ks-head: Canvas !important;
+		--ks-head-on: Canvas !important;
+		--ks-ink: CanvasText !important;
+		--ks-ink-quiet: CanvasText !important;
+		--ks-line: CanvasText !important;
+		--ks-line-strong: CanvasText !important;
+		--ks-select: Highlight !important;
+		--ks-mark: CanvasText !important;
+		--ks-up: CanvasText !important;
+		--ks-down: CanvasText !important;
+	}
+	/* A colour a pin or a cell's tone brings is not one of them either. */
+	.ks-pin {
+		--ks-pin: CanvasText !important;
+	}
+	.ks-cell {
+		--ks-tone: CanvasText !important;
+	}
+	/* What a shade said, a frame says: the letter and the number of the selected cells, and
+	   the option under the pointer. */
+	.ks-col-head[data-selected],
+	.ks-row-head[data-selected],
+	.ks-option:hover {
+		outline: 2px solid Highlight;
+		outline-offset: -2px;
+	}
+	/* Words on a ground that is not the page's: the browser lays the page's ground under every
+	   word, so these are left as they are written here (forced-color-adjust), in a pair of
+	   the person's colours. A whole row's number, a whole column's letter and the option that
+	   is marked stand on the selection's colour, in the ink that belongs to it. */
+	.ks-col-head[data-whole],
+	.ks-row-head[data-whole],
+	.ks-option[aria-selected='true'],
+	.ks-pin-flag {
+		forced-color-adjust: none;
+	}
+	.ks-col-head[data-whole],
+	.ks-row-head[data-whole],
+	.ks-option[aria-selected='true'] {
+		background: Highlight;
+		color: HighlightText;
+	}
+	/* What a shadow lifted off the cells has a line around it. */
+	.ks-picker,
+	.ks-peer-name {
+		outline: 1px solid CanvasText;
+	}
 }

@@ -43,7 +43,10 @@ It needs `bits-ui` (menus, hints and bars that work with a keyboard) and `phosph
 - **Typeface:** the controls and the grid take the page's, so set one on `body`.
 - **Colours:** set the `--sp-*` properties on `.sp` (the ground under the tools, ink, a tool
   that is switched on, a menu). Each has a light and a dark value. The grid's own are the
-  library's `--ks-*` properties on `.ks-root`.
+  library's `--ks-*` properties on `.ks-root`. In a contrast theme (the system's forced
+  colours) the properties are the person's own colours, whatever you set: a tool that is on
+  and the row of a menu the keys are on stand on the selection's colour, and a field, a menu
+  and a hint have a line around them where a shadow was.
 - **Sizes:** `--sp-size` is a tool's width and height, `--sp-row` a menu row's. Both grow on a
   touch screen (`pointer: coarse`), where a finger needs more room than a pointer.
 - **Light and dark:** `<Spreadsheet scheme="dark">`, or `auto` (the default) to follow the

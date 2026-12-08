@@ -74,20 +74,20 @@ Where a formula behaves differently from Sheets, beyond what is missing above:
 
 ## How cells are shown
 
-| Feature                    | Sheet  | What is there, what is missing                                                                                                                                                                                        |
-| -------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Bold, italic               | Yes    |                                                                                                                                                                                                                       |
-| Underline, strikethrough   | No     |                                                                                                                                                                                                                       |
-| Typeface, size, colour     | No     | One typeface (the page's), one size, one ink. No fill colour, no borders.                                                                                                                                             |
-| Alignment                  | Partly | Left, centre, right; by content when not set (numbers right, text left). No vertical alignment.                                                                                                                       |
-| Text that does not fit     | Partly | Text runs on over the cells to its right that show nothing and ends where the next cell that shows something begins; numbers are cut at the cell's edge. No wrapping.                                                                                                                          |
-| Number formats             | Partly | Automatic, number, percent, euro, US dollar, with 0 to 10 decimal places. No custom formats.                                                                                                                          |
-| Numbers by language        | Yes    | Shown with the reader's separators; a number typed with a decimal comma is one where that is usual.                                                                                                                   |
-| Conditional formatting     | Partly | A kind can colour its cells by a condition: it names how a cell stands (its tone), and the stylesheet colours by that. The sparkline does, by its trend. No rules a person sets on a range, and none for plain cells. |     |
-| Column width               | Yes    | 48 to 640 px, by dragging the edge of a column's letter or from code. No fit to content.                                                                                                                              |
-| Row height                 | No     | Every row is 30 px high; that is what lets the grid draw only the rows in view.                                                                                                                                       |
-| Freezing, hiding, grouping | No     | The column letters and row numbers stay in view; no frozen rows or columns of cells.                                                                                                                                  |
-| Light and dark             | Yes    | `scheme` on the grid: light, dark, or the system's.                                                                                                                                                                   |
+| Feature                    | Sheet  | What is there, what is missing                                                                                                                                                                                                                                                            |
+| -------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bold, italic               | Yes    |                                                                                                                                                                                                                                                                                           |
+| Underline, strikethrough   | No     |                                                                                                                                                                                                                                                                                           |
+| Typeface, size, colour     | No     | One typeface (the page's), one size, one ink. No fill colour, no borders.                                                                                                                                                                                                                 |
+| Alignment                  | Partly | Left, centre, right; by content when not set (numbers right, text left). No vertical alignment.                                                                                                                                                                                           |
+| Text that does not fit     | Partly | Text runs on over the cells to its right that show nothing and ends where the next cell that shows something begins; numbers are cut at the cell's edge. No wrapping.                                                                                                                     |
+| Number formats             | Partly | Automatic, number, percent, euro, US dollar, with 0 to 10 decimal places. No custom formats.                                                                                                                                                                                              |
+| Numbers by language        | Yes    | Shown with the reader's separators; a number typed with a decimal comma is one where that is usual.                                                                                                                                                                                       |
+| Conditional formatting     | Partly | A kind can colour its cells by a condition: it names how a cell stands (its tone), and the stylesheet colours by that. The sparkline does, by its trend. No rules a person sets on a range, and none for plain cells.                                                                     |     |
+| Column width               | Yes    | 48 to 640 px, by dragging the edge of a column's letter or from code. No fit to content.                                                                                                                                                                                                  |
+| Row height                 | No     | Every row is 30 px high; that is what lets the grid draw only the rows in view.                                                                                                                                                                                                           |
+| Freezing, hiding, grouping | No     | The column letters and row numbers stay in view; no frozen rows or columns of cells.                                                                                                                                                                                                      |
+| Light, dark, contrast      | Yes    | `scheme` on the grid: light, dark, or the system's. In a contrast theme (the system's forced colours) the grid is drawn in the person's own colours: a tick, a marked option, the selection and the lines between the cells all show, and what a shade says elsewhere a frame says there. |
 
 ## The grid
 
@@ -216,12 +216,12 @@ In Node (`pnpm test`), 229 tests:
   a marked cell, a kind without a view and a kind nobody brought, whole rows and columns with
   their numbers and letters marked, and a grid rendered by what an app put around it.
 
-In a browser (`pnpm test:browser`), 40 tests work the built example in Chrome, with a pointer
-and keys, and save pictures of what they saw to `pictures/`. All but two pass in Firefox, where
-they run only when asked for (`pnpm test:browsers`), and the two are not run there: the long
-press, which is sent through Chrome's own protocol, and the menu opened from the keys, because
+In a browser (`pnpm test:browser`), 41 tests work the built example in Chrome, with a pointer
+and keys, and save pictures of what they saw to `pictures/`. All but three pass in Firefox, where
+they run only when asked for (`pnpm test:browsers`), and the three are not run there: the long
+press, which is sent through Chrome's own protocol, the menu opened from the keys, because
 the Firefox the test tool brings hands Shift F10 and the menu key to the page and makes no
-menu event from them. A change redrawn is
+menu event from them, and the contrast theme, which is put on in Chrome. A change redrawn is
 checked here too: the editor's values are signals, and only a browser shows that the grid
 follows them:
 
@@ -231,6 +231,15 @@ follows them:
 - **An app's colours**: a rule of an app's that stands before the library's stylesheet still
   wins over the defaults, the selection follows the app's ink, and what the app did not set
   keeps its default.
+- **A contrast theme**: with the system's forced colours on (Chrome's own emulation of them,
+  light and dark), read off pictures of the page, point by point: a ticked box is filled and
+  its tick shows, a star that is given differs from one that is not, the lines between the
+  rows are there, the letter and the number of the selected cell are framed, a whole row's
+  number, a list's marked option, a tool that is switched on and the row of a menu the keys
+  are on stand out from their neighbours and are still letters, the mark of a cell whose
+  kind does not hold its value is a corner, a pin's flag is filled and its label read, a
+  list and a menu have a line around them, and an app's own palette changes none of it. The
+  same test on the stylesheets before this fails in fifteen places.
 - **Only what shows**: about a screenful of rows is in the page, at the top of a sheet and 400
   and 900 rows down; the letters and numbers stay in view while the cells scroll.
 - **Selecting**: a click, a drag, a Shift click; arrows, Shift with arrows, Tab, Home, Ctrl
@@ -362,6 +371,9 @@ Not checked:
 - A dropdown with hundreds of options on a screen: the list scrolls, and 30 were tried.
 - A real phone or tablet: the on-screen keyboard, a finger's drag, pinch zoom.
 - Input methods and dictation (the entry field is built for them; nobody composed text in it).
+- A contrast theme on a real system (Windows' contrast themes, whose colours a person
+  picks), and in any browser but Chrome. What is checked is Chrome's emulation of forced
+  colours, with the two palettes it has.
 - A screen reader, and an accessibility audit. The buttons in the library's own views (a box,
   a caret) are for the pointer and hidden from a screen reader, which hears the cell through
   the entry field; nobody listened to that.

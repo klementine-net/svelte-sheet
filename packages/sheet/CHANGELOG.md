@@ -22,6 +22,18 @@ Fixes from working the sheet by hand, each at what let it happen.
   written from the left. A cell of a kind stays in its cell, with its view or with the mark;
   one that had a kind without a view ran on before.
 
+- **A contrast theme is a third scheme.** With the system's forced colours on, the browser
+  replaces every colour that is not one of the person's own and drops every shadow: a ticked
+  box looked like an empty one, the marked option of a list like the others, the mark of a
+  cell whose kind does not hold its value was gone, a list had no edge, and there were no
+  lines between the rows. Now the stylesheet sets the properties to the system's colours
+  there (held against an app's values too), the letter and the number of the selected cells
+  are framed, a whole row's number and the marked option stand on the selection's colour,
+  and a list has a line around it. The lines between the rows are elements now
+  (`.ks-hline`, beside `.ks-vline`), not a background picture, and the mark in a cell's
+  corner is cut from a square, as a pin's flag is. A kind's view of an app's own that shows
+  a state by a shade of the ink needs a second form there.
+
 ## 0.5.0 (2026-12-08)
 
 Whole rows and whole columns are selected, a menu can go around the grid, keys put rows and
