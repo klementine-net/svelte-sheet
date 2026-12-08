@@ -9,6 +9,11 @@ Fixes from working the sheet by hand, each at what let it happen.
   reader; before, a paste kept the mark in its first cell. `parseSheetFile` reads a sheet
   file that an editor saved with the mark; before, it was refused as no JSON.
 
+- **A graph without a range has an empty entry.** Its entry read `=SPARKLINE()`, and a cell
+  opened by F2 has the caret at the end: a range typed there stood behind the brackets and
+  was an error. Now the entry is empty until there is a range, so what is typed is the
+  range, with the function around it or without.
+
 ## 0.5.0 (2026-12-08)
 
 Whole rows and whole columns are selected, a menu can go around the grid, keys put rows and

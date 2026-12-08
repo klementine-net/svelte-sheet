@@ -2080,6 +2080,20 @@ test('the toolbar says which kind a cell is, sets one on the selection, and take
 			'=SPARKLINE(B2:B5)'
 		);
 		await picture(page, 'graph-range-in-the-bar');
+		// A graph with no numbers beside it has no range yet, and nothing in its entry: opened
+		// by F2, what is typed is the range (not text behind a pair of empty brackets).
+		await click(page, 'B13');
+		await choose('Plain', 'Small graph');
+		assert.equal((await kindOf(page, 'B13'))?.kind, 'sparkline');
+		assert.equal(await cellAt(page, 'B13').locator('polyline').count(), 0);
+		assert.equal(await page.getByRole('textbox', { name: 'What goes into B13' }).inputValue(), '');
+		await page.keyboard.press('F2');
+		assert.equal(await page.locator('.ks-entry').inputValue(), '');
+		await page.keyboard.type('B2:B5');
+		await page.keyboard.press('Enter');
+		assert.deepEqual((await kindOf(page, 'B13'))?.props, { range: 'B2:B5' });
+		assert.equal(await cellAt(page, 'B13').getAttribute('data-invalid'), null);
+		assert.equal(await cellAt(page, 'B13').locator('polyline').count(), 1);
 		// The example's own kind is in the menu because the editor has its plugin.
 		await click(page, 'J6');
 		await choose('Plain', 'Rating');

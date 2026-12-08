@@ -76,9 +76,13 @@ export class SparklineCellUtil extends CellUtil<SparklineProps> {
 		return value === null;
 	}
 
-	/** The entry of a graph's cell is its range, written as Google Sheets writes a sparkline. */
+	/**
+	 * The entry of a graph's cell is its range, written as Google Sheets writes a sparkline. A
+	 * graph without a range yet has nothing in its entry: empty brackets would leave whatever
+	 * is typed next standing behind them.
+	 */
 	override entry({ props }: KindCell<SparklineProps>): string {
-		return `=${SPARKLINE}(${props.range})`;
+		return props.range === '' ? '' : `=${SPARKLINE}(${props.range})`;
 	}
 
 	/**

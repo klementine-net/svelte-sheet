@@ -1396,7 +1396,20 @@ test('a graph’s range is what its entry reads, and what is typed there is its 
 	editor.startEditing('cell', '');
 	editor.commit();
 	assert.deepEqual(editor.kindOf(0, 4)?.props, { trend: true });
-	assert.equal(editor.entryOf(0, 4), '=SPARKLINE()');
+	// Its entry is empty, so what is typed into the opened cell (F2, Enter) is the range, and
+	// not text behind a pair of brackets. Opened and closed again, it is no step.
+	assert.equal(editor.entryOf(0, 4), '');
+	editor.history.clear();
+	press(editor, 'F2');
+	assert.equal(editor.editing.peek()?.text, '');
+	editor.commit();
+	assert.equal(editor.history.canUndo.peek(), false);
+	press(editor, 'F2');
+	editor.type(`${editor.editing.peek()?.text}B1:C2`);
+	editor.commit();
+	assert.deepEqual(editor.kindOf(0, 4)?.props, { range: 'B1:C2', trend: true });
+	assert.equal(editor.invalid(0, 4), false);
+	assert.equal(editor.entryOf(0, 4), '=SPARKLINE(B1:C2)');
 	type(editor, '=SPARKLINE(A1:C1)');
 	// Text that is no range is written into the cell, which then shows it, marked, in place of
 	// the graph; its entry is what is typed, as in any cell. Emptied, the graph is back.
