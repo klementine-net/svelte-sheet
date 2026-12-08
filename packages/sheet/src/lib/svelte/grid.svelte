@@ -751,8 +751,12 @@
 								data-cell={cell.kind}
 								data-invalid={cell.invalid}
 								data-tone={cell.tone}
+								data-run={cell.run === undefined ? undefined : ''}
 								style:left="{colX[cell.col]}px"
 								style:--ks-w="{colX[cell.col + 1] - colX[cell.col] - 1}px"
+								style:--ks-run={cell.run === undefined
+									? undefined
+									: `${colX[Math.min(cols, cell.run)] - colX[cell.col] - 1}px`}
 							>
 								{#if View}<View cell={cell as KindCell} {editor} />{:else}{cell.shown.text}{/if}
 							</div>

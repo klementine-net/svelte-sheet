@@ -14,6 +14,14 @@ Fixes from working the sheet by hand, each at what let it happen.
   was an error. Now the entry is empty until there is a range, so what is typed is the
   range, with the function around it or without.
 
+- **Words that run on end at the next cell that shows something.** They were drawn as wide
+  as they are and hidden by the cell that follows, so words longer than the way to that cell
+  and the cell together came out again on its far side. Now a drawn cell says how far its
+  words run (`DrawnCell.run`, a column, from `editor.drawn`), and the grid makes it that
+  wide (`data-run`, `--ks-run`). Which words run on is decided in one place: plain words
+  written from the left. A cell of a kind stays in its cell, with its view or with the mark;
+  one that had a kind without a view ran on before.
+
 ## 0.5.0 (2026-12-08)
 
 Whole rows and whole columns are selected, a menu can go around the grid, keys put rows and

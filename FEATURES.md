@@ -80,7 +80,7 @@ Where a formula behaves differently from Sheets, beyond what is missing above:
 | Underline, strikethrough   | No     |                                                                                                                                                                                                                       |
 | Typeface, size, colour     | No     | One typeface (the page's), one size, one ink. No fill colour, no borders.                                                                                                                                             |
 | Alignment                  | Partly | Left, centre, right; by content when not set (numbers right, text left). No vertical alignment.                                                                                                                       |
-| Text that does not fit     | Partly | Text runs on over empty cells to its right; numbers are cut at the cell's edge. No wrapping.                                                                                                                          |
+| Text that does not fit     | Partly | Text runs on over the cells to its right that show nothing and ends where the next cell that shows something begins; numbers are cut at the cell's edge. No wrapping.                                                                                                                          |
 | Number formats             | Partly | Automatic, number, percent, euro, US dollar, with 0 to 10 decimal places. No custom formats.                                                                                                                          |
 | Numbers by language        | Yes    | Shown with the reader's separators; a number typed with a decimal comma is one where that is usual.                                                                                                                   |
 | Conditional formatting     | Partly | A kind can colour its cells by a condition: it names how a cell stands (its tone), and the stylesheet colours by that. The sparkline does, by its trend. No rules a person sets on a range, and none for plain cells. |     |
@@ -302,7 +302,9 @@ follows them:
 - **A wide sheet** (200 rows by 600 columns): fourteen columns' letters and about 400 cells
   are in the page, at the start and at the far end; a jump across is drawn within a frame or
   two, and a press there selects the cell under it. Words in a cell left of the columns in
-  view run on into view, and end at the next cell that holds something.
+  view run on into view, and end at the next cell that holds something: their cell is as wide
+  as the way there, and words longer than that way and the cell together do not come out
+  again on its far side.
 - **The last of 100,000 rows**: the grid is three million px tall, the last row is reached,
   shown at the bottom with its number, and typed into.
 - **A sheet the size of a 5 MB file** (33,000 rows by 20 columns, 660,000 cells): loading it

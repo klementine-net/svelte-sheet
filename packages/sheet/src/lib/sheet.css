@@ -185,16 +185,17 @@
 	line-height: calc(var(--ks-row) - 1px);
 	white-space: nowrap;
 	color: var(--ks-ink);
-	/* A cell with something in it covers words that run over from the cell to its left. */
+	/* Paper of its own: words that run on cover the lines between the cells they pass. */
 	background: var(--ks-ground);
 	overflow: hidden;
 }
-/* Words run on over the empty cells to their right, as on paper; numbers stay in their cell,
-   and so does a kind's view and a cell that carries a mark. */
-.ks-cell[data-kind='text'][data-align='left']:not(.ks-view, [data-invalid]) {
-	overflow: visible;
+/* Words run on over the cells to their right that show nothing, as on paper, and end where the
+   next cell that shows something begins: `--ks-run` is the room up to there. Which cells'
+   words run on is the engine's to say (`DrawnCell.run`): plain words written from the left. */
+.ks-cell[data-run] {
 	width: max-content;
 	min-width: var(--ks-w);
+	max-width: var(--ks-run);
 }
 .ks-cell[data-align='center'] {
 	text-align: center;

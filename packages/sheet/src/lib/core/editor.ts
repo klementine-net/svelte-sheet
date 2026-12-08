@@ -86,6 +86,14 @@ export type DrawnCell = {
 	invalid?: true;
 	/** How its kind says the cell stands (`up`, `down`, a kind's own), when it says anything. */
 	tone?: string;
+	/**
+	 * For a cell whose words run on over the cells to its right (plain words written from the
+	 * left): the column they run to, not included. That is where the next cell of the row that
+	 * shows something stands, or the end of the sheet (`MAX_COLS`) when none does.
+	 * A cell without it stays in its own width: a number, words set to the middle or the right,
+	 * a cell of a kind.
+	 */
+	run?: number;
 };
 
 /** A util as the editor keeps it: of whatever kind, with whatever settings. */
@@ -670,7 +678,8 @@ export class Editor {
 	 * to right. With `left` and `right`, only the cells in those columns (`left` included,
 	 * `right` not): what a grid draws when it shows a part of a wide sheet. One cell left of
 	 * them may come along, first in its row: words that run on over the empty cells to their
-	 * right reach into view from there.
+	 * right reach into view from there. A cell whose words run on says how far (`run`): a grid
+	 * ends them there, and never has to hide them under the cell that follows.
 	 */
 	drawn(
 		from: number,
@@ -705,22 +714,35 @@ export class Editor {
 			};
 			// A cell of a kind shows something even with nothing typed: an unticked box, a graph.
 			const shows = (cell: DrawnCell) => cell.shown.text !== '' || cell.kind !== undefined;
+			// Words run on when they are plain words written from the left. A cell of a kind
+			// stays in its cell, with its view or with the mark of a value the kind does not hold.
+			const runs = (cell: DrawnCell) =>
+				cell.shown.kind === 'text' && cell.shown.align === 'left' && cell.kind === undefined;
 			const cells: DrawnCell[] = [];
 			const first = left > 0 ? place(found.cols, left) : 0;
-			// The nearest cell to the left that shows something: its words may run on into view
-			// (a kind's view never does: it stays in its cell). Whatever is further left ends at
-			// that cell.
+			// The nearest cell to the left that shows something: its words may run on into view.
+			// Whatever is further left ends at that cell.
 			for (let i = first - 1; i >= 0; i--) {
 				const cell = at(i);
 				if (!shows(cell)) continue;
-				if (cell.shown.kind === 'text' && cell.shown.align === 'left' && !cell.props) {
-					cells.push(cell);
-				}
+				if (runs(cell)) cells.push(cell);
 				break;
 			}
-			for (let i = first; i < found.cols.length && found.cols[i] < right; i++) {
-				const cell = at(i);
+			let next = first;
+			for (; next < found.cols.length && found.cols[next] < right; next++) {
+				const cell = at(next);
 				if (shows(cell)) cells.push(cell);
+			}
+			// How far each cell's words run: to the cell that follows it. For the last one that
+			// cell stands right of the columns asked for, if anywhere.
+			for (let i = 0; i < cells.length; i++) {
+				const cell = cells[i];
+				if (!runs(cell)) continue;
+				if (i + 1 < cells.length) cell.run = cells[i + 1].col;
+				else {
+					while (next < found.cols.length && !shows(at(next))) next++;
+					cell.run = next < found.cols.length ? found.cols[next] : MAX_COLS;
+				}
 			}
 			if (cells.length > 0) rows.push({ row, cells });
 		}

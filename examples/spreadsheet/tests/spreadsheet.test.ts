@@ -430,7 +430,7 @@ test('words run on into view from a cell left of the columns that are drawn', as
 					id: 'cell:A3',
 					type: 'cell',
 					input:
-						'These words end at the next cell that holds something, however long they would go on'
+						'These words end at the next cell that holds something, however long they would go on, and they would go on for a good while yet'
 				},
 				{ id: 'cell:E3', type: 'cell', input: 'here' },
 				{ id: 'cell:AZ1', type: 'cell', input: 'far right' }
@@ -448,26 +448,34 @@ test('words run on into view from a cell left of the columns that are drawn', as
 		// The words start left of the view and reach into it.
 		assert.ok(running.x < root.x, 'the cell starts left of the grid');
 		assert.ok(running.x + running.width > root.x + 46 + 40, 'its words reach into view');
-		// The words that end at E3 come along as well: E3 covers them where it stands, as it does
-		// when the whole row is in view.
+		// The words that end at E3 come along as well, and their cell ends where E3 begins: the
+		// grid is told how far they run, and hides nothing under the cell that follows.
 		assert.deepEqual((await drawnText(page)).sort(), [
 			'These words begin in the first column and run on across many empty ones',
-			'These words end at the next cell that holds something, however long they would go on',
+			'These words end at the next cell that holds something, however long they would go on, and they would go on for a good while yet',
 			'here'
 		]);
 		const ending = (await page
 			.locator('.ks-cell', { hasText: 'end at the next cell' })
 			.boundingBox())!;
 		const next = (await page.locator('.ks-cell', { hasText: 'here' }).boundingBox())!;
-		assert.ok(ending.x + ending.width > next.x, 'the words would run on under the next cell');
-		// It is on top because it is drawn after them in the same row, on a ground of its own.
-		const covering = await page.evaluate(() => {
-			const row = document.querySelector('.ks-row[aria-rowindex="3"]')!;
-			const texts = [...row.querySelectorAll('.ks-cell')].map((cell) => cell.textContent?.trim());
-			const ground = getComputedStyle(row.querySelector('.ks-cell:last-child')!).backgroundColor;
-			return { last: texts.at(-1), cells: texts.length, ground };
+		assert.ok(Math.abs(ending.x + ending.width - next.x) <= 1, 'the words end where E3 begins');
+		// These words are longer than the way to E3 and E3 together, and do not come out again
+		// on its far side: nothing of them is drawn right of E3.
+		const beyond = await page.evaluate(() => {
+			const cells = [...document.querySelectorAll('.ks-cell')];
+			const words = cells.find((cell) => cell.textContent?.includes('end at the next cell'))!;
+			const here = cells.find((cell) => cell.textContent?.trim() === 'here')!;
+			const box = here.getBoundingClientRect();
+			return {
+				wouldReach: words.getBoundingClientRect().left + words.scrollWidth > box.right + 40,
+				drawn: document
+					.elementsFromPoint(box.right + 40, box.top + box.height / 2)
+					.filter((element) => element.classList.contains('ks-cell'))
+					.map((element) => element.textContent?.trim())
+			};
 		});
-		assert.deepEqual(covering, { last: 'here', cells: 2, ground: 'rgb(255, 255, 255)' });
+		assert.deepEqual(beyond, { wouldReach: true, drawn: [] });
 		await picture(page, 'words-running-into-view');
 	});
 });

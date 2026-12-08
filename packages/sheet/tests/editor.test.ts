@@ -669,6 +669,77 @@ test('words left of the columns in view come along, as they may run on into view
 	]);
 });
 
+test('words run on as far as the next cell that shows something, and drawn says where that is', () => {
+	const editor = screen({
+		// Words, a cell that stops them, a number that stops the next and runs nowhere itself.
+		A1: 'a long line of words',
+		C1: 'x',
+		E1: '5',
+		// Nothing follows: they run to the end of the sheet.
+		A2: 'alone on its row',
+		// A cell that shows nothing stops nothing: bold with nothing typed, a formula that is ''.
+		B3: 'over cells that show nothing',
+		D3: '',
+		E3: '=""',
+		G3: 'y',
+		// A cell of a kind shows something with nothing typed, and its own words stay in it.
+		A4: 'up to the box',
+		C4: '',
+		// The cell that stops them stands right of the columns asked for.
+		A5: 'as far as the thirtieth column',
+		AD5: 'far',
+		// Words set to the right, and words a kind does not hold, stay in their cell.
+		A6: 'to the right',
+		A7: 'no option'
+	});
+	editor.select({ row: 2, col: 3 });
+	editor.setStyle({ bold: true });
+	editor.select({ row: 3, col: 2 });
+	editor.setKind('checkbox');
+	editor.select({ row: 5, col: 0 });
+	editor.setStyle({ align: 'right' });
+	editor.select({ row: 6, col: 0 });
+	editor.setKind('dropdown', { options: ['Open'] });
+	/** How far each drawn cell's words run, as "A1→C" (to column C) or "E1" for a cell that stays. */
+	const runs = (left = 0, right = Infinity) =>
+		editor
+			.drawn(0, 10, left, right)
+			.map((line) =>
+				line.cells.map(
+					(cell) =>
+						cellName(cell) +
+						(cell.run === undefined
+							? ''
+							: `→${cell.run === MAX_COLS ? 'end' : cellName({ row: 0, col: cell.run }).slice(0, -1)}`)
+				)
+			);
+	assert.deepEqual(runs(), [
+		['A1→C', 'C1→E', 'E1'],
+		['A2→end'],
+		['B3→G', 'G3→end'],
+		['A4→C', 'C4'],
+		['A5→AD', 'AD5→end'],
+		['A6'],
+		['A7']
+	]);
+	// A grid that draws only some columns is told the same: the cell that ends the words may
+	// stand right of them, and the words that reach in from the left end at the first one drawn.
+	assert.deepEqual(runs(0, 10), [
+		['A1→C', 'C1→E', 'E1'],
+		['A2→end'],
+		['B3→G', 'G3→end'],
+		['A4→C', 'C4'],
+		['A5→AD'],
+		['A6'],
+		['A7']
+	]);
+	assert.deepEqual(runs(3, 10), [['C1→E', 'E1'], ['A2→end'], ['B3→G', 'G3→end'], ['A5→AD']]);
+	// Something typed where the words ran on ends them there at once.
+	editor.select({ row: 1, col: 2 });
+	type(editor, 'now here');
+	assert.deepEqual(runs()[1], ['A2→C', 'C2→end']);
+});
+
 // ── Kinds of cells ────────────────────────────────────────────────────────────────────────
 
 /** The code of the refusal `fn` throws, or what happened instead. */
@@ -1609,10 +1680,11 @@ test('a cell of a kind is drawn with nothing typed, and words do not run over it
 	editor.select({ row: 0, col: 0 });
 	editor.setKind('dropdown', { options: ['words that would run on'] });
 	assert.deepEqual(part(editor, 4, 10), []);
-	// Marked words stay in their cell too, and are drawn as words.
+	// Marked words stay in their cell too, drawn as words: they do not come along either.
 	editor.setKind('dropdown', { options: ['other'] });
 	assert.equal(drawnAt(editor, 0, 0)?.invalid, true);
-	assert.deepEqual(part(editor, 4, 10), [['A1=words that would run on']]);
+	assert.equal(drawnAt(editor, 0, 0)?.run, undefined);
+	assert.deepEqual(part(editor, 4, 10), []);
 });
 
 /** A kind as an app writes one: a rating of up to `max` stars, with a key of its own. */
