@@ -8,14 +8,17 @@
 
 	/**
 	 * KindTools: which kind of cell the selected cells are (plain, a checkbox, a dropdown, a
-	 * small graph, and whatever kinds the editor's plugins bring), and beside it a dropdown's
-	 * options, to be typed. Goes inside a `SheetToolbar`. (A graph's range is its cell's entry:
-	 * the formula bar shows it as `=SPARKLINE(B2:B5)` and takes it.)
+	 * small graph, and whatever kinds the editor's plugins bring). Goes inside a
+	 * `SheetToolbar`. What a kind has to be typed is not here: a dropdown's options are
+	 * `KindSetting`, in the formula bar's row, and a graph's range is its cell's entry, which
+	 * the formula bar shows as `=SPARKLINE(B2:B5)` and takes.
 	 *
 	 * Picking a kind acts on the whole selection and reads its state from the selected cell. A
 	 * dropdown starts with the values the selected cells hold as its options; a graph with the
-	 * numbers to the left of its cell. The field takes the keys while it is typed in: Enter
-	 * keeps what it reads, Escape drops it, and both hand the keys back through `onleave`.
+	 * numbers to the left of its cell.
+	 *
+	 * The button is as wide as the longest kind's name, whichever it names: nothing among the
+	 * tools is to move when another cell is selected.
 	 *
 	 * A kind's row in the menu has the icon of what the kind draws in a cell (`icons`, by the
 	 * kind's name); a plain cell and a kind without one have none.
@@ -44,20 +47,6 @@
 	/** A plain cell, then every kind the editor knows. A kind without a label goes by its name. */
 	const kinds = $derived([PLAIN, ...editor.getUtils().keys()]);
 	const word = (kind: string) => labels.kinds[kind] ?? kind;
-
-	/** A dropdown's options, as the field reads them. */
-	const setting = $derived.by(() => {
-		if (kind?.kind !== 'dropdown') return null;
-		const options = Array.isArray(kind.props?.options) ? kind.props.options : [];
-		return { label: labels.options, hint: labels.optionsHint, text: options.join(', ') };
-	});
-	/** True while the field reads something its kind did not take. */
-	let refused = $state(false);
-	$effect(() => {
-		// Another cell, or another setting: what was refused is no longer in the field.
-		void [anchor, setting?.text];
-		refused = false;
-	});
 
 	/**
 	 * The values the selected cells hold, each once: what a new dropdown offers. An option is
@@ -102,45 +91,20 @@
 			editor.setKind(next);
 		}
 	}
-
-	/** Keeps what the field reads as the dropdown's options; false when they are not taken. */
-	function keep(text: string): boolean {
-		if (!setting || text === setting.text) return true;
-		const options = text
-			.split(',')
-			.map((option) => option.trim())
-			.filter((option) => option !== '');
-		try {
-			// The options change; what else the kind keeps on the cell stays.
-			editor.setKind(name, { ...kind?.props, options });
-			refused = false;
-		} catch (error) {
-			if (!(error instanceof SheetError)) throw error;
-			refused = true;
-		}
-		return !refused;
-	}
-
-	function onkeydown(event: KeyboardEvent) {
-		if (event.isComposing) return;
-		const field = event.currentTarget as HTMLInputElement;
-		if (event.key === 'Enter') {
-			event.preventDefault();
-			if (keep(field.value)) onleave();
-		} else if (event.key === 'Escape') {
-			event.preventDefault();
-			field.value = setting?.text ?? '';
-			refused = false;
-			onleave();
-		}
-	}
 </script>
 
 <DropdownMenu.Root>
 	<DropdownMenu.Trigger>
 		{#snippet child({ props })}
 			<Toolbar.Button {...props} class="sp-item sp-text" aria-label="{labels.kind}: {word(name)}">
-				{word(name)}
+				<!-- Every kind's name lies in the same place and one shows: the room is the longest's. -->
+				<span class="sp-widest">
+					{#each kinds as kind (kind)}
+						<span data-on={kind === name || undefined}>{word(kind)}</span>
+					{/each}
+					<!-- A kind this page does not have goes by its record's name, in the room there is. -->
+					{#if !kinds.includes(name)}<span data-on data-fit>{word(name)}</span>{/if}
+				</span>
 				<CaretDown aria-hidden="true" />
 			</Toolbar.Button>
 		{/snippet}
@@ -177,18 +141,3 @@
 		</DropdownMenu.Content>
 	</DropdownMenu.Portal>
 </DropdownMenu.Root>
-{#if setting}
-	<!-- error: the kind did not take what the field reads; the field keeps it, to be put right -->
-	<input
-		class="sp-field sp-setting"
-		value={setting.text}
-		aria-label={setting.label}
-		aria-invalid={refused || undefined}
-		title={refused ? setting.hint : undefined}
-		placeholder={setting.hint}
-		spellcheck="false"
-		autocomplete="off"
-		onblur={(event) => keep(event.currentTarget.value)}
-		{onkeydown}
-	/>
-{/if}

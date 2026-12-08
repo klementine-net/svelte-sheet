@@ -52,8 +52,12 @@ export const ADDRESS = 'http://spreadsheet.localhost/';
 /** What went wrong on a page so far: errors thrown, and errors written to the console. */
 export const problems = new WeakMap<Page, string[]>();
 
-/** Starts the browser of this run, without a window. */
-export async function launch(): Promise<Browser> {
+/**
+ * Starts the browser of this run, without a window. A browser without a window draws its
+ * scrollbars over the page. With `scrollbars`, Chrome gives them room of their own, as on a
+ * desk with a mouse: only then is it seen what a scrollbar that comes and goes moves.
+ */
+export async function launch(options: { scrollbars?: boolean } = {}): Promise<Browser> {
 	if (!existsSync(join(dist, 'index.html'))) {
 		throw new Error('examples/spreadsheet/dist is missing: build the example first.');
 	}
@@ -69,7 +73,11 @@ export async function launch(): Promise<Browser> {
 	}
 	if (BROWSER === 'webkit') return webkit.launch({ headless: true });
 	// The Chrome people use, and nothing to download.
-	return chromium.launch({ channel: 'chrome', headless: true });
+	return chromium.launch({
+		channel: 'chrome',
+		headless: true,
+		ignoreDefaultArgs: options.scrollbars ? ['--hide-scrollbars'] : []
+	});
 }
 
 /**

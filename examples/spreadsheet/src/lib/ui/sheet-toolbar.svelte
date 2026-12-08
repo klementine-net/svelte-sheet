@@ -168,7 +168,13 @@
 						class="sp-item sp-text"
 						aria-label="{labels.format}: {labels.formats[format]}"
 					>
-						{labels.formats[format]}
+						<!-- Every format's name lies in the same place and one shows: the room is the
+						     longest's, so no tool moves when another cell is selected. -->
+						<span class="sp-widest">
+							{#each NUMBER_FORMATS as name (name)}
+								<span data-on={name === format || undefined}>{labels.formats[name]}</span>
+							{/each}
+						</span>
 						<CaretDown aria-hidden="true" />
 					</Toolbar.Button>
 				{/snippet}

@@ -134,21 +134,22 @@ Where a formula behaves differently from Sheets, beyond what is missing above:
 
 ## How it was checked
 
-In Node (`pnpm test`), 229 tests:
+In Node (`pnpm test`), 231 tests:
 
 - **The formula engine**: 63 tests, written against what Google Sheets does: operators and
   their order, coercions, every function, errors, circles, a chain down all 100,000 rows,
   copying. Every function over a range is worked out twice on sheets made by chance, reading
   every cell it names and reading only the used part, and gives the same.
-- **The sheet, files, CSV, number formats, edits from code**: 47 tests, among them two sheets
+- **The sheet, files, CSV, number formats, edits from code**: 48 tests, among them two sheets
   kept in step through the store's diffs, undo that takes back only one's own changes, and
   that a file's rows become the same records, with the same refusals, as writing them to an
   empty sheet, and that whoever follows a sheet's values hears of a cell typed outside the
   part that was used. For kinds: a kind kept as data on the record, every way its name and
   settings are refused (`kind_invalid`), the trip into a file and back, CSV unchanged by a
   kind, a kind synced between an app that has it and one that has not, and a range's name
-  moved like a formula's references.
-- **The editor**: 59 tests drive it as the grid and a toolbar do, on the source with no Svelte
+  moved like a formula's references. A byte order mark in front of text from outside is left
+  out by the one reader that CSV, a paste and a sheet file go through.
+- **The editor**: 60 tests drive it as the grid and a toolbar do, on the source with no Svelte
   and no browser: typing and keeping an entry, the selection, every key, the reader's
   language, formats, copy, cut and paste, undo steps, a document loaded whole, the cells of
   the columns in view, pins found by cell and selected as a press does (on whole rows too,
@@ -163,6 +164,11 @@ In Node (`pnpm test`), 229 tests:
   three refusals (`kind_unknown`, `kind_invalid`, `value_invalid`), a value kept and marked,
   Space on boxes, a list worked by keys and everything that closes it, a list holding every one of its own options however the option is written (`007`, `10%`, `=x`), Delete twice, kinds
   through copy, cut and paste, a formula reading a cell of a kind, the values of a range, the sparkline's line, a kind's tone (a graph up or down by its trend, a tone of a kind's own), a graph's range as what its entry reads and takes, `=SPARKLINE(…)` typed into a plain cell and everything that is not one, a kind written in the test file, and a kind the editor does not know.
+  One is where words run on to: the editor says for each drawn cell the column its words end
+  at, the next cell in the row that shows something, and for which cells that is (plain
+  words written from the left, never a cell of a kind). A graph without a range has an
+  empty entry, so a range typed into its opened cell is its range, and a list says which of
+  its options is marked through the hook every kind has.
 - **What the editor reads**: 4 tests. The editor keeps what it reads up to date change by
   change. After each of 2,400 steps taken by chance (typing, emptying, cutting, pasting,
   styles, widths, kinds set and taken off, values written through a kind, Space and Enter,
@@ -212,16 +218,18 @@ In Node (`pnpm test`), 229 tests:
   was given.
 - **The grid's markup**: 9 tests render `Grid` to HTML on the server and read it: the sheet,
   the words, the others, the pins (a flag, a framed range, the one being looked at, a title
-  said on its cell), the library's own kinds with their views, a list open at its cell and
+  said on its cell), the library's own kinds with their views, a list open at its cell (named
+  on the entry field, with the option that is marked, and no longer once it is closed) and
   a marked cell, a kind without a view and a kind nobody brought, whole rows and columns with
   their numbers and letters marked, and a grid rendered by what an app put around it.
 
-In a browser (`pnpm test:browser`), 43 tests work the built example in Chrome, with a pointer
-and keys, and save pictures of what they saw to `pictures/`. All but three pass in Firefox, where
-they run only when asked for (`pnpm test:browsers`), and the three are not run there: the long
+In a browser (`pnpm test:browser`), 44 tests work the built example in Chrome, with a pointer
+and keys, and save pictures of what they saw to `pictures/`. All but four pass in Firefox, where
+they run only when asked for (`pnpm test:browsers`), and the four are not run there: the long
 press, which is sent through Chrome's own protocol, the menu opened from the keys, because
 the Firefox the test tool brings hands Shift F10 and the menu key to the page and makes no
-menu event from them, and the contrast theme, which is put on in Chrome. A change redrawn is
+menu event from them, the contrast theme, which is put on in Chrome, and the cells standing
+still, which is tried with scrollbars that Chrome is asked to give room. A change redrawn is
 checked here too: the editor's values are signals, and only a browser shows that the grid
 follows them:
 
@@ -231,6 +239,16 @@ follows them:
 - **An app's colours**: a rule of an app's that stands before the library's stylesheet still
   wins over the defaults, the selection follows the app's ink, and what the app did not set
   keeps its default.
+- **The cells stand still**: in a Chrome whose scrollbars take room, as on a desk with a
+  mouse, at 640, 1024 and 1280 px, and on a page the size of a phone with touch (390 px,
+  where a tool is larger): every tool, the formula bar's row and the top of the cells
+  are in the same place whichever cell is selected (plain, money, a share, a box, a list,
+  stars, a graph, a whole row) and while the line that says what was refused shows, which
+  lies over the foot of the cells; a list's options are typed inside the formula bar's row;
+  and two presses near the top of a list's cell, coming from a plain cell, open that cell.
+  On the controls before, the tools' row grew with a list's options and with the longer
+  names, got a scrollbar at 1024 px, and the second press landed a cell higher: the same
+  test fails there in 32 places.
 - **A contrast theme**: with the system's forced colours on (Chrome's own emulation of them,
   light and dark), read off pictures of the page, point by point: a ticked box is filled and
   its tick shows, a star that is given differs from one that is not, the lines between the
@@ -263,7 +281,7 @@ follows them:
   pointer and by keys, closes by Escape, by its caret, by a press elsewhere and when the keys
   leave the grid; at the bottom of the view it opens above its cell, at the right edge it
   stays inside, a long one scrolls in itself without moving the sheet. What a kind does not
-  hold shows as words with the mark. The toolbar names a cell's kind, sets one on a selection, and takes a dropdown's options; in its menu a kind's row has the icon of what it draws in a cell, a plain cell none, and the names stand in one line (the File menu's rows have no icons). A graph's range is shown in the formula bar as `=SPARKLINE(…)` and taken from it, from F2 and from typing over the cell (a graph with no range yet has an empty entry, and what is typed into it opened by F2 is its range), and `=SPARKLINE(B2:B5)` typed into a plain cell makes a graph; text that is no range shows, marked, until Delete brings the graph back; a dropdown made of cells that hold prices offers the numbers, and holds them. A kind is copied, cut and pasted with its cell, a cell that shows nothing too (but not when the clipboard holds a file instead);
+  hold shows as words with the mark. The toolbar names a cell's kind and sets one on a selection, and a dropdown's options are typed at the end of the formula bar's row; in its menu a kind's row has the icon of what it draws in a cell, a plain cell none, and the names stand in one line (the File menu's rows have no icons). A graph's range is shown in the formula bar as `=SPARKLINE(…)` and taken from it, from F2 and from typing over the cell (a graph with no range yet has an empty entry, and what is typed into it opened by F2 is its range), and `=SPARKLINE(B2:B5)` typed into a plain cell makes a graph; text that is no range shows, marked, until Delete brings the graph back; a dropdown made of cells that hold prices offers the numbers, and holds them. A kind is copied, cut and pasted with its cell, a cell that shows nothing too (but not when the clipboard holds a file instead);
   Delete empties, then takes the kind off. A kind the page does not have shows as a plain
   cell and stays in the file.
 - **A list, for a screen reader**: while a list is open the entry field keeps the focus and

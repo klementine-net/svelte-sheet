@@ -1,14 +1,15 @@
 /*
  * The example's controls for svelte-sheet: a toolbar (with the tools for rows and columns and
- * for a cell's kind), a formula bar and a right-click menu, and `Spreadsheet`, which puts them
- * around the library's grid with a File menu. The library brings no controls of
- * its own: copy these and make them yours.
+ * for a cell's kind), a formula bar (with the field for a kind's setting) and a right-click
+ * menu, and `Spreadsheet`, which puts them around the library's grid with a File menu. The
+ * library brings no controls of its own: copy these and make them yours.
  */
 
 export { default as Spreadsheet } from './spreadsheet.svelte';
 export { default as SheetToolbar } from './sheet-toolbar.svelte';
 export { default as FormulaBar } from './formula-bar.svelte';
 export { default as KindTools } from './kind-tools.svelte';
+export { default as KindSetting } from './kind-setting.svelte';
 export { kindIcons, type KindIcons } from './kinds';
 export { default as RowTools } from './row-tools.svelte';
 export { default as CellMenu } from './cell-menu.svelte';

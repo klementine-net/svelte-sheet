@@ -96,13 +96,25 @@
 	line-height: 20px;
 	pointer-events: none;
 }
+/* What the sheet refused, over the foot of the cells and out of the pointer's way: it comes
+   and goes while the sheet is worked in, so it takes no room above the cells. */
 .sp-alert {
-	flex: none;
-	margin: 0;
-	padding: 2px 16px 8px;
+	position: absolute;
+	right: 16px;
+	bottom: 24px;
+	left: 16px;
+	z-index: 5;
+	box-sizing: border-box;
+	width: fit-content;
+	margin: 0 auto;
+	padding: 8px 14px;
+	border-radius: 10px;
+	background: var(--sp-layer);
+	box-shadow: var(--sp-float);
 	color: var(--sp-alert);
 	font-size: 13px;
 	line-height: 20px;
+	pointer-events: none;
 }
 /* The file picker is worked through the File menu; the field itself is never seen. */
 .sp-picker {
@@ -187,6 +199,26 @@
 	width: 12px;
 	height: 12px;
 }
+/* A tool that names one of a few (a format, a kind) is as wide as the longest of them,
+   whichever it names: all the names lie in one place, and one shows. So the tools after it
+   stand still when another cell is selected. */
+.sp-widest {
+	display: inline-grid;
+	justify-items: start;
+}
+.sp-widest > * {
+	grid-area: 1 / 1;
+}
+.sp-widest > :not([data-on]) {
+	visibility: hidden;
+}
+/* A name that is not one of them takes the room there is and asks for none. */
+.sp-widest > [data-fit] {
+	width: 0;
+	min-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
 /* The two keys for decimal places: the digits they add or take. */
 .sp-digits {
 	font-size: 12px;
@@ -226,11 +258,13 @@
 	font-size: 13px;
 }
 
-/* A field in the tools' row: the setting of the selected cell's kind. */
+/* The setting of the selected cell's kind, at the end of the formula bar's row: a third of
+   the row's fields, and no taller than the other. */
+.sp-formula > .sp-field:not(.sp-setting) {
+	flex: 2;
+}
 .sp-field.sp-setting {
-	flex: none;
-	width: 200px;
-	height: var(--sp-size);
+	max-width: 280px;
 	font-family: inherit;
 }
 .sp-field[aria-invalid='true'] {
@@ -426,7 +460,8 @@
 	   are not taken has a broken one. */
 	.sp-field,
 	.sp-menu,
-	.sp-tip {
+	.sp-tip,
+	.sp-alert {
 		outline: 1px solid CanvasText;
 	}
 	.sp-field {

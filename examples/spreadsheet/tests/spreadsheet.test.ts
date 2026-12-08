@@ -403,6 +403,92 @@ test(
 	}
 );
 
+test(
+	'nothing above the cells moves with the selection, and two presses open the cell they were made on',
+	{ skip: BROWSER !== 'chrome' && 'scrollbars with room of their own are asked of Chrome' },
+	async () => {
+		// Scrollbars that take room, as on a desk with a mouse: a row of tools that outgrows
+		// its room gets one, and everything under it stands lower.
+		const desk = await launch({ scrollbars: true });
+		try {
+			// A phone, where a tool is larger for a finger, then three widths of a desk.
+			for (const width of [390, 640, 1024, 1280]) {
+				const page = await open(desk, {
+					...DESK,
+					viewport: { width, height: 700 },
+					...(width < 400 ? { hasTouch: true, isMobile: true } : {})
+				});
+				/** Where everything above the cells stands, and where the cells begin. */
+				const places = () =>
+					page.evaluate(() => {
+						const box = (el: Element) => {
+							const { left, top, width, height } = el.getBoundingClientRect();
+							return [left, top, width, height].map(Math.round).join(' ');
+						};
+						const tools = document.querySelector('.sp-tools')!;
+						return {
+							tools: `${box(tools)}, ${tools.scrollWidth} to scroll`,
+							each: [...tools.querySelectorAll('button, a, [role="separator"]')].map(box),
+							bar: box(document.querySelector('.sp-formula')!),
+							cells: box(document.querySelector('.ks-root')!)
+						};
+					});
+				await go(page, 'A1');
+				const first = await places();
+				// Money, a share, a box, a list, stars, a graph, an empty cell: each changes what the
+				// tools say, and none moves a tool or the cells.
+				for (const name of ['C2', 'E2', 'F2', 'G2', 'H2', 'D11', 'I20']) {
+					await go(page, name);
+					assert.deepEqual(await places(), first, `${name} selected, at ${width} px`);
+				}
+				// A list's options are typed in the row of the selected cell's own things.
+				await go(page, 'G2');
+				const row = (await page.locator('.sp-formula').boundingBox())!;
+				const options = (await page.getByRole('textbox', { name: 'Options' }).boundingBox())!;
+				assert.ok(options.y >= row.y && options.y + options.height <= row.y + row.height);
+				assert.ok(options.x + options.width <= width, 'the field is in sight');
+				// Whole rows, and the line that says what was refused: nothing moves for those either.
+				await page.keyboard.press('Shift+Space');
+				assert.deepEqual(await places(), first, `a whole row, at ${width} px`);
+				await page.locator('.sp-picker').setInputFiles({
+					name: 'notes.json',
+					mimeType: 'application/json',
+					buffer: Buffer.from('not a sheet')
+				});
+				const alert = page.getByRole('alert');
+				await alert.waitFor();
+				assert.deepEqual(await places(), first, `something refused, at ${width} px`);
+				const said = (await alert.boundingBox())!;
+				const cells = (await page.locator('.ks-root').boundingBox())!;
+				assert.ok(said.y > cells.y + cells.height / 2, 'it is said over the foot of the cells');
+				assert.ok(said.x >= 0 && said.x + said.width <= width, 'and all of it is in sight');
+				await picture(page, `refused-${width}`);
+
+				// Two presses in one place open the cell under them: from a plain cell to a list,
+				// where the tools change most, near the cell's top edge. (The plain cell is one
+				// beside the list, so that both are in view at every width.)
+				await go(page, 'I3');
+				const at = await point(page, 'G3');
+				await page.mouse.dblclick(at.x - 20, at.y - 8);
+				assert.deepEqual(
+					await page.evaluate(() => ({
+						cell: editor.rangeLabel,
+						open: editor.editing.peek() !== null
+					})),
+					{ cell: 'G3', open: true },
+					`two presses on G3, at ${width} px`
+				);
+				await page.keyboard.press('Escape');
+				await picture(page, `list-selected-${width}`);
+				assert.deepEqual(problems.get(page), [], 'the page logged errors');
+				await page.context().close();
+			}
+		} finally {
+			await desk.close();
+		}
+	}
+);
+
 // ── Only what shows ───────────────────────────────────────────────────────────────────────
 
 test('only the rows in view are drawn, also far down a long sheet', async () => {
@@ -2491,7 +2577,16 @@ test('a kind this page does not have is a plain cell, and stays what it is in th
 		assert.equal(await cellAt(page, 'A2').locator('.ks-check').count(), 1);
 		// The toolbar names it by the name its record carries.
 		await go(page, 'A1');
-		assert.equal(await page.getByRole('button', { name: 'Kind of cell: gauge' }).count(), 1);
+		const names = page.getByRole('button', { name: 'Kind of cell: gauge' });
+		assert.equal(await names.count(), 1);
+		// The word shows on the button, which is no wider for it than for a kind the page has.
+		assert.equal((await names.innerText()).trim(), 'gauge');
+		const wide = (await names.boundingBox())!.width;
+		await go(page, 'A2');
+		const box = page.getByRole('button', { name: 'Kind of cell: Checkbox' });
+		assert.equal((await box.innerText()).trim(), 'Checkbox');
+		assert.equal((await box.boundingBox())!.width, wide);
+		await go(page, 'A1');
 		// Typed over, it keeps its kind; the file the page keeps says so.
 		await page.keyboard.type('7');
 		await page.keyboard.press('Enter');

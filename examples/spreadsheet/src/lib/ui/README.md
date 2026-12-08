@@ -22,21 +22,35 @@ It needs `bits-ui` (menus, hints and bars that work with a keyboard) and `phosph
 </div>
 ```
 
-| File                   | What                                                                             |
-| ---------------------- | -------------------------------------------------------------------------------- |
-| `spreadsheet.svelte`   | the tools, the formula bar and the grid, one under the other, and the File menu  |
-| `sheet-toolbar.svelte` | undo and redo, bold and italic, alignment, number format, decimal places         |
-| `row-tools.svelte`     | a menu that puts rows and columns in at the selection and takes them out         |
-| `cell-menu.svelte`     | the same as a right-click menu, around the grid                                  |
-| `rows.ts`              | what those two menus offer, with icons and keys: one list, by what is selected   |
-| `kind-tools.svelte`    | which kind of cell the selection is, a menu to set one, and a dropdown's options |
-| `kinds.ts`             | the icon a kind has in that menu: what the kind draws in a cell                  |
-| `formula-bar.svelte`   | the selection's name, and the field for what is typed in the selected cell       |
-| `hint.svelte`          | an icon's name and key, under it                                                 |
-| `files.ts`             | a picked CSV, TSV or sheet file as the sheet; the sheet as a download            |
-| `scheme.ts`            | light or dark for menus and hints, and which key the hints name                  |
-| `labels.ts`            | every word the controls say, to translate                                        |
-| `ui.css`               | the look: classes `sp-*`, colours as properties on `.sp`                         |
+| File                   | What                                                                            |
+| ---------------------- | ------------------------------------------------------------------------------- |
+| `spreadsheet.svelte`   | the tools, the formula bar and the grid, one under the other, and the File menu |
+| `sheet-toolbar.svelte` | undo and redo, bold and italic, alignment, number format, decimal places        |
+| `row-tools.svelte`     | a menu that puts rows and columns in at the selection and takes them out        |
+| `cell-menu.svelte`     | the same as a right-click menu, around the grid                                 |
+| `rows.ts`              | what those two menus offer, with icons and keys: one list, by what is selected  |
+| `kind-tools.svelte`    | which kind of cell the selection is, and a menu to set one                      |
+| `kinds.ts`             | the icon a kind has in that menu: what the kind draws in a cell                 |
+| `formula-bar.svelte`   | the selection's name, and the field for what is typed in the selected cell      |
+| `kind-setting.svelte`  | a dropdown's options, to be typed: at the end of the formula bar's row          |
+| `hint.svelte`          | an icon's name and key, under it                                                |
+| `files.ts`             | a picked CSV, TSV or sheet file as the sheet; the sheet as a download           |
+| `scheme.ts`            | light or dark for menus and hints, and which key the hints name                 |
+| `labels.ts`            | every word the controls say, to translate                                       |
+| `ui.css`               | the look: classes `sp-*`, colours as properties on `.sp`                        |
+
+## The cells stand still
+
+Nothing above the cells changes its height or its place with what is selected, so a second
+press lands on the cell the first one did. Keep it so when you change the controls:
+
+- The tools' row is the same whatever is selected. A tool that names one of a few (the
+  format, the kind) is as wide as the longest name (`sp-widest`); a tool is switched on or
+  dimmed, never added or taken away.
+- The formula bar's row is the selected cell's own: its name, what is typed in it, and what
+  its kind has to be typed (`KindSetting`). It is one line high whatever stands in it.
+- What comes and goes while the sheet is worked in (what was refused) lies over the cells,
+  not above them.
 
 ## Make it yours
 

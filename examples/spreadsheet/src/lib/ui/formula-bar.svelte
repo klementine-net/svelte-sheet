@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { cellName, MAX_CELL_TEXT, type Editor } from '@klementine/svelte-sheet';
 	import { defaultLabels, type SheetLabels } from './labels';
 
@@ -9,17 +10,24 @@
 	 * cell: Enter keeps the entry and goes down, Tab keeps it and goes right,
 	 * Escape drops it; `onleave` hands the keys back to the grid (pass the grid's `focus`).
 	 *
+	 * This is the row of the selected cell's own things. What else belongs to that cell goes
+	 * at its end, as children: `KindSetting`, a dropdown's options. The row is one line high
+	 * whatever stands in it, so the cells under it never move with the selection.
+	 *
 	 * @example
 	 * <FormulaBar {editor} onleave={() => grid?.focus()} />
 	 */
 	let {
 		editor,
 		onleave,
-		labels = defaultLabels
+		labels = defaultLabels,
+		children
 	}: {
 		editor: Editor;
 		onleave: () => void;
 		labels?: SheetLabels;
+		/** What else belongs to the selected cell, at the row's end. */
+		children?: Snippet;
 	} = $props();
 
 	const anchor = $derived(editor.anchor.get());
@@ -58,4 +66,5 @@
 		onblur={() => editor.commit()}
 		{onkeydown}
 	/>
+	{@render children?.()}
 </div>

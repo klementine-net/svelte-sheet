@@ -12,6 +12,7 @@
 	import CellMenu from './cell-menu.svelte';
 	import { downloadCsv, downloadSheet, recordsFromFile, replaceSheet } from './files';
 	import FormulaBar from './formula-bar.svelte';
+	import KindSetting from './kind-setting.svelte';
 	import { defaultLabels, type SheetLabels } from './labels';
 	import { setScheme, type Scheme } from './scheme';
 	import SheetToolbar from './sheet-toolbar.svelte';
@@ -21,8 +22,12 @@
 	 * above it, flat on the page, then the formula bar, then the cells; the File menu at the
 	 * tools' end opens a CSV, TSV or sheet file and downloads the sheet. A right-click on the
 	 * cells opens a menu for their rows and columns. What the sheet refuses (a file that is
-	 * none, a row there is no room for) is said in a line under the tools.
+	 * none, a row there is no room for) is said in a line over the foot of the cells.
 	 * Fills its parent: give the parent a size.
+	 *
+	 * The cells never move while the sheet is worked in: the tools' row is the same whatever
+	 * is selected, the formula bar's row is one line high, and what comes and goes (a
+	 * dropdown's options, what was refused) takes no room above the cells.
 	 *
 	 * The sheet is the editor's: make one (`new Editor()`), keep or sync its records by
 	 * listening to `editor.store`, and hand it in. The others in the sheet, where the app knows
@@ -141,9 +146,9 @@
 		/>
 		{#if aside}<div class="sp-aside">{@render aside()}</div>{/if}
 	</div>
-	<!-- error: the picked file did not open, or there was no room for a row; the sheet stays as it was -->
-	{#if problem}<p class="sp-alert" role="alert">{labels.errors[problem]}</p>{/if}
-	<FormulaBar {editor} {labels} onleave={toGrid} />
+	<FormulaBar {editor} {labels} onleave={toGrid}>
+		<KindSetting {editor} {labels} onleave={toGrid} />
+	</FormulaBar>
 	<div class="sp-cells">
 		<Grid
 			bind:this={grid}
@@ -167,5 +172,7 @@
 		</Grid>
 		<!-- empty: a sheet with nothing typed says how it fills -->
 		{#if editor.empty && !editor.editing.get()}<p class="sp-hint">{labels.empty}</p>{/if}
+		<!-- error: the picked file did not open, or there was no room for a row; the sheet stays as it was -->
+		{#if problem}<p class="sp-alert" role="alert">{labels.errors[problem]}</p>{/if}
 	</div>
 </div>

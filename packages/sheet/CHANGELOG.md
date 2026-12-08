@@ -51,6 +51,16 @@ Fixes from working the sheet by hand, each at what let it happen.
   and `visibilitychange` to hidden). Nothing in the package changed for this; an app that
   copied the page's lines has the same gap.
 
+- **The example's controls: the cells stand still.** The tools' row changed with the
+  selected cell (a dropdown's options came and went in it, and the buttons that name the
+  format and the kind were as wide as the word they showed). Where the row outgrew its room
+  it got a scrollbar, everything under it stood lower, and the second of two presses landed
+  on the cell above. Now nothing above the cells changes with the selection: the two buttons
+  are as wide as their longest name, a dropdown's options are a field at the end of the
+  formula bar's row (`KindSetting`, a child of `FormulaBar`), and what the sheet refused is
+  said over the foot of the cells, not in a line above them. Nothing in the package changed
+  for this; an app that copied the controls has the same.
+
 ## 0.5.0 (2026-12-08)
 
 Whole rows and whole columns are selected, a menu can go around the grid, keys put rows and
