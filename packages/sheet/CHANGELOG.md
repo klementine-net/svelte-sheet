@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.0
+## 0.5.0 (2026-12-08)
 
 Whole rows and whole columns are selected, a menu can go around the grid, keys put rows and
 columns in and take them out, and an app pins what it has to show to cells.
