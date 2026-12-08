@@ -30,6 +30,7 @@ It needs `bits-ui` (menus, hints and bars that work with a keyboard) and `phosph
 | `cell-menu.svelte`     | the same as a right-click menu, around the grid                                  |
 | `rows.ts`              | what those two menus offer, with icons and keys: one list, by what is selected   |
 | `kind-tools.svelte`    | which kind of cell the selection is, a menu to set one, and a dropdown's options |
+| `kinds.ts`             | the icon a kind has in that menu: what the kind draws in a cell                  |
 | `formula-bar.svelte`   | the selection's name, and the field for what is typed in the selected cell       |
 | `hint.svelte`          | an icon's name and key, under it                                                 |
 | `files.ts`             | a picked CSV, TSV or sheet file as the sheet; the sheet as a download            |
@@ -62,8 +63,13 @@ It needs `bits-ui` (menus, hints and bars that work with a keyboard) and `phosph
 - **Your app's own controls:** `Spreadsheet`'s `aside` snippet stands at the far end of the
   tools' row, apart from the sheet's tools. The example's `app.svelte` puts its links to the
   documentation and to the code there.
+- **Icons in menus:** a row has an icon where the icon says something its words say slower:
+  where a row or a column goes, what a kind draws in a cell. The File menu's rows begin with
+  what they do and have none. Keep to that when you add rows: an icon on every row tells
+  nothing apart.
 - **Kinds of cells:** the menu lists every kind the editor knows, so a kind of your own is in
-  it once its plugin is in the editor; give it a word in `labels.kinds`. The folder beside this
+  it once its plugin is in the editor; give it a word in `labels.kinds` and, where a picture
+  says what it draws, an icon in `kinds.ts`. The folder beside this
   one, `kinds`, has the example's own kind (a rating in stars), written the way an app writes
   one. A kind's view is drawn by the library's grid; only the tools that set a kind are here.
 - **One control alone:** each takes the `editor` and stands on its own:

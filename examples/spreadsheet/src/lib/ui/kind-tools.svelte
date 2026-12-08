@@ -2,6 +2,7 @@
 	import CaretDown from 'phosphor-svelte/lib/CaretDown';
 	import { DropdownMenu, Toolbar } from 'bits-ui';
 	import { isError, rangeName, SheetError, type Editor } from '@klementine/svelte-sheet';
+	import { kindIcons, type KindIcons } from './kinds';
 	import { defaultLabels, type SheetLabels } from './labels';
 	import { useScheme } from './scheme';
 
@@ -16,17 +17,22 @@
 	 * numbers to the left of its cell. The field takes the keys while it is typed in: Enter
 	 * keeps what it reads, Escape drops it, and both hand the keys back through `onleave`.
 	 *
+	 * A kind's row in the menu has the icon of what the kind draws in a cell (`icons`, by the
+	 * kind's name); a plain cell and a kind without one have none.
+	 *
 	 * @example
 	 * <KindTools {editor} onleave={() => grid?.focus()} />
 	 */
 	let {
 		editor,
 		onleave,
-		labels = defaultLabels
+		labels = defaultLabels,
+		icons = kindIcons
 	}: {
 		editor: Editor;
 		onleave: () => void;
 		labels?: SheetLabels;
+		icons?: KindIcons;
 	} = $props();
 
 	const scheme = useScheme();
@@ -157,9 +163,12 @@
 				{#each kinds as kind (kind)}
 					<DropdownMenu.RadioItem value={kind} class="sp-menu-item sp-marked">
 						{#snippet children({ checked })}
+							{@const Icon = icons[kind]}
 							<span class="sp-mark" aria-hidden="true">
 								{#if checked}<span class="sp-dot"></span>{/if}
 							</span>
+							<!-- A kind without an icon keeps the room of one: the names stand in one line. -->
+							{#if Icon}<Icon aria-hidden="true" />{:else}<span class="sp-no-icon"></span>{/if}
 							{word(kind)}
 						{/snippet}
 					</DropdownMenu.RadioItem>

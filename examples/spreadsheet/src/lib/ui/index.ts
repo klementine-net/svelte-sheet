@@ -9,6 +9,7 @@ export { default as Spreadsheet } from './spreadsheet.svelte';
 export { default as SheetToolbar } from './sheet-toolbar.svelte';
 export { default as FormulaBar } from './formula-bar.svelte';
 export { default as KindTools } from './kind-tools.svelte';
+export { kindIcons, type KindIcons } from './kinds';
 export { default as RowTools } from './row-tools.svelte';
 export { default as CellMenu } from './cell-menu.svelte';
 export { attempt, rowActions, type RowAction } from './rows';

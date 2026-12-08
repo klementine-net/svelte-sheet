@@ -1400,6 +1400,12 @@ test(
 
 test('the File menu opens a file as the sheet and downloads the sheet', async () => {
 	await on(DESK, async (page) => {
+		// The File menu's rows say what they do in words alone: an icon would add nothing there.
+		await page.getByRole('button', { name: 'File' }).click();
+		assert.equal(await page.getByRole('menuitem').count(), 3);
+		assert.equal(await page.locator('.sp-menu svg').count(), 0);
+		await page.keyboard.press('Escape');
+		await page.locator('.sp-menu').waitFor({ state: 'detached' });
 		const pick = async (name: string, text: string) => {
 			await page.getByRole('button', { name: 'File' }).click();
 			const chooser = page.waitForEvent('filechooser');
@@ -1934,6 +1940,23 @@ test('the toolbar says which kind a cell is, sets one on the selection, and take
 				['Rating', 'false']
 			]
 		);
+		// A kind's row has the icon of what it draws in a cell, before its name; a plain cell
+		// draws nothing of its own and has none, and its name stands in line with the others.
+		const rows = page.getByRole('menuitemradio');
+		assert.deepEqual(
+			await rows.evaluateAll((items) => items.map((item) => item.querySelector('svg') !== null)),
+			[false, true, true, true, true]
+		);
+		const starts = await rows.evaluateAll((items) =>
+			items.map((item) => {
+				// Where the name begins: the last thing in the row is its words.
+				const name = [...item.childNodes].filter((node) => node.textContent?.trim()).at(-1)!;
+				const words = document.createRange();
+				words.selectNodeContents(name);
+				return Math.round(words.getBoundingClientRect().left);
+			})
+		);
+		assert.equal(new Set(starts).size, 1, `the names start at ${starts.join(', ')}`);
 		await picture(page, 'kind-menu');
 		await page.keyboard.press('Escape');
 		assert.equal(await gridHasKeys(page), true);

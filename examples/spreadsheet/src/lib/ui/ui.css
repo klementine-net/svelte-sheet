@@ -308,8 +308,9 @@
 	background: var(--sp-rule);
 }
 
-/* A menu row's icon, before its words. */
-.sp-menu-item svg {
+/* A menu row's icon, before its words; and the room of one, in a row of such a menu that has none. */
+.sp-menu-item svg,
+.sp-no-icon {
 	flex: none;
 	width: 18px;
 	height: 18px;
