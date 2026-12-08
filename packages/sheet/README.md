@@ -782,3 +782,10 @@ words by the code.
 
 svelte-sheet's code, tests and documentation are written by AI coding agents (Claude Code),
 directed by the project's maintainers.
+
+## Credits
+
+The cells are kept in the record store of
+[svelte-draw](https://www.npmjs.com/package/@klementine/svelte-draw), and the formula language
+is the one people know from Google Sheets, which is the reference for how a formula behaves.
+svelte-sheet is an independent project and is not affiliated with Google.
