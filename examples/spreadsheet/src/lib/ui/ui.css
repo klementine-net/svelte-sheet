@@ -26,10 +26,11 @@
 		0 16px 40px -12px var(--sp-light, rgb(36 35 29 / 0.2)) var(--sp-dark, rgb(0 0 0 / 0.65));
 	--sp-tip: var(--sp-light, #2a2b2d) var(--sp-dark, #2e2b26);
 	--sp-tip-ink: var(--sp-light, #f5f3ec) var(--sp-dark, #f2efe7);
-	--sp-field: var(--sp-light, #ffffff) var(--sp-dark, #151412);
+	/* A field: paper in light; in dark a step above the ground, below the cells. Never a hole. */
+	--sp-field: var(--sp-light, #ffffff) var(--sp-dark, #211f1b);
 	--sp-alert: var(--sp-light, #a8322d) var(--sp-dark, #f0796f);
 
-	--sp-size: 32px; /* a tool: its width and height */
+	--sp-size: 32px; /* a tool: its width and height; a field is as tall */
 	--sp-row: 32px; /* a row of a menu */
 
 	color: var(--sp-ink);
@@ -243,11 +244,13 @@
 	font-size: 13px;
 	font-variant-numeric: tabular-nums;
 }
+/* A field is flat: its fill and one fine line inside it. It is as tall as a tool, so the two
+   are one row, and a finger gets the same room on both. */
 .sp-field {
 	box-sizing: border-box;
 	flex: 1;
 	min-width: 0;
-	height: 32px;
+	height: var(--sp-size);
 	padding: 0 10px;
 	border: 0;
 	border-radius: 8px;

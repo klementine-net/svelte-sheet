@@ -201,6 +201,8 @@ test('dark is dark all over, and follows the system', async () => {
 		assert.equal(await ground('.ks-root'), 'rgb(38, 36, 32)');
 		assert.equal(await ground('.ks-corner'), 'rgb(27, 25, 22)');
 		assert.equal(await ground('.sp-sheet'), 'rgb(27, 25, 22)');
+		// A field is a step above the ground it lies on and below the cells: never a hole.
+		assert.equal(await ground('.sp-field'), 'rgb(33, 31, 27)');
 		// The selection is drawn in the ink.
 		assert.equal(
 			await page.locator('.ks-active').evaluate((el) => getComputedStyle(el).borderTopColor),
@@ -2856,12 +2858,14 @@ test('at a phone’s width the page still fits, a tap selects and the tools scro
 			page: document.documentElement.scrollWidth,
 			tools: document.querySelector('.sp-tools')!.scrollWidth,
 			room: document.querySelector('.sp-tools')!.clientWidth,
-			tool: document.querySelector('.sp-item')!.getBoundingClientRect().width
+			tool: document.querySelector('.sp-item')!.getBoundingClientRect().width,
+			field: document.querySelector('.sp-field')!.getBoundingClientRect().height
 		}));
 		assert.equal(fits.page, 390);
 		assert.ok(fits.tools > fits.room, 'the tools scroll sideways');
-		// A finger gets a larger key.
+		// A finger gets a larger key, and a field as tall as one.
 		assert.equal(fits.tool, 44);
+		assert.equal(fits.field, 44);
 		const b3 = await point(page, 'B3');
 		await page.touchscreen.tap(b3.x, b3.y);
 		assert.equal(await selected(page), 'B3');

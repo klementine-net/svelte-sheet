@@ -320,8 +320,9 @@ follows them:
   right-click on that part mean the flag's own cell all the same, the menu opens for it and
   the app is told of no press; two presses on a flag are two presses and open no cell.
 - **A phone's width** (the browser's emulation of a touch screen): the page fits, the tools
-  scroll sideways and are larger, a tap selects, two taps open a cell. A tap on the cell beside
-  it first, or a second tap a moment later, do not. A tap ticks a box, two taps tick and
+  scroll sideways and are larger (44 px, and the formula bar's field as tall), a tap selects,
+  two taps open a cell. A tap on the cell beside it first, or a second tap a moment later,
+  do not. A tap ticks a box, two taps tick and
   untick it and open no cell; a tap on a caret opens the list on the screen, with rows 40 px
   high, and a tap picks from it; a tap on a star gives that many. A tap on a row's number selects the
   row; a finger held on a cell or on a number opens the menu there, which names no keys. A
