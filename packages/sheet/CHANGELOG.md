@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.1
+## 0.6.1 (2026-12-09)
 
 One change to the stylesheet; the rest of the package is 0.6.0's.
 
