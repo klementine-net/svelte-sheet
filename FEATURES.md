@@ -323,7 +323,7 @@ follows them:
   scroll sideways and are larger (44 px, and the formula bar's field as tall), a tap selects,
   two taps open a cell. A tap on the cell beside it first, or a second tap a moment later,
   do not. A tap ticks a box, two taps tick and
-  untick it and open no cell; a tap on a caret opens the list on the screen, with rows 40 px
+  untick it and open no cell; a tap on a caret opens the list on the screen, with rows 44 px
   high, and a tap picks from it; a tap on a star gives that many. A tap on a row's number selects the
   row; a finger held on a cell or on a number opens the menu there, which names no keys. A
   tap on a pin's flag presses the pin; a finger held on it opens the menu for the flag's cell

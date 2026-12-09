@@ -2632,7 +2632,7 @@ test('at a phone’s width a tap ticks a box, opens a list and picks from it', a
 		const list = (await picker.boundingBox())!;
 		assert.ok(list.x >= 0 && list.x + list.width <= 390, 'the list is on the screen');
 		const option = (await picker.locator('.ks-option').first().boundingBox())!;
-		assert.equal(option.height, 40);
+		assert.equal(option.height, 44);
 		await picture(page, 'kinds-phone');
 		await picker.locator('.ks-option', { hasText: 'Sent' }).tap();
 		assert.equal(await typed(page, 'G4'), 'Sent');

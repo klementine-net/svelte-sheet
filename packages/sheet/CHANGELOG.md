@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **A dropdown's rows are 44 px high under a finger**, where they were 40: the room a
+  finger needs, and what the example's tools and menu rows have. With a pointer they are a
+  row of the grid, as before. A stylesheet change alone; an app that set `.ks-option`'s
+  height itself keeps its own.
+
 ## 0.6.0 (2026-12-08)
 
 Fixes from working the sheet by hand, each at what let it happen.

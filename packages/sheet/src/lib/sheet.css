@@ -410,7 +410,7 @@
 /* A finger needs more of a row than a pointer does. */
 @media (pointer: coarse) {
 	.ks-option {
-		height: 40px;
+		height: 44px;
 	}
 }
 
