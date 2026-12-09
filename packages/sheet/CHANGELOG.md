@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.6.1
+
+One change to the stylesheet; the rest of the package is 0.6.0's.
 
 - **A dropdown's rows are 44 px high under a finger**, where they were 40: the room a
   finger needs, and what the example's tools and menu rows have. With a pointer they are a
